@@ -1,0 +1,211 @@
+name: SanctumScreen
+options:
+  bundleIdPrefix: fyi.sanctum
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  xcodeVersion: "16.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    GENERATE_INFOPLIST_FILE: false
+
+targets:
+  SanctumScreen:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: SanctumScreen
+    info:
+      path: SanctumScreen/Info.plist
+      properties:
+        CFBundleDisplayName: Sanctum Screen
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - fetch
+          - remote-notification
+        BGTaskSchedulerPermittedIdentifiers:
+          - fyi.sanctum.screen.refresh
+        NSLocalNetworkUsageDescription: Sanctum Screen syncs screen time rules with your home server.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        SanctumAppIdentifierPrefix: $(AppIdentifierPrefix)
+    entitlements:
+      path: SanctumScreen/SanctumScreen.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        aps-environment: development
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)fyi.sanctum.screen
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fyi.sanctum.screen
+    dependencies:
+      - target: SanctumMonitor
+        embed: true
+      - target: SanctumPush
+        embed: true
+      - target: SanctumShield
+        embed: true
+      - target: SanctumShieldAction
+        embed: true
+      - sdk: FamilyControls.framework
+      - sdk: ManagedSettings.framework
+      - sdk: ManagedSettingsUI.framework
+      - sdk: DeviceActivity.framework
+      - sdk: UserNotifications.framework
+      - sdk: BackgroundTasks.framework
+      - sdk: Security.framework
+
+  SanctumMonitor:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared/KeychainStore.swift
+      - path: Shared/AgentStore.swift
+      - path: Shared/ShieldApplier.swift
+      - path: Shared/ScheduleKeeper.swift
+      - path: Monitor
+    info:
+      path: Monitor/Info.plist
+      properties:
+        CFBundleDisplayName: Sanctum Monitor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SanctumAppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SanctumMonitor
+    entitlements:
+      path: Monitor/SanctumMonitor.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)fyi.sanctum.screen
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fyi.sanctum.screen.monitor
+        SKIP_INSTALL: true
+    dependencies:
+      - sdk: FamilyControls.framework
+      - sdk: ManagedSettings.framework
+      - sdk: DeviceActivity.framework
+      - sdk: Security.framework
+
+  SanctumPush:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: Push
+    info:
+      path: Push/Info.plist
+      properties:
+        CFBundleDisplayName: Sanctum Push
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        SanctumAppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: Push/SanctumPush.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)fyi.sanctum.screen
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fyi.sanctum.screen.push
+        SKIP_INSTALL: true
+    dependencies:
+      - sdk: FamilyControls.framework
+      - sdk: ManagedSettings.framework
+      - sdk: DeviceActivity.framework
+      - sdk: UserNotifications.framework
+      - sdk: Security.framework
+
+  SanctumShield:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared/KeychainStore.swift
+      - path: Shared/AgentStore.swift
+      - path: Shield
+    info:
+      path: Shield/Info.plist
+      properties:
+        CFBundleDisplayName: Sanctum Shield
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SanctumAppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SanctumShield
+    entitlements:
+      path: Shield/SanctumShield.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)fyi.sanctum.screen
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fyi.sanctum.screen.shield
+        SKIP_INSTALL: true
+    dependencies:
+      - sdk: FamilyControls.framework
+      - sdk: ManagedSettings.framework
+      - sdk: ManagedSettingsUI.framework
+      - sdk: Security.framework
+
+  SanctumShieldAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared/KeychainStore.swift
+      - path: Shared/AgentStore.swift
+      - path: Shared/ShieldApplier.swift
+      - path: Shared/ScheduleKeeper.swift
+      - path: ShieldAction
+    info:
+      path: ShieldAction/Info.plist
+      properties:
+        CFBundleDisplayName: Sanctum Shield Action
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SanctumAppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-delegate
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SanctumShieldAction
+    entitlements:
+      path: ShieldAction/SanctumShieldAction.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)fyi.sanctum.screen
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fyi.sanctum.screen.shieldaction
+        SKIP_INSTALL: true
+    dependencies:
+      - sdk: FamilyControls.framework
+      - sdk: ManagedSettings.framework
+      - sdk: DeviceActivity.framework
+      - sdk: Security.framework

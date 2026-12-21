@@ -1,0 +1,12 @@
+# Off-box liveness pager for sanctum-screen-time — cron variant.
+#
+# RUN THIS ON A HOST THAT IS *NOT* THE MINI (Firewalla Gold Pro, a secondary host,
+# VM, a Pi). On a Firewalla, install under a firmware-survivable hook dir
+# (e.g. ~/.firewalla/config/post_main.d/) rather than a bare crontab, which is
+# wiped on upgrade.
+#
+# Edit the python path + script path. Optionally override NOTIFY_URL inline for
+# an off-Mini sink (see README "Host & notify-sink choice").
+#
+# Every 5 minutes:
+*/5 * * * * SCREEN_LIVENESS_URL=http://haus.haus.tailnet.ts.net:4077/screen/liveness NOTIFY_URL=http://haus.haus.tailnet.ts.net:4077/notify STALE_AFTER_SECONDS=600 /usr/bin/python3 /REPLACE/WITH/ABS/PATH/screen_liveness_pager.py >> /var/log/screen-liveness-pager.log 2>&1  # ip-allow: stable MagicDNS anchor; edit per deployment

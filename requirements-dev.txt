@@ -1,0 +1,43 @@
+# Pinned development and test dependencies for sanctum-screen-time.
+#
+# Recreate the test virtualenv:
+#   python3 -m venv .venv-test
+#   .venv-test/bin/pip install -r requirements-dev.txt
+#   .venv-test/bin/python -m pytest -q
+
+# Test runner + async plugins
+pytest==9.0.3
+pytest-asyncio==1.3.0
+pytest-aiohttp==1.1.0
+
+# Coverage + mutation gates (pure enforcement: holds.py, budgets.py)
+pytest-cov==6.2.1
+coverage==7.9.2
+mutmut==2.4.5
+
+# Runtime dependencies
+aiohttp==3.13.5
+PyYAML==6.0.3
+ruamel.yaml==0.18.17
+ruamel.yaml.clib==0.2.15
+
+# Optional console playtime integrations (read + bounded extra-time grants)
+psnfamily==0.6.0
+pynintendoparental==2.6.3
+pynintendoauth==1.0.3
+pyfamilysafety==2.0.0
+
+# Transitive pins for reproducible CI
+aiohappyeyeballs==2.6.1
+aiosignal==1.4.0
+attrs==26.1.0
+frozenlist==1.8.0
+idna==3.13
+iniconfig==2.3.0
+multidict==6.7.1
+packaging==26.2
+pluggy==1.6.0
+propcache==0.4.1
+Pygments==2.20.0
+typing_extensions==4.15.0
+yarl==1.23.0

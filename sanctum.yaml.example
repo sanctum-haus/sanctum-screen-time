@@ -1,0 +1,24 @@
+# Le Sanctum Screen-Time household configuration (example template).
+# Copy to ~/.sanctum/sanctum.yaml or point SANCTUM_CONFIG at your file.
+# Store secrets in your OS keychain or encrypted files, never in this YAML.
+
+household:
+  name: "Example Family"
+  slug: "example"
+  members:
+    - name: "Parent 1"
+      role: "admin"
+    - name: "Kid 1"
+      role: "child"
+      birthdate: "2015-06-01"
+
+firewalla:
+  # Your Firewalla LAN IP or mDNS hostname (optional if using auto-discovery).
+  host: "firewalla.local"
+  bridge_token_keychain_label: "firewalla-bridge-token"
+  fwgroup_keys_dir: "~/.sanctum/firewalla/keys/"
+
+paths:
+  sanctum_home: "${HOME}/.sanctum"
+
+modules: {}

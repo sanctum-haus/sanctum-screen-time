@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1a2e">
+<title>Aujourd'hui — Jordan</title>
+<style>
+  :root {
+    --bg: #0f1020;
+    --bg-card: #16213e;
+    --text: #f0f0f5;
+    --muted: rgba(240,240,245,0.45);
+    --jordan: #e8a87c;
+    --ok: #34c759;
+    --warn: #f59e0b;
+    --cap: #ff3b30;
+    --divided: #af52de;
+    --radius: 18px;
+    --safe-top: env(safe-area-inset-top, 24px);
+    --safe-bottom: env(safe-area-inset-bottom, 24px);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); overflow-x: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+    padding: calc(var(--safe-top) + 20px) 24px var(--safe-bottom);
+    display: flex; flex-direction: column; gap: 22px; min-height: 100dvh;
+    background: radial-gradient(ellipse at top, #1a1a2e, #0f1020 65%);
+  }
+  .hello {
+    font-size: 0.7rem; letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.5;
+  }
+  .hero {
+    display: flex; flex-direction: column; gap: 6px;
+    padding-bottom: 16px; border-bottom: 0.5px solid rgba(255,255,255,0.06);
+  }
+  .hero-name {
+    font-size: 1.8rem; font-weight: 200; letter-spacing: -0.02em;
+    color: var(--jordan);
+  }
+  .hero-total {
+    font-size: 4rem; font-weight: 100; font-variant-numeric: tabular-nums;
+    letter-spacing: -0.04em; line-height: 1;
+  }
+  .hero-total .unit { font-size: 1.2rem; opacity: 0.4; margin-left: 6px; }
+  .divided-banner {
+    padding: 12px 16px; border-radius: var(--radius);
+    background: rgba(175, 82, 222, 0.08);
+    border: 0.5px solid rgba(175, 82, 222, 0.3);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .divided-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--divided); box-shadow: 0 0 10px var(--divided);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.4; transform: scale(1.1); } }
+  .divided-label { font-size: 0.8rem; color: var(--divided); letter-spacing: 0.04em; }
+  .groups { display: flex; flex-direction: column; gap: 10px; }
+  .group {
+    padding: 16px 18px; border-radius: var(--radius);
+    background: rgba(255,255,255,0.03);
+    border: 0.5px solid rgba(255,255,255,0.06);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .group-row { display: flex; align-items: center; justify-content: space-between; }
+  .group-label { display: flex; align-items: center; gap: 10px; }
+  .group-emoji { font-size: 1.4rem; }
+  .group-name { font-size: 0.95rem; font-weight: 300; }
+  .group-minutes {
+    font-size: 1rem; font-weight: 200; font-variant-numeric: tabular-nums;
+    display: flex; align-items: baseline; gap: 4px;
+  }
+  .group-minutes .cap { font-size: 0.7rem; opacity: 0.35; }
+  .bar-track {
+    height: 6px; border-radius: 3px; background: rgba(255,255,255,0.06);
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; transition: width 0.8s cubic-bezier(0.2,0.8,0.2,1); }
+  .bar-fill.ok { background: var(--ok); }
+  .bar-fill.warn { background: var(--warn); box-shadow: 0 0 8px rgba(245,158,11,0.4); }
+  .bar-fill.cap { background: var(--cap); box-shadow: 0 0 10px rgba(255,59,48,0.5); }
+  .footer {
+    margin-top: auto; padding-top: 20px;
+    font-size: 0.7rem; opacity: 0.3; text-align: center;
+    letter-spacing: 0.06em;
+  }
+  .footer a { color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--muted); }
+  .loading {
+    text-align: center; padding: 60px 0; font-size: 0.9rem; opacity: 0.4;
+  }
+</style>
+</head>
+<body>
+
+<div class="hello">Aujourd'hui</div>
+
+<div class="hero">
+  <div class="hero-name">Jordan</div>
+  <div class="hero-total"><span id="total">—</span><span class="unit">minutes</span></div>
+</div>
+
+<div id="divided" hidden class="divided-banner">
+  <div class="divided-dot"></div>
+  <div class="divided-label"><span id="divided-text">deux écrans à la fois</span></div>
+</div>
+
+<div class="groups" id="groups">
+  <div class="loading">Chargement…</div>
+</div>
+
+<div class="footer">
+  <a href="/pwa/">← vue parent</a>
+</div>
+
+<script>
+  // These limits mirror Jordan's activity_limits in devices.yaml. They drive
+  // the colour + the denominator of the progress bar. If the yaml ever grows
+  // a /screen/limits endpoint we should fetch from there instead.
+  const LIMITS = {
+    video_streaming: { cap: 180, first: 60, second: 120 },
+    gaming:          { cap: 120, first: 60, second: 90  },
+    social:          { cap: 60,  first: 30, second: 45  },
+  };
+  const GROUPS = [
+    { key: 'video_streaming', emoji: '📺', name: 'Vidéo' },
+    { key: 'gaming',          emoji: '🎮', name: 'Jeux' },
+    { key: 'social',          emoji: '💬', name: 'Social' },
+    { key: 'messaging',       emoji: '✉️',  name: 'Messages' },
+    { key: 'audio',           emoji: '🎧', name: 'Musique' },
+  ];
+  const FRIENDLY = { video_streaming: 'Vidéo', gaming: 'Jeux', social: 'Social', messaging: 'Messages', audio: 'Musique' };
+
+  function stateFor(mins, limit) {
+    if (!limit) return 'ok';
+    if (mins >= limit.cap) return 'cap';
+    if (mins >= limit.first) return 'warn';
+    return 'ok';
+  }
+
+  // Same token as the parent view (pwa/index.html writes it on the auth wall).
+  // This page had no auth code at all until 2026-09-13: over the tailnet its one
+  // call 401'd and the catch only console.error'd, so the page sat on
+  // "Chargement…" forever with no hint why.
+  const AUTH_KEY = 'sanctum.screen.token';
+  function authedFetch(url, opts) {
+    opts = opts || {};
+    const headers = Object.assign({}, opts.headers || {});
+    let tok = '';
+    try { tok = localStorage.getItem(AUTH_KEY) || ''; } catch (_) {}
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
+    return fetch(url, Object.assign({}, opts, { headers }));
+  }
+
+  async function refresh() {
+    try {
+      const res = await authedFetch('/screen/activity?member=jordan&by=group', { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      render(data);
+    } catch (e) {
+      console.error(e);
+      const container = document.getElementById('groups');
+      const auth = String(e && e.message) === '401' || String(e && e.message) === '403';
+      if (container) {
+        container.innerHTML = '<div class="loading">'
+          + (auth ? 'Session expirée — ouvrez la <a href="/pwa/">vue parent</a> pour vous reconnecter.'
+                  : 'Impossible de charger l\'activité — réessai dans quelques secondes.')
+          + '</div>';
+      }
+    }
+  }
+
+  function render(data) {
+    document.getElementById('total').textContent = data.total_minutes ?? 0;
+
+    // Divided-attention banner
+    const active = data.active_entertainment_groups_now || [];
+    if (active.length >= 2) {
+      document.getElementById('divided').hidden = false;
+      const names = active.map(g => FRIENDLY[g] || g).join(' + ');
+      document.getElementById('divided-text').textContent = `${names} en même temps`;
+    } else {
+      document.getElementById('divided').hidden = true;
+    }
+
+    const categories = data.categories || {};
+    const container = document.getElementById('groups');
+    container.innerHTML = '';
+
+    for (const g of GROUPS) {
+      const rawMins = Number(categories[g.key]);
+      const mins = Number.isFinite(rawMins) && rawMins > 0 ? Math.round(rawMins) : 0;
+      const limit = LIMITS[g.key];
+      // Skip rows that have no minutes AND no configured limit (keeps the UI tidy)
+      if (mins === 0 && !limit) continue;
+
+      const state = stateFor(mins, limit);
+      const cap = limit ? Number(limit.cap) || 60 : Math.max(60, mins);
+      const pct = Math.min(100, Math.max(0, (mins / cap) * 100));
+
+      const card = document.createElement('div');
+      card.className = 'group';
+      card.innerHTML = `
+        <div class="group-row">
+          <div class="group-label">
+            <span class="group-emoji">${g.emoji}</span>
+            <span class="group-name">${g.name}</span>
+          </div>
+          <div class="group-minutes">
+            <strong>${mins}</strong>
+            ${limit ? `<span class="cap">/ ${cap} min</span>` : `<span class="cap">min</span>`}
+          </div>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill ${state}" style="width: ${pct}%"></div>
+        </div>
+      `;
+      container.appendChild(card);
+    }
+
+    if (container.children.length === 0) {
+      container.innerHTML = '<div class="loading">Rien pour l\'instant. Bonne journée!</div>';
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 30000);
+</script>
+
+</body>
+</html>

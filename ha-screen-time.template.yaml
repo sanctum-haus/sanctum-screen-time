@@ -1,0 +1,308 @@
+# ============================================================
+# Screen Time — Home Assistant Package
+# ============================================================
+# Drop this file into your Home Assistant packages/ directory (e.g. /config/packages/)
+# and add to configuration.yaml:
+#   homeassistant:
+#     packages:
+#       screen_time: !include packages/ha-screen-time.yaml
+#
+# Force Flow API: http://127.0.0.1:4077 — force-flow binds that loopback
+# address ONLY. A genuine on-box caller needs no token; every other caller does,
+# because off-box traffic arrives through a proxy (Tailscale Serve on :4077, the
+# pq-terminator on :4078) that stamps a forwarding header, and the engine reads
+# loopback-plus-forwarding-header as remote.
+#
+# STALE SINCE 2026-07-06 — these rest calls are NOT the live path. Home
+# Assistant moved off this Mac to the HA Green, where 127.0.0.1:4077 is the
+# Green itself and answers nothing. The live path is
+# ~/.sanctum/bin/ha-green-bridge.py (sanctum-config): it holds one outbound
+# websocket to the Green, fetches from force-flow on the Mac's own loopback,
+# and PUSHES the status, per-child credit-balance and homework-mode sensors
+# into HA, while turning HA's homework toggle back into a force-flow call. Verified healthy 2026-09-12 (a probe attribute
+# written into both sensors was corrected within one second).
+#
+# Two consequences: (1) a frozen `last_reported` on those sensors is NOT a
+# fault — HA suppresses identical writes, so an unchanged value never moves
+# the timestamp; (2) the tailnet bearer-token requirement added on 2026-09-12
+# does not affect HA, because the bridge calls genuine loopback — and neither
+# does the 09-13 Serve change, for the same reason. Keep this file as the shape
+# the bridge mirrors; do not "restore" it into HA, and when a sensor misbehaves
+# fix the bridge, never this template.
+# ============================================================
+
+# ── REST Commands (POST endpoints) ──────────────────────────
+
+rest_command:
+  # Block all shared gaming devices
+  screen_time_block:
+    url: "http://127.0.0.1:4077/screen/block"
+    method: POST
+    content_type: "application/json"
+    payload: '{"target":"{{ target | default("shared") }}"}'
+
+  # Unblock shared gaming devices
+  screen_time_unblock:
+    url: "http://127.0.0.1:4077/screen/unblock"
+    method: POST
+    content_type: "application/json"
+    payload: '{"target":"{{ target | default("shared") }}"}'
+
+  # Extend curfew by N minutes
+  screen_time_override:
+    url: "http://127.0.0.1:4077/screen/override"
+    method: POST
+    content_type: "application/json"
+    payload: '{"target":"{{ target | default("shared") }}","minutes":{{ minutes | default(30) }}}'
+
+  # Start/stop homework mode
+  screen_time_homework:
+    url: "http://127.0.0.1:4077/screen/homework"
+    method: POST
+    content_type: "application/json"
+    payload: >-
+      {
+        "target":"{{ target | default("@SLUG@") }}",
+        "action":"{{ action | default("start") }}"
+        {% if minutes is defined and minutes %},"minutes":{{ minutes }}{% endif %}
+      }
+
+  # Grant screen time credits
+  screen_time_credit:
+    url: "http://127.0.0.1:4077/screen/credit"
+    method: POST
+    content_type: "application/json"
+    payload: >-
+      {
+        "target":"{{ target | default("@SLUG@") }}",
+        "reason":"{{ reason | default("Manuel") }}",
+        "minutes":{{ minutes | default(15) }},
+        "granted_by":"{{ granted_by | default("@PARENT@") }}"
+      }
+
+# ── REST Sensors ─────────────────────────────────────────────
+
+rest:
+  # Primary status sensor — polls every 30s
+  - resource: "http://127.0.0.1:4077/screen/status"
+    scan_interval: 30
+    sensor:
+      - name: "Screen Time Status"
+        unique_id: screen_time_status
+        value_template: >-
+          {% if value_json.children | length > 0 %}
+            {% if value_json.children[0].curfew_active %}curfew{% else %}actif{% endif %}
+          {% else %}
+            inconnu
+          {% endif %}
+        json_attributes_path: "$"
+        json_attributes:
+          - timestamp
+          - children
+          - shared_blocked
+          - shared_override_until
+          - screens
+          - shared_devices
+
+  # Credit balance sensor (one per child)
+  # >>>PER_CHILD:rest
+  - resource: "http://127.0.0.1:4077/screen/credits?target=@SLUG@"
+    scan_interval: 60
+    sensor:
+      - name: "@NAME@ Credit Balance"
+        unique_id: screen_time_@SLUG@_credits
+        value_template: "{{ value_json.balance | default(0) }}"
+        unit_of_measurement: "min"
+        icon: mdi:star-circle
+        json_attributes:
+          - credits
+  # <<<PER_CHILD:rest
+
+  # Homework mode status
+  - resource: "http://127.0.0.1:4077/screen/homework/status"
+    scan_interval: 30
+    sensor:
+      - name: "Homework Mode Status"
+        unique_id: screen_time_homework_status
+        value_template: >-
+          {% if value_json.@SLUG@ is defined and value_json.@SLUG@.active %}
+            actif
+          {% else %}
+            inactif
+          {% endif %}
+        json_attributes_path: "$.@SLUG@"
+        json_attributes:
+          - active
+          - until
+          - remaining_minutes
+
+# ── Template Sensors ─────────────────────────────────────────
+
+template:
+  - sensor:
+      # Curfew time per child (e.g. "21:30")
+      # >>>PER_CHILD:tmpl
+      - name: "@NAME@ Couvre-feu"
+        unique_id: screen_time_@SLUG@_curfew
+        icon: mdi:clock-outline
+        state: >-
+          {% set children = state_attr('sensor.screen_time_status', 'children') %}
+          {% if children and children | length > @IDX@ %}
+            {{ children[@IDX@].curfew | default('--:--') }}
+          {% else %}
+            --:--
+          {% endif %}
+      # <<<PER_CHILD:tmpl
+
+      # Schedule type (semaine / fin de semaine / conge)
+      - name: "Type d'horaire"
+        unique_id: screen_time_schedule_type
+        icon: mdi:calendar-today
+        state: >-
+          {% set children = state_attr('sensor.screen_time_status', 'children') %}
+          {% if children and children | length > 0 %}
+            {% set t = children[0].schedule_type | default('weekday') %}
+            {% if t == 'weekday' %}semaine
+            {% elif t == 'weekend' %}fin de semaine
+            {% elif t == 'holiday' %}conge
+            {% else %}{{ t }}{% endif %}
+          {% else %}
+            inconnu
+          {% endif %}
+
+      # Minutes until curfew (string)
+      - name: "Couvre-feu dans"
+        unique_id: screen_time_curfew_countdown
+        icon: mdi:timer-sand
+        state: >-
+          {% set children = state_attr('sensor.screen_time_status', 'children') %}
+          {% if children and children | length > 0 %}
+            {% set m = children[0].minutes_until_curfew | default(0) | float %}
+            {% if m <= 0 %}
+              Actif
+            {% elif m < 60 %}
+              {{ m | round(0) }} min
+            {% else %}
+              {{ (m / 60) | round(0) | int }}h{{ '%02d' | format((m % 60) | int) }}
+            {% endif %}
+          {% else %}
+            --
+          {% endif %}
+
+      # Homework remaining time
+      - name: "Devoirs restant"
+        unique_id: screen_time_homework_remaining
+        icon: mdi:book-open-variant
+        unit_of_measurement: "min"
+        state: >-
+          {% set rm = state_attr('sensor.homework_mode_status', 'remaining_minutes') %}
+          {{ rm | default(0) }}
+
+  - binary_sensor:
+      # Per child: awake + phone-on-WiFi
+      # >>>PER_CHILD:bin
+      - name: "@NAME@ est reveille"
+        unique_id: screen_time_@SLUG@_awake
+        icon: mdi:account-check
+        device_class: presence
+        state: >-
+          {% set children = state_attr('sensor.screen_time_status', 'children') %}
+          {% if children and children | length > @IDX@ %}
+            {{ children[@IDX@].considered_awake | default(false) }}
+          {% else %}
+            false
+          {% endif %}
+
+      - name: "@NAME@ telephone WiFi"
+        unique_id: screen_time_@SLUG@_phone_wifi
+        icon: mdi:cellphone-wireless
+        device_class: connectivity
+        state: >-
+          {% set children = state_attr('sensor.screen_time_status', 'children') %}
+          {% if children and children | length > @IDX@ %}
+            {{ children[@IDX@].phone_on_wifi | default(false) }}
+          {% else %}
+            false
+          {% endif %}
+      # <<<PER_CHILD:bin
+
+      # Is curfew currently active?
+      - name: "Couvre-feu actif"
+        unique_id: screen_time_curfew_active
+        icon: mdi:shield-lock
+        state: >-
+          {% set children = state_attr('sensor.screen_time_status', 'children') %}
+          {% if children and children | length > 0 %}
+            {{ children[0].curfew_active | default(false) }}
+          {% else %}
+            false
+          {% endif %}
+
+      # Are shared devices blocked?
+      - name: "Appareils partages bloques"
+        unique_id: screen_time_shared_blocked
+        icon: mdi:gamepad-variant
+        state: >-
+          {{ state_attr('sensor.screen_time_status', 'shared_blocked') | default(false) }}
+
+# ── Input Helpers ────────────────────────────────────────────
+
+input_boolean:
+  homework_mode_toggle:
+    name: "Mode devoirs"
+    icon: mdi:book-education
+
+# ── Automations ──────────────────────────────────────────────
+
+automation:
+  # When homework toggle is turned ON -> start homework mode (120 min)
+  - id: screen_time_homework_start
+    alias: "Temps d'ecran - Demarrer mode devoirs"
+    description: "Activate homework mode when the toggle is turned on"
+    trigger:
+      - platform: state
+        entity_id: input_boolean.homework_mode_toggle
+        to: "on"
+    condition: []
+    action:
+      - service: rest_command.screen_time_homework
+        data:
+          target: @SLUG@
+          action: start
+          minutes: 120
+    mode: single
+
+  # When homework toggle is turned OFF -> stop homework mode
+  - id: screen_time_homework_stop
+    alias: "Temps d'ecran - Arreter mode devoirs"
+    description: "Deactivate homework mode when the toggle is turned off"
+    trigger:
+      - platform: state
+        entity_id: input_boolean.homework_mode_toggle
+        to: "off"
+    condition: []
+    action:
+      - service: rest_command.screen_time_homework
+        data:
+          target: @SLUG@
+          action: stop
+    mode: single
+
+  # Auto-sync homework toggle with actual homework mode status
+  # If homework expires on the API side, turn off the toggle
+  - id: screen_time_homework_sync
+    alias: "Temps d'ecran - Sync mode devoirs"
+    description: "Sync homework toggle with API status"
+    trigger:
+      - platform: state
+        entity_id: sensor.homework_mode_status
+        to: "inactif"
+    condition:
+      - condition: state
+        entity_id: input_boolean.homework_mode_toggle
+        state: "on"
+    action:
+      - service: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.homework_mode_toggle
+    mode: single

@@ -1,0 +1,51 @@
+# Python / packaging / test caches
+.venv*/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+.mutmut-cache
+mutants/
+
+# Runtime SQLite databases and atomic write temps
+usage.db
+usage.db-*
+screen_time.db
+heartbeat.json
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.tmp
+snapshots/
+
+# Family data and secrets (never commit; ship .example templates only)
+devices.yaml
+devices.yaml.bak-*
+devices.yaml.tmp
+holidays.yaml
+holidays.yaml.bak-*
+holidays.yaml.tmp
+sanctum.yaml
+ha-screen-time.yaml
+deployed/ha-screen-time.yaml
+ha-lovelace-screentime.yaml
+.env
+.env.*
+*.pem
+*.key
+*.age
+
+# Local build outputs and worktrees
+*.bak-predeploy-*
+.wt/
+ui-dist/
+ios/SanctumScreen/SanctumScreen.xcodeproj/
+ios/SanctumScreen/*/Info.plist
+ios/SanctumScreen/*/*.entitlements

@@ -1,0 +1,17 @@
+# School holidays and exam periods.
+# Standard entries activate the 'holiday' schedule layer.
+# Entries with kind: "exam" open afternoon wake without extending bedtime.
+holidays:
+  - name: "Winter Break"
+    start: "2026-12-21"
+    end: "2027-01-05"
+  - name: "Spring Break"
+    start: "2027-03-01"
+    end: "2027-03-05"
+  - name: "Midterm Exams"
+    start: "2027-01-19"
+    end: "2027-01-21"
+    kind: "exam"
+
+custom:
+  - "2026-10-13"   # Single-day school break (end defaults to start)

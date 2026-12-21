@@ -1,0 +1,986 @@
+/*
+ * Shell layout — phone-first: bottom tab bar; sidebar from 768px up.
+ * Everything on the token set; no idle animation, one easing.
+ */
+
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.content {
+  flex: 1;
+  padding: var(--space-4);
+  padding-bottom: calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+}
+
+.screen-title {
+  font-size: var(--type-title);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: var(--space-3);
+}
+
+.screen-placeholder {
+  color: var(--text-tertiary);
+  font-size: var(--type-body);
+}
+
+/* ── Tab bar (phone: fixed bottom) ─────────────────────────── */
+
+.tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-around;
+  background: var(--surface);
+  border-top: 1px solid var(--hairline);
+  padding: var(--space-2) var(--space-2)
+    calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+}
+
+.tab {
+  flex: 1;
+  min-height: 44px; /* iOS touch target */
+  padding: var(--space-2) var(--space-1);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab-active {
+  color: var(--accent);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Wide layout (sidebar) ─────────────────────────────────── */
+
+@media (min-width: 768px) {
+  .app {
+    flex-direction: row;
+  }
+
+  .tabbar {
+    position: sticky;
+    top: 0;
+    bottom: auto;
+    align-self: flex-start;
+    height: 100dvh;
+    width: 220px;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--space-1);
+    border-top: none;
+    border-right: 1px solid var(--hairline);
+    padding: var(--space-5) var(--space-3);
+  }
+
+  .tab {
+    flex: 0 0 auto;
+    text-align: left;
+    font-size: var(--type-body);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .tab-active {
+    background: var(--accent-soft);
+  }
+
+  .content {
+    padding: var(--space-6);
+    max-width: 960px;
+  }
+}
+
+/* ── Home: kid cards ───────────────────────────────────────── */
+
+.kid-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.kid-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.kid-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  align-self: center;
+}
+
+/* Status triad — status use only, never decorative. */
+.dot-ok {
+  background: var(--ok);
+}
+.dot-warn {
+  background: var(--warn);
+}
+.dot-bad {
+  background: var(--bad);
+}
+
+.kid-name {
+  font-size: var(--type-emphasis);
+  font-weight: 700;
+}
+
+.kid-state {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+.kid-remaining {
+  margin-left: auto;
+  font-size: var(--type-emphasis);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.kid-next {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--type-body);
+}
+
+/* ── Home: budget bar ──────────────────────────────────────── */
+
+.budget {
+  margin-top: var(--space-3);
+}
+
+.budget-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+
+.budget-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width var(--dur-slow) var(--ease);
+}
+
+/* Budget fill color = status of the budget, not decoration. */
+.budget-ok {
+  background: var(--accent);
+}
+.budget-warn {
+  background: var(--warn);
+}
+.budget-bad {
+  background: var(--bad);
+}
+
+.budget-label {
+  margin-top: var(--space-1);
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+/* ── Home: quick actions ───────────────────────────────────── */
+
+.quick-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.quick-btn {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--type-body);
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease);
+  white-space: nowrap;
+}
+
+.quick-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.quick-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.quick-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Home: THE pause button ────────────────────────────────── */
+
+.pause-button {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  font-size: var(--type-emphasis);
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.pause-button:hover {
+  background: var(--hover);
+}
+
+.pause-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --bad ONLY while armed (sheet open) — plan Task 3. */
+.pause-button.pause-armed {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #ffffff;
+}
+
+/* ── Confirm sheet ─────────────────────────────────────────── */
+
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet-panel {
+  width: 100%;
+  max-width: 480px;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-bottom: none;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: var(--space-4) var(--space-4)
+    calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  animation: sheet-up var(--dur-slow) var(--ease);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.sheet-title {
+  font-size: var(--type-title);
+  font-weight: 700;
+  margin-bottom: var(--space-3);
+}
+
+.sheet-section-label {
+  font-size: var(--type-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.segment-row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.segment {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--type-body);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.segment:hover {
+  background: var(--hover);
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.segment-on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.sheet-custom-minutes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+.sheet-custom-minutes input {
+  width: 96px;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+}
+
+.sheet-hint {
+  margin-top: var(--space-3);
+  font-size: var(--type-caption);
+  color: var(--text-tertiary);
+}
+
+.sheet-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.sheet-btn {
+  flex: 1;
+  min-height: 44px;
+  font-size: var(--type-emphasis);
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.sheet-btn-cancel {
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+}
+
+.sheet-btn-cancel:hover {
+  background: var(--hover);
+}
+
+.sheet-btn-confirm {
+  color: #ffffff;
+  background: var(--accent);
+}
+
+/* Destructive confirm — status color on a status action. */
+.sheet-btn-danger {
+  background: var(--bad);
+}
+
+.sheet-btn-confirm:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sheet-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Error banner — honest failure, red, specific ──────────── */
+
+.error-banner {
+  background: rgba(255, 69, 58, 0.12);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.error-banner-headline {
+  color: var(--bad);
+  font-size: var(--type-body);
+  font-weight: 700;
+}
+
+.error-banner-detail {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
+}
+
+.error-banner-failures {
+  margin-top: var(--space-2);
+}
+
+.error-banner-failures-title {
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--bad);
+}
+
+.error-banner-failures ul {
+  margin-top: var(--space-1);
+  padding-left: var(--space-4);
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+.error-banner-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.error-banner-btn {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--type-body);
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.error-banner-btn:hover {
+  background: var(--hover);
+}
+
+/* ── Shared section headers (Devices / Activity) ───────────── */
+
+.section-title {
+  font-size: var(--type-emphasis);
+  font-weight: 700;
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.section-subtitle {
+  font-size: var(--type-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+/* ── Devices: rows ─────────────────────────────────────────── */
+
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.device-row {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.device-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.device-name {
+  font-size: var(--type-emphasis);
+  font-weight: 700;
+}
+
+.device-state {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+/* HoldBadge — a status line, --bad text on a status event. */
+.hold-badge {
+  margin-top: var(--space-1);
+  font-size: var(--type-body);
+  color: var(--bad);
+}
+
+.slowlane-line {
+  margin-top: var(--space-1);
+  font-size: var(--type-body);
+  color: var(--warn);
+}
+
+.device-override {
+  margin-top: var(--space-1);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+.device-playtime {
+  margin-top: var(--space-1);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+.device-playtime-bad {
+  color: var(--bad);
+}
+
+.device-coverage {
+  list-style: none;
+  margin-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.device-coverage li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.device-sub-name {
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+/* Rung badges — réseau / miroir / agent. Status colors only. */
+.rungs {
+  display: inline-flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.rung {
+  font-size: var(--type-caption);
+  padding: 1px var(--space-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.rung-ok {
+  color: var(--ok);
+}
+.rung-stale {
+  color: var(--warn);
+}
+.rung-missing,
+.rung-unknown {
+  color: var(--unknown);
+}
+
+.device-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.device-btn {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--type-body);
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease);
+  white-space: nowrap;
+}
+
+.device-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.device-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.device-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.kid-device-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.kid-device {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* ── Schedule ──────────────────────────────────────────────── */
+
+.schedule-intro {
+  color: var(--text-secondary);
+  font-size: var(--type-body);
+  margin-bottom: var(--space-3);
+}
+
+.schedule-holiday {
+  color: var(--text-secondary);
+  font-size: var(--type-body);
+  margin-bottom: var(--space-3);
+}
+
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.schedule-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.schedule-member {
+  font-size: var(--type-emphasis);
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+.layer-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.layer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name edit'
+    'times times'
+    'note note';
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.layer-effective {
+  background: var(--accent-soft);
+  border-radius: var(--radius-md);
+  margin: 0 calc(var(--space-2) * -1);
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+
+.layer-name {
+  grid-area: name;
+  min-width: 0;
+  font-size: var(--type-body);
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.layer-badge {
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+}
+
+.layer-times {
+  grid-area: times;
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.layer-note {
+  grid-area: note;
+  font-size: var(--type-caption);
+  color: var(--text-tertiary);
+  line-height: 1.3;
+}
+
+.layer-edit {
+  grid-area: edit;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.sheet-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+.sheet-field span {
+  min-width: 96px;
+}
+
+.sheet-field input {
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  color-scheme: dark;
+}
+
+/* ── Activity ──────────────────────────────────────────────── */
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.activity-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.activity-kid {
+  font-size: var(--type-emphasis);
+  font-weight: 700;
+}
+
+.activity-no-budget {
+  margin-top: var(--space-2);
+  font-size: var(--type-body);
+  color: var(--text-tertiary);
+}
+
+.usage-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.usage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.usage-name {
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+.usage-nums {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-track {
+  margin-top: var(--space-1);
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+
+.usage-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width var(--dur-slow) var(--ease);
+}
+
+/* Usage fill color = status of the cap, not decoration. */
+.usage-ok {
+  background: var(--accent);
+}
+.usage-warn {
+  background: var(--warn);
+}
+.usage-bad {
+  background: var(--bad);
+}
+
+.activity-credits,
+.activity-earned {
+  margin-top: var(--space-2);
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+/* ── Settings ──────────────────────────────────────────────── */
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.settings-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.settings-card-title {
+  font-size: var(--type-emphasis);
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+.settings-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-body);
+  flex-wrap: wrap;
+}
+
+.settings-muted {
+  margin-top: var(--space-1);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+/* QR: black-on-white is functional contrast for cameras, not decoration. */
+.pairing-qr {
+  display: block;
+  width: 208px;
+  max-width: 100%;
+  height: auto;
+  margin: var(--space-3) 0;
+  border-radius: var(--radius-sm);
+}
+
+.pairing-url {
+  margin-top: var(--space-2);
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.mirror-list {
+  list-style: none;
+  margin-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+}
+
+.mirror-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.mirror-name {
+  flex: 1 1 auto;
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+/* Mirror state text — status colors on status, never decorative. */
+.mirror-state {
+  font-size: var(--type-caption);
+}
+
+.mirror-ok {
+  color: var(--ok);
+}
+.mirror-warn {
+  color: var(--warn);
+}
+.mirror-unknown {
+  color: var(--unknown);
+}
+
+.mirror-guide {
+  font-size: var(--type-caption);
+  white-space: nowrap;
+}
+
+.audit-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.audit-row {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--type-body);
+  color: var(--text);
+}
+
+.audit-row:first-child {
+  border-top: none;
+  padding-top: 0;
+}

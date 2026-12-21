@@ -1,0 +1,115 @@
+/*
+ * Design tokens — VERBATIM from the-holocron (plan Global Constraints).
+ * Flat macOS dark. One accent. Status triad reserved for STATUS ONLY —
+ * never decorative. One easing. No idle animation.
+ */
+:root {
+  /* Surfaces */
+  --bg: #1c1c1e;
+  --surface: #2c2c2e;
+  --hover: #3a3a3c;
+
+  /* Hairlines */
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
+
+  /* Text */
+  --text: rgba(255, 255, 255, 0.92);
+  --text-secondary: rgba(255, 255, 255, 0.55);
+  --text-tertiary: rgba(255, 255, 255, 0.35);
+
+  /* Accent — ONE accent */
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.15);
+
+  /* Status triad + unknown — status colors are NEVER decorative */
+  --ok: #30d158;
+  --warn: #ffd60a;
+  --bad: #ff453a;
+  --unknown: #8e8e93;
+
+  /* Type */
+  --font-sans: -apple-system, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --type-caption: 11px;
+  --type-body: 13px;
+  --type-emphasis: 15px;
+  --type-title: 22px;
+  --type-display: 40px;
+
+  /* Spacing — 8pt ladder */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  /* Motion — ONE easing, two durations, no idle animation */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 180ms;
+  --dur-slow: 260ms;
+}
+
+/* prefers-reduced-motion honored (plan Global Constraints) */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-slow: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Base reset on the token set */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}

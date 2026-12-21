@@ -1,0 +1,56 @@
+# Le Sanctum Screen-Time device registry (example template).
+# Copy to devices.yaml (gitignored; never commit your family's real data)
+# or run: sanctum-screen-time --config-dir ./my-home --init
+family:
+  kid1:
+    role: child
+    schedule:
+      weekday: { curfew: "21:00", wake: "07:00" }
+      weekend: { curfew: "22:30", wake: "08:30" }
+      holiday: { curfew: "22:30", wake: "08:30" }
+    phone_mac: "02:00:00:00:0A:10"
+    personal_devices:
+      - { name: "Kid1 Phone", mac: "02:00:00:00:0A:10" }
+    # Network MAC-pause covers Wi-Fi; pair Apple Screen Time for cellular/offline apps.
+    # enforce_personal: macpause
+  parent1:
+    role: parent
+    phone_mac: "02:00:00:00:0A:20"
+    personal_devices: []
+
+shared_devices:
+  console1:
+    name: "Game Console"
+    mac: "02:00:00:00:0A:30"
+
+screens:
+  living_room_tv:
+    name: "Living Room TV"
+    schedule:
+      weekday: { curfew: "21:00", wake: "07:00" }
+      weekend: { curfew: "22:30", wake: "08:30" }
+      holiday: { curfew: "22:30", wake: "08:30" }
+    macs: ["02:00:00:00:0A:40"]
+    mode: pause
+
+# Devices whose MAC starts with these 3-octet vendor OUIs (or exact full MACs)
+# classify as home infrastructure and are exempt from overnight stranger sweeps.
+# Use 3-octet OUIs only for dedicated infrastructure vendors (routers, switches,
+# smart lighting bridges); pin general-purpose hardware as a full 6-octet MAC.
+infrastructure_prefixes:
+  - "34:98:B5"            # Example: router / Wi-Fi AP vendor OUI
+  - "7C:10:15"            # Example: smart wall panel vendor OUI
+  - "EC:24:B8"            # Example: smart lighting bridge vendor OUI
+  - "24:D7:EB"            # Example: IoT sensor controller vendor OUI
+  - "02:00:00:00:0A:C0"   # Example: exact full-MAC pin for a dedicated appliance
+
+service_categories:
+  social: [tiktok, instagram, snapchat]
+  gaming: [steam, roblox]
+  streaming: [netflix, youtube]
+
+notifications:
+  warn_minutes: [10, 5]
+  override_max_minutes: 120
+  override_until_max_hours: 10
+  phone_idle_minutes: 10

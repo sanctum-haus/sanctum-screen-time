@@ -1,0 +1,289 @@
+{
+  "flows": {
+    "count": 12,
+    "flows": [
+      {
+        "ltype": "flow",
+        "ts": 1782615001.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 45.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50001,
+        "ip": "198.51.100.10",
+        "deviceIP": "192.0.2.129",
+        "upload": 20000,
+        "download": 900000,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "youtube.com",
+        "country": "US"
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615002.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 30.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50002,
+        "ip": "198.51.100.11",
+        "deviceIP": "192.0.2.129",
+        "upload": 15000,
+        "download": 600000,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "rr3---sn-4g5e6nez.googlevideo.com",
+        "country": "US",
+        "dTags": [
+          "1"
+        ]
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615003.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 70.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50003,
+        "ip": "198.51.100.12",
+        "deviceIP": "192.0.2.129",
+        "upload": 30000,
+        "download": 1200000,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "netflix.com",
+        "country": "US",
+        "category": "misc_sdk_wrong"
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615004.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 22.26,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50004,
+        "ip": "203.0.113.20",
+        "deviceIP": "192.0.2.129",
+        "upload": 1308,
+        "download": 39,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "api19-core-c-alisg.tiktokv.com",
+        "country": "US",
+        "flowTags": [
+          "noise"
+        ],
+        "category": "social"
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615005.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 15.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50005,
+        "ip": "203.0.113.21",
+        "deviceIP": "192.0.2.129",
+        "upload": 900,
+        "download": 240000,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "v45.tiktokcdn.com",
+        "country": "US"
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615006.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 8.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50006,
+        "ip": "203.0.113.22",
+        "deviceIP": "192.0.2.129",
+        "upload": 500,
+        "download": 12000,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "api.x.com",
+        "country": "US"
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615007.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 10.61,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50007,
+        "ip": "192.0.2.30",
+        "deviceIP": "192.0.2.132",
+        "upload": 43,
+        "download": 0,
+        "device": "AA:BB:CC:DD:EE:02",
+        "host": "dealer.spotify.com",
+        "country": "US",
+        "dTags": [
+          "1"
+        ]
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615008.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 5.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50008,
+        "ip": "192.0.2.31",
+        "deviceIP": "192.0.2.132",
+        "upload": 200,
+        "download": 1500,
+        "device": "AA:BB:CC:DD:EE:02",
+        "host": "g-fallback.whatsapp.net",
+        "country": "US"
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615009.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 40.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50009,
+        "ip": "192.0.2.32",
+        "deviceIP": "192.0.2.132",
+        "upload": 8000,
+        "download": 400000,
+        "device": "AA:BB:CC:DD:EE:02",
+        "host": "twitch.tv",
+        "country": "US"
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615010.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 28.92,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50010,
+        "ip": "198.51.100.40",
+        "deviceIP": "192.0.2.129",
+        "upload": 132,
+        "download": 178,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "api.knock.app",
+        "country": "US",
+        "dTags": [
+          "1"
+        ]
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615011.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 10.61,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50011,
+        "ip": "198.51.100.41",
+        "deviceIP": "192.0.2.129",
+        "upload": 0,
+        "download": 27,
+        "device": "AA:BB:CC:DD:EE:01",
+        "host": "derp21b.tailscale.com",
+        "country": "US",
+        "flowTags": [
+          "noise"
+        ]
+      },
+      {
+        "ltype": "flow",
+        "ts": 1782615012.0,
+        "fd": "in",
+        "count": 1,
+        "duration": 50.0,
+        "intf": "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe",
+        "tags": [
+          "18"
+        ],
+        "oIntf": "4b1ed85d-2461-46b8-a38b-72ffcba2d864",
+        "protocol": "tcp",
+        "port": 443,
+        "devicePort": 50012,
+        "ip": "198.51.100.50",
+        "deviceIP": "192.0.2.50",
+        "upload": 20000,
+        "download": 800000,
+        "device": "BB:CC:DD:00:0A:30",
+        "host": "youtube.com",
+        "country": "US"
+      }
+    ],
+    "nextTs": 1782614987.0
+  }
+}

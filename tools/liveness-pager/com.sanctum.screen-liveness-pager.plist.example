@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Off-box liveness pager for sanctum-screen-time.
+
+  RUN THIS ON A HOST THAT IS *NOT* THE MINI (a second always-on Mac). A pager
+  that dies with the host it watches is useless.
+
+  Edit the two paths + (optionally) NOTIFY_URL before loading, then:
+    cp com.sanctum.screen-liveness-pager.plist.example \
+       ~/Library/LaunchAgents/com.sanctum.screen-liveness-pager.plist
+    launchctl bootstrap gui/$(id -u) \
+       ~/Library/LaunchAgents/com.sanctum.screen-liveness-pager.plist
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.sanctum.screen-liveness-pager</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>/REPLACE/WITH/ABS/PATH/screen_liveness_pager.py</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>SCREEN_LIVENESS_URL</key>
+        <string>http://haus.haus.tailnet.ts.net:4077/screen/liveness</string> <!-- ip-allow: stable MagicDNS anchor; edit per deployment -->
+        <!-- For full powered-off-Mini coverage, point this at an OFF-MINI sink. -->
+        <key>NOTIFY_URL</key>
+        <string>http://haus.haus.tailnet.ts.net:4077/notify</string> <!-- ip-allow: stable MagicDNS anchor; edit per deployment -->
+        <key>STALE_AFTER_SECONDS</key>
+        <string>600</string>
+    </dict>
+
+    <!-- Every 5 minutes. -->
+    <key>StartInterval</key>
+    <integer>300</integer>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/screen-liveness-pager.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/screen-liveness-pager.err</string>
+</dict>
+</plist>

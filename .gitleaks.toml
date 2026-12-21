@@ -1,0 +1,9 @@
+title = "sanctum-screen-time gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "UI i18n slowlane duration translation key (false positive on generic-api-key)"
+paths = ['''ui/src/components/SlowlaneSheet\.tsx''']
+regexes = ['''slowlane\.d(30|60|120)''']

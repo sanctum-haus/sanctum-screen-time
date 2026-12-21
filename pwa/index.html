@@ -1,0 +1,2333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="manifest" href="/pwa/manifest.json">
+<title>Screen Time — Haus Mercer</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --bg-card: #16213e;
+    --bg-card-active: #0f3460;
+    --text-primary: #f0f0f5;
+    --text-secondary: rgba(240, 240, 245, 0.55);
+    --text-tertiary: rgba(240, 240, 245, 0.35);
+    --accent-jordan: #e8a87c;
+    --accent-jordan-glow: rgba(232, 168, 124, 0.15);
+    --ring-green: #34c759;
+    --ring-yellow: #ffcc00;
+    --ring-red: #ff3b30;
+    --pill-bg: rgba(255, 255, 255, 0.08);
+    --pill-bg-hover: rgba(255, 255, 255, 0.14);
+    --pill-active: rgba(232, 168, 124, 0.2);
+    --danger: #ff3b30;
+    --danger-bg: rgba(255, 59, 48, 0.12);
+    --safe-top: env(safe-area-inset-top, 20px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --radius-sm: 10px;
+    --radius-md: 16px;
+    --radius-lg: 24px;
+    --radius-full: 9999px;
+    --transition: 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    --spring: 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  html, body {
+    height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* [1] Header with animated gradient shimmer (Dynamic Island style) */
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    padding: calc(var(--safe-top) + 12px) 24px 20px;
+    background: linear-gradient(180deg, #1a1a2e 0%, rgba(26, 26, 46, 0.97) 100%);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    overflow: hidden;
+  }
+
+  .header::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 300%;
+    height: 100%;
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      rgba(232, 168, 124, 0.03) 35%,
+      rgba(232, 168, 124, 0.07) 42%,
+      rgba(175, 82, 222, 0.05) 50%,
+      rgba(90, 200, 250, 0.03) 58%,
+      transparent 72%
+    );
+    animation: headerShimmer 6s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes headerShimmer {
+    0% { transform: translateX(-30%); }
+    50% { transform: translateX(30%); }
+    100% { transform: translateX(-30%); }
+  }
+
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    position: relative;
+    z-index: 1;
+  }
+
+  .header h1 {
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, #f0f0f5 0%, rgba(240, 240, 245, 0.8) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .header-time {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Main Content */
+  .content {
+    flex: 1;
+    padding: 8px 20px 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* [14] Family Summary Card */
+  .family-summary {
+    background: linear-gradient(135deg, rgba(232, 168, 124, 0.08) 0%, rgba(175, 82, 222, 0.06) 100%);
+    border-radius: var(--radius-lg);
+    padding: 18px 24px;
+    margin-bottom: 16px;
+    border: 1px solid rgba(232, 168, 124, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .family-summary-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .family-summary-value {
+    font-size: 28px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    letter-spacing: -1px;
+  }
+
+  .family-summary-detail {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+
+  /* [8] Quick Actions */
+  .quick-actions {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .quick-action-btn {
+    flex: 1;
+    padding: 14px 12px;
+    border-radius: var(--radius-md);
+    font-size: 14px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+  }
+
+  .quick-action-btn:active {
+    transform: scale(0.96);
+  }
+
+  .quick-action-bedtime {
+    background: rgba(255, 59, 48, 0.1);
+    color: #ff6b6b;
+    border: 1px solid rgba(255, 59, 48, 0.15);
+  }
+
+  .quick-action-freetime {
+    background: rgba(52, 199, 89, 0.1);
+    color: var(--ring-green);
+    border: 1px solid rgba(52, 199, 89, 0.15);
+  }
+
+  /* Child Card */
+  .child-card {
+    background: var(--bg-card);
+    border-radius: var(--radius-lg);
+    padding: 28px 24px;
+    margin-bottom: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    transition: background var(--transition), transform var(--transition), box-shadow var(--transition);
+    will-change: transform;
+  }
+
+  .child-card.active {
+    background: var(--bg-card-active);
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .child-card:active {
+    transform: scale(0.985);
+  }
+
+  /* [10] Session expired pulse */
+  .child-card.expired-pulse {
+    animation: expiredPulse 0.6s ease 3;
+  }
+
+  @keyframes expiredPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+    50% { box-shadow: 0 0 20px 4px rgba(255, 59, 48, 0.3); border-color: rgba(255, 59, 48, 0.3); }
+  }
+
+  /* Idle State */
+  .child-idle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  /* [2] Avatar with pulsing glow when idle */
+  .avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+    position: relative;
+  }
+
+  .avatar[data-child="jordan"] {
+    background: var(--accent-jordan-glow);
+    color: var(--accent-jordan);
+    box-shadow: 0 0 0 1px rgba(232, 168, 124, 0.2);
+  }
+
+  .avatar.idle-glow {
+    animation: avatarPulse 3s ease-in-out infinite;
+  }
+
+  @keyframes avatarPulse {
+    0%, 100% { box-shadow: 0 0 0 1px rgba(232, 168, 124, 0.2), 0 0 15px 2px rgba(232, 168, 124, 0.08); }
+    50% { box-shadow: 0 0 0 1px rgba(232, 168, 124, 0.35), 0 0 25px 8px rgba(232, 168, 124, 0.18); }
+  }
+
+  .child-info {
+    text-align: center;
+  }
+
+  .child-name {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+    margin-bottom: 4px;
+  }
+
+  .child-status {
+    font-size: 14px;
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  /* [5] Category Tags with icons */
+  .categories {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .category-tag {
+    font-size: 13px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: var(--radius-full);
+    background: var(--pill-bg);
+    color: var(--text-secondary);
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+  }
+
+  .category-tag .cat-icon {
+    margin-right: 4px;
+    font-size: 12px;
+  }
+
+  .category-tag.selected {
+    background: var(--pill-active);
+    color: var(--accent-jordan);
+    box-shadow: inset 0 0 0 1px rgba(232, 168, 124, 0.25);
+  }
+
+  /* [18] Button press scale-down with spring */
+  .category-tag:active {
+    transform: scale(0.94);
+    transition: transform 0.1s ease;
+  }
+
+  /* Duration Buttons */
+  .durations {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .duration-btn {
+    flex: 1;
+    max-width: 120px;
+    padding: 14px 0;
+    border-radius: var(--radius-md);
+    background: var(--pill-bg);
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .duration-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent-jordan);
+    opacity: 0;
+    transition: opacity var(--transition);
+  }
+
+  /* [18] Spring-back press */
+  .duration-btn:active {
+    transform: scale(0.96);
+    transition: transform 0.1s ease;
+  }
+
+  .duration-btn:active::after {
+    opacity: 0.15;
+  }
+
+  /* Active Session State */
+  .child-active {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  /* [4] Timer ring with drop shadow */
+  .timer-ring-container {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .timer-ring-svg {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+    filter: drop-shadow(0 0 8px rgba(52, 199, 89, 0.3));
+    transition: filter 1s ease;
+  }
+
+  .timer-ring-svg.ring-green { filter: drop-shadow(0 0 8px rgba(52, 199, 89, 0.3)); }
+  .timer-ring-svg.ring-yellow { filter: drop-shadow(0 0 8px rgba(255, 204, 0, 0.3)); }
+  .timer-ring-svg.ring-red { filter: drop-shadow(0 0 8px rgba(255, 59, 48, 0.3)); }
+
+  .timer-ring-bg {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.06);
+    stroke-width: 6;
+  }
+
+  .timer-ring-progress {
+    fill: none;
+    stroke-width: 6;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear, stroke 1s ease;
+  }
+
+  .timer-ring-progress.green { stroke: var(--ring-green); }
+  .timer-ring-progress.yellow { stroke: var(--ring-yellow); }
+  .timer-ring-progress.red { stroke: var(--ring-red); }
+
+  .timer-glow {
+    position: absolute;
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    opacity: 0.08;
+    filter: blur(30px);
+    transition: background var(--transition);
+  }
+
+  .timer-glow.green { background: var(--ring-green); }
+  .timer-glow.yellow { background: var(--ring-yellow); }
+  .timer-glow.red { background: var(--ring-red); }
+
+  .timer-display {
+    position: relative;
+    text-align: center;
+    z-index: 1;
+  }
+
+  /* [15] Countdown numbers: tabular-nums, larger */
+  .timer-time {
+    font-size: 58px;
+    font-weight: 300;
+    letter-spacing: -2px;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+    line-height: 1;
+  }
+
+  .timer-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin-top: 6px;
+  }
+
+  .active-category {
+    font-size: 13px;
+    font-weight: 500;
+    padding: 5px 14px;
+    border-radius: var(--radius-full);
+    background: var(--pill-bg);
+    color: var(--text-secondary);
+  }
+
+  .active-child-name {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.2px;
+  }
+
+  .session-actions {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .btn-extend, .btn-stop {
+    flex: 1;
+    padding: 14px 0;
+    border-radius: var(--radius-md);
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+  }
+
+  .btn-extend {
+    background: var(--pill-bg);
+    color: var(--text-primary);
+  }
+
+  .btn-extend:active {
+    transform: scale(0.96);
+    transition: transform 0.1s ease;
+    background: var(--pill-bg-hover);
+  }
+
+  .btn-stop {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+
+  .btn-stop:active {
+    transform: scale(0.96);
+    transition: transform 0.1s ease;
+    background: rgba(255, 59, 48, 0.2);
+  }
+
+  /* [9] Session start checkmark animation */
+  .session-start-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 300;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .session-start-overlay.visible {
+    opacity: 1;
+  }
+
+  .session-start-check {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: rgba(52, 199, 89, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    animation: checkPop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(52, 199, 89, 0.3);
+  }
+
+  @keyframes checkPop {
+    0% { transform: scale(0); opacity: 0; }
+    60% { transform: scale(1.15); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* Bottom Section */
+  .bottom {
+    padding: 12px 20px calc(var(--safe-bottom) + 20px);
+  }
+
+  .summary {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  .summary-text {
+    font-size: 14px;
+    color: var(--text-secondary);
+    font-weight: 400;
+  }
+
+  .summary-value {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  /* [6] Pause All with shake in confirming mode */
+  .pause-all {
+    width: 100%;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    background: var(--danger-bg);
+    color: var(--danger);
+    font-size: 16px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .pause-all:active {
+    transform: scale(0.97);
+    transition: transform 0.1s ease;
+  }
+
+  .pause-all.confirming {
+    background: var(--danger);
+    color: white;
+    animation: shakeConfirm 0.5s ease, pulse-danger 1.5s ease 0.5s infinite;
+  }
+
+  @keyframes shakeConfirm {
+    0%, 100% { transform: translateX(0); }
+    15% { transform: translateX(-6px); }
+    30% { transform: translateX(5px); }
+    45% { transform: translateX(-4px); }
+    60% { transform: translateX(3px); }
+    75% { transform: translateX(-2px); }
+    90% { transform: translateX(1px); }
+  }
+
+  @keyframes pulse-danger {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(255, 59, 48, 0); }
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    padding: 8px 20px 16px;
+    opacity: 0.2;
+  }
+
+  .force-flow-badge {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text-primary);
+  }
+
+  /* [3] Tab panel transitions - fade/slide */
+  .fade-enter {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+
+  .fade-enter-active {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    transition: opacity 0.4s ease, transform var(--spring);
+  }
+
+  /* [21] Connection dot breathing animation */
+  .connection-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ring-green);
+    display: inline-block;
+    margin-right: 6px;
+    vertical-align: middle;
+    transition: background var(--transition);
+    animation: breathe 3s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(52, 199, 89, 0); }
+    50% { opacity: 0.7; box-shadow: 0 0 6px 2px rgba(52, 199, 89, 0.3); }
+  }
+
+  .connection-dot.offline {
+    background: var(--danger);
+    animation: blink 2s ease infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* [20] Toast - slides from bottom with spring */
+  .toast {
+    position: fixed;
+    bottom: calc(var(--safe-bottom) + 100px);
+    left: 50%;
+    transform: translateX(-50%) translateY(40px);
+    background: rgba(30, 30, 50, 0.95);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    color: var(--text-primary);
+    padding: 12px 24px;
+    border-radius: var(--radius-full);
+    font-size: 14px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    z-index: 200;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    white-space: nowrap;
+  }
+
+  .toast.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Skeleton loading */
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--pill-bg) 25%, rgba(255,255,255,0.08) 50%, var(--pill-bg) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: var(--radius-sm);
+  }
+
+  /* [17] Tab Navigation with letter-spacing */
+  .tab-nav {
+    display: flex;
+    gap: 6px;
+    padding: 12px 24px 0;
+    background: transparent;
+    position: relative;
+    z-index: 1;
+  }
+
+  .tab-btn {
+    flex: 1;
+    padding: 10px 0;
+    border-radius: var(--radius-full);
+    background: var(--pill-bg);
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+    min-height: 44px;
+  }
+
+  .tab-btn.active {
+    background: rgba(232, 168, 124, 0.2);
+    color: var(--accent-jordan);
+    box-shadow: inset 0 0 0 1px rgba(232, 168, 124, 0.25);
+  }
+
+  .tab-btn:active {
+    transform: scale(0.96);
+    transition: transform 0.1s ease;
+  }
+
+  /* [3] Tab Content with transitions */
+  .tab-panels {
+    position: relative;
+  }
+
+  .tab-panel {
+    display: none;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+
+  .tab-panel.active {
+    display: block;
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .tab-panel.animating-in {
+    display: block;
+  }
+
+  /* Devices Tab */
+  .devices-list {
+    padding: 8px 20px 0;
+  }
+
+  .device-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    background: var(--bg-card);
+    border-radius: var(--radius-md);
+    margin-bottom: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+  }
+
+  .device-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    background: var(--pill-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+
+  .device-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .device-name {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .device-ip {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* [13] Last seen for offline devices */
+  .device-last-seen {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    margin-top: 2px;
+  }
+
+  .online-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .online-dot.online { background: var(--ring-green); }
+  .online-dot.offline { background: rgba(255, 255, 255, 0.25); }
+
+  /* [19] iOS-style Switch with bounce */
+  .ios-switch {
+    position: relative;
+    width: 52px;
+    height: 32px;
+    flex-shrink: 0;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 16px;
+    border: none;
+    outline: none;
+    transition: background 0.3s ease;
+    min-width: 52px;
+    min-height: 32px;
+  }
+
+  .ios-switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .ios-switch.on {
+    background: var(--ring-green);
+  }
+
+  .ios-switch.on::after {
+    transform: translateX(20px);
+  }
+
+  /* Schedule Tab */
+  .schedule-content {
+    padding: 8px 20px 0;
+  }
+
+  .schedule-card {
+    background: var(--bg-card);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    margin-bottom: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+  }
+
+  .schedule-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    margin-bottom: 14px;
+    text-align: center;
+  }
+
+  .time-picker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .time-adjust-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--pill-bg);
+    color: var(--text-primary);
+    font-size: 22px;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .time-adjust-btn:active {
+    transform: scale(0.9);
+    transition: transform 0.1s ease;
+    background: var(--pill-bg-hover);
+  }
+
+  /* [16] Bolder time displays in Schedule */
+  .time-digital {
+    font-size: 42px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+    letter-spacing: -1px;
+    min-width: 160px;
+    text-align: center;
+    color: var(--text-primary);
+  }
+
+  .day-selector {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 20px;
+  }
+
+  .day-toggle {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--pill-bg);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .day-toggle.active {
+    background: rgba(232, 168, 124, 0.2);
+    color: var(--accent-jordan);
+    box-shadow: inset 0 0 0 1px rgba(232, 168, 124, 0.25);
+  }
+
+  .day-toggle:active {
+    transform: scale(0.9);
+    transition: transform 0.1s ease;
+  }
+
+  .schedule-save-btn {
+    width: 100%;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    background: rgba(232, 168, 124, 0.15);
+    color: var(--accent-jordan);
+    font-size: 16px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all var(--transition);
+    -webkit-appearance: none;
+    outline: none;
+    margin-top: 16px;
+    min-height: 52px;
+  }
+
+  .schedule-save-btn:active {
+    transform: scale(0.97);
+    transition: transform 0.1s ease;
+    background: rgba(232, 168, 124, 0.25);
+  }
+
+  /* [12] Visual timeline bar (Gantt style) */
+  .timeline-bar-container {
+    margin-top: 16px;
+    margin-bottom: 8px;
+  }
+
+  .timeline-bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 6px;
+    padding: 0 2px;
+  }
+
+  .timeline-bar {
+    width: 100%;
+    height: 28px;
+    border-radius: 6px;
+    background: rgba(255, 59, 48, 0.15);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .timeline-bar-allowed {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: rgba(52, 199, 89, 0.25);
+    border-radius: 6px;
+    border: 1px solid rgba(52, 199, 89, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ring-green);
+    letter-spacing: 0.5px;
+  }
+
+  .timeline-bar-now {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 34px;
+    background: var(--accent-jordan);
+    border-radius: 1px;
+    z-index: 2;
+    box-shadow: 0 0 6px rgba(232, 168, 124, 0.5);
+  }
+
+  /* Activity Tab */
+  .activity-list {
+    padding: 8px 20px 0;
+  }
+
+  .activity-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--bg-card);
+    border-radius: var(--radius-md);
+    margin-bottom: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+  }
+
+  .activity-domain {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .activity-domain-name {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .activity-meta {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 3px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .category-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: var(--radius-full);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    white-space: nowrap;
+  }
+
+  .badge-gaming { background: rgba(255, 59, 48, 0.15); color: #ff6b6b; }
+  .badge-social { background: rgba(90, 200, 250, 0.15); color: #5ac8fa; }
+  .badge-streaming { background: rgba(175, 82, 222, 0.15); color: #bf7ff7; }
+  .badge-education { background: rgba(52, 199, 89, 0.15); color: #34c759; }
+
+  .block-domain-btn {
+    padding: 8px 14px;
+    border-radius: var(--radius-full);
+    background: var(--pill-bg);
+    color: var(--text-tertiary);
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    cursor: not-allowed;
+    -webkit-appearance: none;
+    outline: none;
+    opacity: 0.5;
+    white-space: nowrap;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .activity-device-icon {
+    font-size: 14px;
+    opacity: 0.6;
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-secondary);
+    font-size: 15px;
+  }
+
+  .empty-state-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.3;
+  }
+
+  /* [11] Pull-to-refresh indicator */
+  .ptr-indicator {
+    text-align: center;
+    padding: 0;
+    height: 0;
+    overflow: hidden;
+    transition: height 0.3s ease, opacity 0.3s ease;
+    opacity: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ptr-indicator.pulling {
+    height: 50px;
+    opacity: 1;
+  }
+
+  .ptr-spinner {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--text-tertiary);
+    border-top-color: var(--accent-jordan);
+    border-radius: 50%;
+    margin-right: 8px;
+  }
+
+  .ptr-spinner.spinning {
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* [7] Parallax scrollable content offset */
+  .parallax-bg {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    z-index: -1;
+    background: radial-gradient(ellipse at 50% 0%, rgba(232, 168, 124, 0.04) 0%, transparent 60%);
+    transform: translateY(0);
+    will-change: transform;
+  }
+</style>
+</head>
+<body>
+
+<div class="parallax-bg" id="parallaxBg"></div>
+
+<div class="header">
+  <div class="header-row">
+    <h1>Screen Time</h1>
+    <span class="header-time" id="headerTime">
+      <span class="connection-dot" id="connectionDot"></span>
+      <span id="clockDisplay">--:--</span>
+    </span>
+  </div>
+  <div class="tab-nav" id="tabNav">
+    <button class="tab-btn active" data-tab="timer" onclick="switchTab('timer')">Timer</button>
+    <button class="tab-btn" data-tab="devices" onclick="switchTab('devices')">Devices</button>
+    <button class="tab-btn" data-tab="schedule" onclick="switchTab('schedule')">Schedule</button>
+    <!-- Activity is a LINK, not a tab (council 2026-09-13, Decision 3, unanimous).
+         The tab it replaces never worked: it called /screen/activity?child=
+         where the handler requires ?member= (400), and even corrected it
+         expected a per-domain list that NO endpoint in this engine serves.
+         activity.html already renders the real contract — minutes per group
+         against the child's configured caps — so the nav points there instead
+         of duplicating it or growing per-domain surveillance to feed it. -->
+    <button class="tab-btn" data-tab="activity" onclick="location.href='activity.html'">Activity</button>
+  </div>
+</div>
+
+<div class="tab-panels" id="tabPanels">
+  <div class="tab-panel active" id="panel-timer">
+    <div class="ptr-indicator" id="ptrIndicator">
+      <span class="ptr-spinner" id="ptrSpinner"></span>
+      <span id="ptrText">Pull to refresh</span>
+    </div>
+    <div class="content" id="content">
+      <!-- Child cards rendered by JS -->
+    </div>
+    <div class="bottom">
+      <div class="summary" id="summary">
+        <span class="summary-text">Today: <span class="summary-value" id="summaryValue">--</span></span>
+      </div>
+      <button class="pause-all" id="pauseAll" onclick="handlePauseAll()">Pause All</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-devices">
+    <div class="devices-list" id="devicesList">
+      <div class="empty-state">
+        <div class="empty-state-icon">&#x1F4E1;</div>
+        Loading devices...
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-schedule">
+    <div class="schedule-content" id="scheduleContent">
+      <!-- Rendered by JS -->
+    </div>
+  </div>
+
+</div>
+
+<div class="footer">
+  <span class="force-flow-badge">Force Flow</span>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="session-start-overlay" id="sessionStartOverlay">
+  <div class="session-start-check">&#x2713;</div>
+</div>
+
+<!-- SST-2: auth wall. The /screen/* control plane is token-gated; a LAN user
+     (or a kid's phone) loads this page unauthenticated and every action 401s.
+     Instead of a dead-end of silent failures, show a calm parent-facing wall
+     with a one-time token paste. The token persists to localStorage and is
+     injected as Authorization: Bearer on every request. -->
+<div class="auth-wall" id="authWall" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(20,18,16,0.96);color:#f4ece2;align-items:center;justify-content:center;text-align:center;padding:24px;">
+  <div style="max-width:360px;">
+    <h2 style="margin:0 0 12px;">Configuration parent requise</h2>
+    <p style="opacity:.85;line-height:1.5;margin:0 0 18px;">
+      Cette page doit être configurée par un parent. Collez le jeton d'accès
+      du Holocron pour activer les contrôles.
+    </p>
+    <input id="authTokenInput" type="password" autocomplete="off"
+      placeholder="Jeton d'accès"
+      style="width:100%;padding:12px;border-radius:10px;border:1px solid #5a5048;background:#2a2622;color:#f4ece2;font-size:16px;box-sizing:border-box;" />
+    <button id="authTokenSave" onclick="saveAuthToken()"
+      style="margin-top:12px;width:100%;padding:12px;border-radius:10px;border:none;background:#e8a87c;color:#1a1410;font-weight:600;font-size:16px;">
+      Activer
+    </button>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // --- Auth token (SST-2) ---
+  // The /screen/* control plane requires a bearer token. A parent pastes it
+  // once via the auth wall; it persists to localStorage and is injected on
+  // every request. Loopback consumers (HomeAssistant on-box) are exempt
+  // server-side, so this only matters for LAN/remote use of the PWA.
+  const AUTH_KEY = 'sanctum.screen.token';
+  function getAuthToken() {
+    try { return localStorage.getItem(AUTH_KEY) || ''; } catch (_) { return ''; }
+  }
+  // Centralized fetch: injects Authorization: Bearer when a token is present.
+  // ALL screen-time requests go through this so the header is applied uniformly
+  // (the bug class the Contracts-at-the-Boundary rule warns about: a per-call
+  // header that one call forgets).
+  function authedFetch(url, opts) {
+    opts = opts || {};
+    const headers = Object.assign({}, opts.headers || {});
+    const tok = getAuthToken();
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
+    return fetch(url, Object.assign({}, opts, { headers }));
+  }
+  window.showAuthWall = function() {
+    const w = document.getElementById('authWall');
+    if (w) w.style.display = 'flex';
+  };
+  function hideAuthWall() {
+    const w = document.getElementById('authWall');
+    if (w) w.style.display = 'none';
+  }
+  window.saveAuthToken = function() {
+    const inp = document.getElementById('authTokenInput');
+    const tok = (inp && inp.value || '').trim();
+    if (!tok) { showToast('Collez un jeton d\'abord'); return; }
+    try { localStorage.setItem(AUTH_KEY, tok); } catch (_) {}
+    hideAuthWall();
+    showToast('Jeton enregistré');
+    poll();
+  };
+
+  // --- State ---
+  const children = [
+    { id: 'jordan', name: 'Jordan', accent: '#e8a87c', accentGlow: 'rgba(232, 168, 124, 0.15)' }
+  ];
+
+  // [5] Category icons map
+  const categoryIcons = {
+    'General': '\u{1F310}',
+    'Gaming': '\u{1F3AE}',
+    'Education': '\u{1F4DA}',
+    'Social': '\u{1F4AC}'
+  };
+
+  let state = {
+    sessions: {},
+    todayUsage: {},
+    selectedCategory: {},
+    connected: true
+  };
+
+  children.forEach(c => {
+    state.selectedCategory[c.id] = 'General';
+    state.todayUsage[c.id] = 0;
+  });
+
+  let pauseConfirming = false;
+  let pauseTimer = null;
+  // [22] Use rAF instead of setInterval for countdown
+  let countdownRAF = null;
+  let lastCountdownTick = 0;
+  let previousSessionStates = {}; // Track for expiry detection
+
+  // [23] Debounce for time adjustment
+  let adjustDebounceTimers = {};
+
+  // --- HTTP boundary helper (honest feedback, no silent success) ---
+  // The old POST methods did `.then(r => r.json())` WITHOUT checking r.ok, so a
+  // 502 partial-enforcement (the server returns 502 + failures[]) or a 401
+  // unauthorized resolved as a "successful" object — and the handler showed the
+  // green success toast over a failure. fetchJSON makes the boundary honest: it
+  // throws an annotated error carrying the HTTP status, a coarse `kind`
+  // (auth/partial/server/network), and any server-reported failures[] so the
+  // caller can render a SPECIFIC message instead of a generic "Erreur".
+  async function fetchJSON(url, opts) {
+    let res;
+    try {
+      res = await authedFetch(url, opts);
+    } catch (netErr) {
+      // fetch() rejects only on a network-level failure (server unreachable).
+      const e = new Error('network'); e.kind = 'network'; throw e;
+    }
+    let body = {};
+    try { body = await res.json(); } catch (_) { /* empty/non-JSON body */ }
+    if (!res.ok) {
+      const e = new Error('http ' + res.status);
+      e.status = res.status;
+      e.body = body;
+      e.failures = Array.isArray(body.failures) ? body.failures : [];
+      e.kind = res.status === 401 || res.status === 403 ? 'auth'
+             : res.status === 502 || e.failures.length ? 'partial'
+             : 'server';
+      throw e;
+    }
+    // A 200 can STILL carry a partial-enforcement failures[] (server contract).
+    if (Array.isArray(body.failures) && body.failures.length) {
+      const e = new Error('partial'); e.kind = 'partial';
+      e.status = res.status; e.body = body; e.failures = body.failures;
+      throw e;
+    }
+    return body;
+  }
+
+  // SST-5: map a thrown boundary error to a SPECIFIC, family-legible French
+  // message instead of collapsing auth/network/partial/server into "Erreur".
+  function errToMsg(e) {
+    if (!e) return 'Erreur inconnue';
+    if (e.kind === 'auth') return 'Session expirée — reconnectez-vous';
+    if (e.kind === 'network') return 'Haus injoignable — vérifiez le réseau';
+    if (e.kind === 'partial') {
+      const n = (e.failures && e.failures.length) || 0;
+      return n ? `${n} appareil(s) pas bloqué(s) — réessayez`
+               : 'Blocage partiel — réessayez';
+    }
+    if (e.kind === 'server') return 'Le contrôleur a refusé — réessayez';
+    return 'Erreur';
+  }
+
+  // --- API (wired to Force Flow :4077) ---
+  const API = {
+    async getStatus() {
+      // getStatus keeps its own throw-on-!ok so the poll loop can branch on
+      // 401 vs network for the connection dot (SST-2).
+      const res = await authedFetch('/screen/status');
+      if (!res.ok) { const e = new Error('http ' + res.status); e.status = res.status; e.kind = res.status === 401 || res.status === 403 ? 'auth' : 'server'; throw e; }
+      return res.json();
+    },
+    async blockTarget(target) {
+      return fetchJSON('/screen/block', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target }) });
+    },
+    async unblockTarget(target) {
+      return fetchJSON('/screen/unblock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target }) });
+    },
+    async override(target, minutes) {
+      return fetchJSON('/screen/override', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target, minutes }) });
+    },
+    async overrideUntil(target, until) {
+      return fetchJSON('/screen/override', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target, until }) });
+    },
+    async homework(action, minutes) {
+      return fetchJSON('/screen/homework', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'jordan', action, minutes: minutes || 120 }) });
+    },
+    async grantCredit(reason, minutes) {
+      return fetchJSON('/screen/credit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'jordan', reason, minutes, granted_by: 'parent' }) });
+    },
+    async redeemCredit(minutes) {
+      return fetchJSON('/screen/credit/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'jordan', minutes }) });
+    },
+    // These five went through a bare fetch() until 2026-09-13: no Authorization
+    // header and no res.ok check, so off-box every one of them resolved the 401
+    // BODY as if it were data. getHomeworkStatus() then read .jordan.active off
+    // {"error":"unauthorized"}, got undefined, and inverted the toggle — tapping
+    // "Mode devoirs" to STOP homework mode started it for another 120 minutes.
+    // fetchJSON is the contract: it carries the header and throws on non-2xx.
+    async getCredits() { return fetchJSON('/screen/credits?target=jordan'); },
+    async getSchedule() { return fetchJSON('/screen/schedule?child=jordan'); },
+    async getDigest() { return fetchJSON('/screen/digest?days=7'); },
+    async getDevices() { return fetchJSON('/screen/devices'); },
+    async getHomeworkStatus() { return fetchJSON('/screen/homework/status'); }
+  };
+
+  // --- Clock ---
+  function updateClock() {
+    const now = new Date();
+    const h = now.getHours();
+    const m = now.getMinutes().toString().padStart(2, '0');
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 || 12;
+    document.getElementById('clockDisplay').textContent = `${h12}:${m} ${ampm}`;
+  }
+
+  // --- Haptics ---
+  function haptic(style) {
+    if (navigator.vibrate) {
+      switch(style) {
+        case 'light': navigator.vibrate(10); break;
+        case 'medium': navigator.vibrate(20); break;
+        case 'heavy': navigator.vibrate([30, 10, 30]); break;
+      }
+    }
+  }
+
+  // --- Toast ---
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('visible');
+    setTimeout(() => el.classList.remove('visible'), 2200);
+  }
+
+  // [9] Session start animation
+  function showSessionStartAnimation() {
+    const overlay = document.getElementById('sessionStartOverlay');
+    overlay.classList.add('visible');
+    setTimeout(() => overlay.classList.remove('visible'), 800);
+  }
+
+  // --- SVG Ring ---
+  function createRingSVG(progress, colorClass) {
+    const r = 90;
+    const circumference = 2 * Math.PI * r;
+    const offset = circumference * (1 - progress);
+    return `
+      <svg class="timer-ring-svg ring-${colorClass}" viewBox="0 0 200 200">
+        <circle class="timer-ring-bg" cx="100" cy="100" r="${r}"/>
+        <circle class="timer-ring-progress ${colorClass}" cx="100" cy="100" r="${r}"
+          stroke-dasharray="${circumference}"
+          stroke-dashoffset="${offset}"/>
+      </svg>`;
+  }
+
+  function getColorClass(pct) {
+    if (pct > 0.5) return 'green';
+    if (pct > 0.2) return 'yellow';
+    return 'red';
+  }
+
+  // --- Format Time ---
+  function formatTime(seconds) {
+    if (seconds <= 0) return '0:00';
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  }
+
+  function formatMinutes(mins) {
+    if (mins < 60) return `${mins} min`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+
+  // --- Render ---
+  function render() {
+    const content = document.getElementById('content');
+    let html = '';
+
+    // [14] Family Summary Card
+    const totalMinutes = children.reduce((sum, c) => sum + (state.todayUsage[c.id] || 0), 0);
+    const activeSessions = children.filter(c => state.sessions[c.id] && state.sessions[c.id].remaining > 0);
+    html += `
+      <div class="family-summary">
+        <div>
+          <div class="family-summary-label">Today's Screen Time</div>
+          <div class="family-summary-detail">${activeSessions.length > 0 ? activeSessions.length + ' active session' + (activeSessions.length > 1 ? 's' : '') : 'No active sessions'}</div>
+        </div>
+        <div class="family-summary-value">${formatMinutes(totalMinutes)}</div>
+      </div>`;
+
+    // Quick Actions — wired to real Force Flow
+    html += `
+      <div class="quick-actions">
+        <button class="quick-action-btn quick-action-bedtime" onclick="handleBedtimeNow()">
+          <span>\u{1F319}</span> Dodo maintenant
+        </button>
+        <button class="quick-action-btn quick-action-freetime" onclick="handleFreeTime()">
+          <span>\u{2600}\u{FE0F}</span> +30 min
+        </button>
+      </div>
+      <div class="quick-actions" style="margin-top:8px">
+        <button class="quick-action-btn" style="background:rgba(88,86,214,0.15);color:#5856D6" onclick="handleHomework()">
+          <span>\u{1F4DA}</span> Mode devoirs
+        </button>
+        <button class="quick-action-btn" style="background:rgba(52,199,89,0.15);color:#34C759" onclick="handleGrantCredit()">
+          <span>\u{2B50}</span> Crédit +15m
+        </button>
+      </div>`;
+
+    children.forEach(child => {
+      const session = state.sessions[child.id];
+      const isBlocked = session && session.blocked;
+      const hasCurfew = session && session.remaining > 0;
+
+      if (isBlocked) {
+        // Curfew active — device is blocked
+        html += `
+          <div class="child-card active" data-child="${child.id}" id="card-${child.id}">
+            <div class="child-active fade-enter-active">
+              <span class="active-child-name">${child.name}</span>
+              <div class="timer-ring-container">
+                <div class="timer-glow red"></div>
+                ${createRingSVG(0, 'red')}
+                <div class="timer-display">
+                  <div class="timer-time" style="font-size:1.1em">\u{1F319} Dodo</div>
+                  <div class="timer-label">Couvre-feu actif</div>
+                </div>
+              </div>
+              <span class="active-category">\u{1F6D1} ${escapeHtml(session.schedule_type || 'Blocked')}</span>
+              <div class="session-actions">
+                <button class="btn-extend" onclick="handleExtend('${child.id}')">+15 min</button>
+                <button class="btn-extend" onclick="handleOverride('${child.id}', 30)">+30 min</button>
+              </div>
+            </div>
+          </div>`;
+      } else if (hasCurfew) {
+        // Counting down to curfew
+        const pct = session.total > 0 ? session.remaining / session.total : 1;
+        const colorClass = session.remaining < 1800 ? (session.remaining < 600 ? 'red' : 'yellow') : 'green';
+        const minsLeft = Math.ceil(session.remaining / 60);
+        const phoneIcon = session.phone_on ? '\u{1F4F6}' : '\u{1F4F4}';
+        const schedLabel = session.schedule_type === 'weekend' ? '\u{1F389} Weekend' : session.schedule_type === 'holiday' ? '\u{1F3D6}\u{FE0F} Congé' : '\u{1F4DA} Semaine';
+        html += `
+          <div class="child-card active" data-child="${child.id}" id="card-${child.id}">
+            <div class="child-active fade-enter-active">
+              <span class="active-child-name">${child.name}</span>
+              <div class="timer-ring-container">
+                <div class="timer-glow ${colorClass}"></div>
+                ${createRingSVG(Math.min(pct, 1), colorClass)}
+                <div class="timer-display">
+                  <div class="timer-time">${formatMinutes(minsLeft)}</div>
+                  <div class="timer-label">avant couvre-feu ${escapeHtml(session.curfew || '')}</div>
+                </div>
+              </div>
+              <span class="active-category">${schedLabel} &middot; ${phoneIcon} Tél ${session.phone_on ? 'en ligne' : 'hors ligne'}</span>
+              <div class="session-actions">
+                <button class="btn-extend" onclick="handleOverride('${child.id}', 30)">+30 min</button>
+                <button class="btn-stop" onclick="handleBedtimeNow()">Dodo</button>
+              </div>
+            </div>
+          </div>`;
+      } else {
+        html += `
+          <div class="child-card" data-child="${child.id}" id="card-${child.id}">
+            <div class="child-idle fade-enter-active">
+              <div class="avatar idle-glow" style="background: ${child.accentGlow}; color: ${child.accent};">${child.name[0]}</div>
+              <div class="child-info">
+                <div class="child-name">${child.name}</div>
+                <div class="child-status">Libre &mdash; pas de couvre-feu actif</div>
+              </div>
+            </div>
+          </div>`;
+      }
+    });
+
+    // Shared devices & screens status
+    if (state.screens && state.screens.length > 0) {
+      html += '<div style="margin-top:16px;opacity:0.7;font-size:0.75em;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-secondary)">Écrans</div>';
+      state.screens.forEach(s => {
+        const icon = s.blocked ? '\u{1F534}' : '\u{1F7E2}';
+        const minsLeft = s.minutes_until_curfew > 0 ? ` &middot; ${Math.round(s.minutes_until_curfew)} min` : '';
+        const untilLabel = s.override_until ? `ouvert jusqu'à ${escapeHtml(String(s.override_until).slice(11, 16))}` : (s.blocked ? 'Bloqué' : escapeHtml(s.curfew || '') + minsLeft);
+        html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06)">
+          <span>${icon} ${escapeHtml(s.name)}</span>
+          <span style="display:flex;align-items:center;gap:8px;color:var(--text-secondary);font-size:0.85em">${untilLabel}
+            <button class="btn-extend" data-screen-key="${escapeHtml(s.key)}" onclick="handleScreenUntil(this.dataset.screenKey)">Jusqu'à…</button>
+          </span>
+        </div>`;
+      });
+    }
+
+    content.innerHTML = html;
+
+    // Summary
+    const summaryParts = children.map(c => {
+      const mins = state.todayUsage[c.id] || 0;
+      return `${c.name}: ${formatMinutes(mins)} today`;
+    });
+    document.getElementById('summaryValue').textContent = summaryParts.join('  ');
+
+    // Connection dot
+    const dot = document.getElementById('connectionDot');
+    dot.className = 'connection-dot' + (state.connected ? '' : ' offline');
+  }
+
+  // --- [22] Countdown with requestAnimationFrame ---
+  function countdownLoop(timestamp) {
+    if (!lastCountdownTick) lastCountdownTick = timestamp;
+    const delta = timestamp - lastCountdownTick;
+
+    if (delta >= 1000) {
+      lastCountdownTick = timestamp - (delta % 1000);
+      let anyActive = false;
+
+      Object.keys(state.sessions).forEach(id => {
+        const session = state.sessions[id];
+        if (session && session.remaining > 0) {
+          const wasAboveZero = session.remaining > 0;
+          session.remaining = Math.max(0, session.remaining - 1);
+          anyActive = anyActive || session.remaining > 0;
+
+          // [10] Detect session expiry
+          if (wasAboveZero && session.remaining === 0) {
+            setTimeout(() => {
+              const card = document.getElementById('card-' + id);
+              if (card) {
+                card.classList.add('expired-pulse');
+                setTimeout(() => card.classList.remove('expired-pulse'), 2000);
+              }
+            }, 50);
+          }
+        }
+      });
+
+      render();
+
+      if (!anyActive) {
+        countdownRAF = null;
+        lastCountdownTick = 0;
+        return;
+      }
+    }
+
+    countdownRAF = requestAnimationFrame(countdownLoop);
+  }
+
+  function startCountdown() {
+    if (countdownRAF) return;
+    lastCountdownTick = 0;
+    countdownRAF = requestAnimationFrame(countdownLoop);
+  }
+
+  function stopCountdown() {
+    if (countdownRAF) {
+      cancelAnimationFrame(countdownRAF);
+      countdownRAF = null;
+      lastCountdownTick = 0;
+    }
+  }
+
+  // --- Handlers ---
+  window.handleCategory = function(childId, category) {
+    haptic('light');
+    state.selectedCategory[childId] = category;
+    render();
+  };
+
+  window.handleScreenUntil = async function(key) {
+    const until = window.prompt("Garder cet écran ouvert jusqu'à quelle heure? Exemple: 01:00 ou 1am");
+    if (!until) return;
+    haptic('light');
+    showToast('Ouverture…');
+    try {
+      const res = await API.overrideUntil(key, until.trim());
+      const clock = (res.override_until || '').slice(11, 16) || until.trim();
+      showToast("Ouvert jusqu'à " + clock);
+      poll();
+    } catch(e) { showToast(errToMsg(e)); }
+  };
+
+  window.handleOverride = async function(childId, minutes) {
+    haptic('light');
+    showToast(`+${minutes} min...`);
+    try {
+      await API.override('shared', minutes);
+      showToast(`+${minutes} minutes accordé`);
+      poll();
+    } catch(e) { showToast(errToMsg(e)); }
+  };
+
+  window.handleExtend = async function(childId) {
+    haptic('light');
+    showToast('+15 min...');
+    try {
+      await API.override('shared', 15);
+      showToast('+15 minutes accordé');
+      poll();
+    } catch(e) { showToast(errToMsg(e)); }
+  };
+
+  window.handleBedtimeNow = async function() {
+    haptic('heavy');
+    showToast('Dodo activé...');
+    try {
+      await API.blockTarget('shared');
+      // Also block screens. Track per-screen failures so we never claim
+      // "tout est bloqué" when a screen silently failed to pause (SST-1/5).
+      let screenFails = 0;
+      for (const s of (state.screens || [])) {
+        try { await API.blockTarget(s.key); }
+        catch (_) { screenFails++; }
+      }
+      if (screenFails) {
+        showToast(`${screenFails} écran(s) pas bloqué(s) — réessayez`);
+      } else {
+        showToast('Tout est bloqué. Bonne nuit!');
+      }
+      poll();
+    } catch(e) { showToast(errToMsg(e)); }
+  };
+
+  window.handleFreeTime = async function() {
+    haptic('medium');
+    showToast('+30 min...');
+    try {
+      await API.override('shared', 30);
+      showToast('+30 minutes de temps libre');
+      poll();
+    } catch(e) { showToast(errToMsg(e)); }
+  };
+
+  window.handleHomework = async function() {
+    haptic('medium');
+    try {
+      const hwStatus = await API.getHomeworkStatus();
+      if (hwStatus.jordan && hwStatus.jordan.active) {
+        await API.homework('stop');
+        showToast('Mode devoirs désactivé');
+      } else {
+        await API.homework('start', 120);
+        showToast('Mode devoirs activé (2h)');
+      }
+      poll();
+    } catch(e) { showToast(errToMsg(e)); }
+  };
+
+  window.handleGrantCredit = async function() {
+    haptic('medium');
+    try {
+      await API.grantCredit('Bon comportement', 15);
+      showToast('+15 min de crédit accordé!');
+    } catch(e) { showToast(errToMsg(e)); }
+  };
+
+  window.handlePauseAll = function() {
+    haptic('medium');
+    const btn = document.getElementById('pauseAll');
+    if (!pauseConfirming) {
+      pauseConfirming = true;
+      btn.classList.add('confirming');
+      btn.textContent = 'Tap Again to Confirm';
+      pauseTimer = setTimeout(() => {
+        pauseConfirming = false;
+        btn.classList.remove('confirming');
+        btn.textContent = 'Pause All';
+      }, 3000);
+    } else {
+      clearTimeout(pauseTimer);
+      pauseConfirming = false;
+      btn.classList.remove('confirming');
+      btn.textContent = 'Pause All';
+      haptic('heavy');
+      API.blockTarget('shared')
+        .then(() => { showToast('Tout bloqué'); })
+        .catch((e) => { showToast(errToMsg(e)); })
+        .finally(() => poll());
+    }
+  };
+
+  // --- Polling (maps real Force Flow /screen/status response) ---
+  let lastStatus = null;
+  async function poll() {
+    try {
+      const data = await API.getStatus();
+      state.connected = true;
+      lastStatus = data;
+
+      // Map children status to session-like state for the timer UI
+      (data.children || []).forEach(child => {
+        if (child.curfew_active) {
+          // Curfew is active — show as "blocked" state
+          state.sessions[child.name] = {
+            remaining: 0, total: 0, category: 'Curfew',
+            blocked: true, schedule_type: child.schedule_type
+          };
+        } else if (child.minutes_until_curfew > 0) {
+          // Show countdown to curfew as a timer
+          state.sessions[child.name] = {
+            remaining: Math.round(child.minutes_until_curfew * 60),
+            total: Math.round(child.minutes_until_curfew * 60) + 1,
+            category: child.schedule_type === 'weekend' ? 'Weekend' : child.schedule_type === 'holiday' ? 'Holiday' : 'School Night',
+            blocked: false, schedule_type: child.schedule_type,
+            phone_on: child.phone_on_wifi, awake: child.considered_awake,
+            curfew: child.curfew, wake: child.wake
+          };
+        }
+      });
+
+      // Track shared/screen block state
+      state.sharedBlocked = data.shared_blocked;
+      state.screens = data.screens || [];
+      state.sharedDevices = data.shared_devices || [];
+
+      render();
+      hideAuthWall();
+    } catch(e) {
+      state.connected = false;
+      const dot = document.getElementById('connectionDot');
+      // SST-2/5: distinguish "not authorized" (needs a parent token) from
+      // "offline" (haus unreachable). 401/403 raises the auth wall; a
+      // network failure just shows the offline dot. The dot's title gives a
+      // hover/screen-reader tell that matches the real cause.
+      if (e && e.kind === 'auth') {
+        dot.className = 'connection-dot offline';
+        dot.title = 'Non autorisé';
+        showAuthWall();
+      } else {
+        dot.className = 'connection-dot offline';
+        dot.title = 'Hors ligne';
+      }
+    }
+  }
+
+  // --- [3] Tab Navigation with fade/slide transitions ---
+  let currentTab = 'timer';
+
+  window.switchTab = function(tab) {
+    if (tab === currentTab) return;
+    haptic('light');
+
+    const oldPanel = document.getElementById('panel-' + currentTab);
+    const newPanel = document.getElementById('panel-' + tab);
+    currentTab = tab;
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+
+    // Fade out old
+    if (oldPanel) {
+      oldPanel.style.opacity = '0';
+      oldPanel.style.transform = 'translateY(12px)';
+      setTimeout(() => {
+        oldPanel.classList.remove('active');
+        oldPanel.style.opacity = '';
+        oldPanel.style.transform = '';
+      }, 200);
+    }
+
+    // Fade in new
+    setTimeout(() => {
+      if (newPanel) {
+        newPanel.style.opacity = '0';
+        newPanel.style.transform = 'translateY(12px)';
+        newPanel.classList.add('active');
+        // Force reflow
+        void newPanel.offsetHeight;
+        newPanel.style.opacity = '1';
+        newPanel.style.transform = 'translateY(0)';
+      }
+    }, 180);
+
+    if (tab === 'devices') loadDevices();
+    if (tab === 'schedule') loadSchedule();
+  };
+
+  // --- Devices Tab ---
+  let devicesData = [];
+
+  function getDeviceIcon(name) {
+    const n = (name || '').toLowerCase();
+    if (n.includes('iphone') || n.includes('phone') || n.includes('mobile') || n.includes('android')) return '\u{1F4F1}';
+    if (n.includes('ipad') || n.includes('tablet')) return '\u{1F4F1}';
+    if (n.includes('tv') || n.includes('apple tv') || n.includes('roku') || n.includes('chromecast') || n.includes('fire')) return '\u{1F4FA}';
+    if (n.includes('switch') || n.includes('xbox') || n.includes('playstation') || n.includes('ps5') || n.includes('ps4') || n.includes('gaming')) return '\u{1F3AE}';
+    return '\u{1F5A5}';
+  }
+
+  async function loadDevices() {
+    try {
+      const res = await authedFetch('/screen/devices?child=jordan');
+      if (!res.ok) throw new Error(res.status);
+      const json = await res.json();
+      devicesData = json.devices || json;
+      renderDevices();
+    } catch(e) {
+      document.getElementById('devicesList').innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">\u{1F4E1}</div>
+          Unable to load devices
+        </div>`;
+    }
+  }
+
+  // [13] Format last seen time
+  function formatLastSeen(ts) {
+    if (!ts) return 'Last seen: unknown';
+    const now = Date.now();
+    const diff = now - new Date(ts).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'Last seen: just now';
+    if (mins < 60) return `Last seen: ${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `Last seen: ${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `Last seen: ${days}d ago`;
+  }
+
+  function renderDevices() {
+    const list = document.getElementById('devicesList');
+    if (!devicesData || devicesData.length === 0) {
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">\u{1F4E1}</div>
+          No devices found
+        </div>`;
+      return;
+    }
+    list.innerHTML = devicesData.map((dev, i) => {
+      const icon = getDeviceIcon(dev.name);
+      const isOnline = dev.online !== false;
+      const isUnblocked = dev.status !== 'paused';
+      const lastSeenHtml = !isOnline ? `<div class="device-last-seen">${formatLastSeen(dev.lastSeen || dev.last_seen)}</div>` : '';
+      return `
+        <div class="device-row">
+          <div class="device-icon">${icon}</div>
+          <div class="device-info">
+            <div class="device-name">
+              <span class="online-dot ${isOnline ? 'online' : 'offline'}"></span>
+              ${escapeHtml(dev.name || 'Unknown Device')}
+            </div>
+            <div class="device-ip">${escapeHtml(dev.ip || dev.mac || '')}</div>
+            ${lastSeenHtml}
+          </div>
+          <button class="ios-switch ${isUnblocked ? 'on' : ''}"
+            onclick="toggleDevice(${i})"
+            aria-label="${isUnblocked ? 'Block' : 'Unblock'} ${escapeHtml(dev.name || 'device')}"></button>
+        </div>`;
+    }).join('');
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  window.toggleDevice = async function(index) {
+    haptic('medium');
+    const dev = devicesData[index];
+    if (!dev) return;
+    const isUnblocked = dev.status !== 'paused';
+    dev.status = isUnblocked ? 'paused' : 'active';
+    renderDevices();
+    try {
+      const targetKey = (dev.is_screen && dev.screen_key) ? dev.screen_key
+                      : dev.is_shared ? 'shared'
+                      : (dev.owner || null);
+      if (targetKey) {
+        await (isUnblocked ? API.blockTarget(targetKey) : API.unblockTarget(targetKey));
+      } else {
+        const action = isUnblocked ? 'pause' : 'unpause';
+        await fetchJSON(`/host/${encodeURIComponent(dev.mac || '')}/${action}`, { method: 'POST' });
+      }
+      showToast(isUnblocked ? `${dev.name} bloqué` : `${dev.name} débloqué`);
+    } catch(e) {
+      dev.status = isUnblocked ? 'active' : 'paused';
+      renderDevices();
+      showToast(errToMsg(e));
+    }
+  };
+
+  // --- Schedule Tab ---
+  let scheduleState = {
+    wakeHour: 8, wakeMinute: 0,
+    blockHour: 21, blockMinute: 30,
+    days: [true, true, true, true, true, false, false]
+  };
+
+  // scheduleState starts at module defaults. Rendering them after a FAILED read
+  // shows a parent a curfew that came from a JS literal, and Save would then
+  // POST those literals over Jordan's real schedule — so a failed read must
+  // render an error, and must leave scheduleLoaded false.
+  let scheduleLoaded = false;
+
+  async function loadSchedule() {
+    try {
+      const data = await API.getSchedule();
+      const sched = data.schedules && data.schedules.jordan;
+      if (sched) {
+        const wd = sched.weekday || {};
+        const we = sched.weekend || {};
+        const hol = sched.holiday || {};
+        if (wd.curfew) { const [h,m] = wd.curfew.split(':'); scheduleState.blockHour = +h; scheduleState.blockMinute = +m; }
+        if (wd.wake) { const [h,m] = wd.wake.split(':'); scheduleState.wakeHour = +h; scheduleState.wakeMinute = +m; }
+        scheduleState.weekendCurfew = we.curfew || '';
+        scheduleState.weekendWake = we.wake || '';
+        scheduleState.holidayCurfew = hol.curfew || '';
+        scheduleState.scheduleType = sched.schedule_type || 'weekday';
+        scheduleState.isHoliday = data.is_holiday;
+        scheduleState.isWeekend = data.is_weekend_night;
+        scheduleState.holidayName = data.holiday_name;
+      }
+      scheduleLoaded = true;
+      renderSchedule();
+    } catch(e) {
+      scheduleLoaded = false;
+      const el = document.getElementById('scheduleContent');
+      if (el) {
+        el.innerHTML = '<div class="empty-state">'
+          + '<div class="empty-state-icon">\u{1F512}</div>'
+          + errToMsg(e)
+          + '<div style="opacity:.7;margin-top:6px">Horaire non chargé — rien n\'est affiché pour ne pas montrer un faux couvre-feu.</div>'
+          + '</div>';
+      }
+    }
+  }
+
+  function formatScheduleTime(h, m) {
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 || 12;
+    return `${h12}:${m.toString().padStart(2, '0')} ${ampm}`;
+  }
+
+  // [12] Build timeline bar
+  function buildTimelineBar() {
+    const wakeMin = scheduleState.wakeHour * 60 + scheduleState.wakeMinute;
+    const blockMin = scheduleState.blockHour * 60 + scheduleState.blockMinute;
+    const totalDay = 24 * 60;
+    const leftPct = (wakeMin / totalDay * 100).toFixed(1);
+    const widthPct = (((blockMin - wakeMin + totalDay) % totalDay) / totalDay * 100).toFixed(1);
+
+    // Current time marker
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const nowPct = (nowMin / totalDay * 100).toFixed(1);
+
+    return `
+      <div class="timeline-bar-container">
+        <div class="timeline-bar-labels">
+          <span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span>
+        </div>
+        <div class="timeline-bar">
+          <div class="timeline-bar-allowed" style="left: ${leftPct}%; width: ${widthPct}%;">ALLOWED</div>
+          <div class="timeline-bar-now" style="left: ${nowPct}%;"></div>
+        </div>
+      </div>`;
+  }
+
+  function renderSchedule() {
+    const dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    const el = document.getElementById('scheduleContent');
+    el.innerHTML = `
+      <div class="schedule-card">
+        <div class="schedule-label">Internet starts at</div>
+        <div class="time-picker">
+          <button class="time-adjust-btn" onclick="adjustTime('wake', -30)">\u2212</button>
+          <div class="time-digital">${formatScheduleTime(scheduleState.wakeHour, scheduleState.wakeMinute)}</div>
+          <button class="time-adjust-btn" onclick="adjustTime('wake', 30)">+</button>
+        </div>
+      </div>
+      <div class="schedule-card">
+        <div class="schedule-label">Internet stops at</div>
+        <div class="time-picker">
+          <button class="time-adjust-btn" onclick="adjustTime('block', -30)">\u2212</button>
+          <div class="time-digital">${formatScheduleTime(scheduleState.blockHour, scheduleState.blockMinute)}</div>
+          <button class="time-adjust-btn" onclick="adjustTime('block', 30)">+</button>
+        </div>
+      </div>
+      <div class="schedule-card">
+        <div class="schedule-label">Daily Schedule</div>
+        ${buildTimelineBar()}
+      </div>
+      <div class="schedule-card">
+        <div class="schedule-label">School Days</div>
+        <div class="day-selector">
+          ${dayLabels.map((d, i) => `
+            <button class="day-toggle ${scheduleState.days[i] ? 'active' : ''}"
+              onclick="toggleDay(${i})">${d}</button>
+          `).join('')}
+        </div>
+      </div>
+      ${renderWeekendHolidayReadonly()}
+      <button class="schedule-save-btn" onclick="saveSchedule()">Save Schedule</button>
+      <div class="schedule-note" style="opacity:.65;font-size:.82em;text-align:center;margin-top:8px;line-height:1.4;">
+        Cet écran modifie seulement l'horaire des jours d'école.<br>
+        Fin de semaine et congés se modifient depuis le Holocron.
+      </div>
+    `;
+  }
+
+  // SST-4: weekend + holiday curfews are LOADED from the server (scheduleState
+  // .weekendCurfew / .holidayCurfew) but this editor can only SAVE the weekday
+  // layer — saveSchedule() POSTs weekday only. Rendering them read-only stops
+  // the UI from implying they're editable (or absent) here; the full editor +
+  // server write path for those layers is deferred to the Holocron.
+  function renderWeekendHolidayReadonly() {
+    const we = (scheduleState.weekendCurfew || '').trim();
+    const weWake = (scheduleState.weekendWake || '').trim();
+    const hol = (scheduleState.holidayCurfew || '').trim();
+    if (!we && !weWake && !hol) return '';  // nothing to show
+    const row = (label, val) => val
+      ? `<div style="display:flex;justify-content:space-between;padding:4px 0;">
+           <span>${escapeHtml(label)}</span><span style="opacity:.8;">${escapeHtml(val)}</span></div>`
+      : '';
+    return `
+      <div class="schedule-card" style="opacity:.9;">
+        <div class="schedule-label">Fin de semaine &amp; congés (lecture seule)</div>
+        ${row('Couvre-feu fin de semaine', we)}
+        ${row('Réveil fin de semaine', weWake)}
+        ${row('Couvre-feu congés', hol)}
+      </div>`;
+  }
+
+  // [23] Debounced time adjustment
+  window.adjustTime = function(which, delta) {
+    haptic('light');
+    let h, m;
+    if (which === 'wake') {
+      h = scheduleState.wakeHour;
+      m = scheduleState.wakeMinute;
+    } else {
+      h = scheduleState.blockHour;
+      m = scheduleState.blockMinute;
+    }
+    let totalMin = h * 60 + m + delta;
+    if (totalMin < 0) totalMin += 24 * 60;
+    if (totalMin >= 24 * 60) totalMin -= 24 * 60;
+    const newH = Math.floor(totalMin / 60);
+    const newM = totalMin % 60;
+    if (which === 'wake') {
+      scheduleState.wakeHour = newH;
+      scheduleState.wakeMinute = newM;
+    } else {
+      scheduleState.blockHour = newH;
+      scheduleState.blockMinute = newM;
+    }
+    // Debounce render to avoid rapid re-renders on fast taps
+    const key = 'adjust_' + which;
+    if (adjustDebounceTimers[key]) clearTimeout(adjustDebounceTimers[key]);
+    adjustDebounceTimers[key] = setTimeout(() => {
+      renderSchedule();
+      delete adjustDebounceTimers[key];
+    }, 80);
+    // Immediate visual update for the time display (find and update directly)
+    const timePickers = document.querySelectorAll('.time-digital');
+    if (which === 'wake' && timePickers[0]) {
+      timePickers[0].textContent = formatScheduleTime(newH, newM);
+    } else if (which === 'block' && timePickers[1]) {
+      timePickers[1].textContent = formatScheduleTime(newH, newM);
+    }
+  };
+
+  window.toggleDay = function(index) {
+    haptic('light');
+    scheduleState.days[index] = !scheduleState.days[index];
+    renderSchedule();
+  };
+
+  window.saveSchedule = async function() {
+    haptic('medium');
+    if (!scheduleLoaded) {
+      showToast('Horaire pas encore chargé — rechargez avant d\'enregistrer');
+      return;
+    }
+    showToast('Saving schedule...');
+    try {
+      const res = await authedFetch('/screen/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          child: 'jordan',
+          wake: { hour: scheduleState.wakeHour, minute: scheduleState.wakeMinute },
+          block: { hour: scheduleState.blockHour, minute: scheduleState.blockMinute },
+          days: scheduleState.days
+        })
+      });
+      if (!res.ok) { const e = new Error('http ' + res.status); e.kind = res.status === 401 || res.status === 403 ? 'auth' : 'server'; throw e; }
+      showToast('Schedule saved');
+    } catch(e) {
+      showToast(errToMsg(e));
+    }
+  };
+
+  // --- [11] Pull-to-refresh ---
+  let ptrStartY = 0;
+  let ptrActive = false;
+
+  const tabPanels = document.getElementById('tabPanels');
+  tabPanels.addEventListener('touchstart', function(e) {
+    if (window.scrollY === 0 && currentTab === 'timer') {
+      ptrStartY = e.touches[0].clientY;
+      ptrActive = true;
+    }
+  }, { passive: true });
+
+  tabPanels.addEventListener('touchmove', function(e) {
+    if (!ptrActive) return;
+    const dy = e.touches[0].clientY - ptrStartY;
+    if (dy > 30 && dy < 150) {
+      const indicator = document.getElementById('ptrIndicator');
+      indicator.classList.add('pulling');
+      document.getElementById('ptrText').textContent = dy > 80 ? 'Release to refresh' : 'Pull to refresh';
+    }
+  }, { passive: true });
+
+  tabPanels.addEventListener('touchend', function() {
+    if (!ptrActive) return;
+    ptrActive = false;
+    const indicator = document.getElementById('ptrIndicator');
+    if (indicator.classList.contains('pulling')) {
+      const spinner = document.getElementById('ptrSpinner');
+      spinner.classList.add('spinning');
+      document.getElementById('ptrText').textContent = 'Refreshing...';
+      poll().then(() => {
+        spinner.classList.remove('spinning');
+        indicator.classList.remove('pulling');
+      });
+    }
+  }, { passive: true });
+
+  // --- [7] Parallax on scroll ---
+  window.addEventListener('scroll', function() {
+    const scrollY = window.scrollY;
+    const bg = document.getElementById('parallaxBg');
+    if (bg) {
+      bg.style.transform = `translateY(${scrollY * 0.3}px)`;
+    }
+  }, { passive: true });
+
+  // --- Init ---
+  updateClock();
+  setInterval(updateClock, 10000);
+  render();
+  poll();
+  setInterval(poll, 5000);
+
+  // --- Service Worker ---
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/pwa/sw.js').catch(() => {});
+  }
+
+})();
+</script>
+</body>
+</html>
