@@ -828,11 +828,28 @@ def _ensure_alias_schema(db):
     )
 
 
+# The alias table is read from memory. usage.db is in WAL mode: the last close
+# deletes the -wal and -shm files, and the next open makes them again. That is
+# 50 KB of new pages and 32 KB written to the SSD for each call. With 1 open per
+# MAC, per screen and per host, a house with many devices makes thousands of
+# opens per tick: several MB per second, day and night.
+_ALIAS_CACHE_S = 300      # a row changed by hand shows within 5 minutes
+_ALIAS_REWRITE_S = 3600   # last_seen moves once an hour, not once a tick
+_alias_cache = {"db": None, "ts": 0.0, "by_mac": {}}
+_alias_written = {}       # (db path, MAC, alias) -> monotonic time of the write
+
+
 def _remember_alias(mac, alias):
     """Record a display name / hostname for a MAC. Idempotent; never removes."""
     mac = (mac or "").upper()
     alias = (alias or "").strip()
     if not mac or not alias or len(alias) < 2:
+        return
+    key = (str(DB_PATH), mac, alias)
+    # Skip the write only while the table still holds the row. A row that
+    # disappeared (another usage.db copied over this one) comes back.
+    if (time.monotonic() - _alias_written.get(key, float("-inf")) < _ALIAS_REWRITE_S
+            and alias in _aliases_for_mac(mac)):
         return
     now = datetime.now().isoformat()
     try:
@@ -846,6 +863,8 @@ def _remember_alias(mac, alias):
         )
         db.commit()
         db.close()
+        _alias_written[key] = time.monotonic()
+        _alias_cache["db"] = None   # the next read must see this alias
     except Exception as e:
         log.debug(f"remember_alias {mac}: {e}")
 
@@ -855,16 +874,23 @@ def _aliases_for_mac(mac):
     mac = (mac or "").upper()
     if not mac:
         return []
-    try:
-        db = sqlite3.connect(str(DB_PATH))
-        _ensure_alias_schema(db)
-        rows = db.execute(
-            "SELECT alias FROM device_aliases WHERE mac=?", (mac,)
-        ).fetchall()
-        db.close()
-        return [r[0] for r in rows if r and r[0]]
-    except Exception:
-        return []
+    if (_alias_cache["db"] != str(DB_PATH)
+            or time.monotonic() - _alias_cache["ts"] > _ALIAS_CACHE_S):
+        try:
+            db = sqlite3.connect(str(DB_PATH))
+            _ensure_alias_schema(db)
+            rows = db.execute(
+                "SELECT mac, alias FROM device_aliases ORDER BY mac, alias"
+            ).fetchall()
+            db.close()
+        except Exception:
+            return []
+        by_mac = {}
+        for row_mac, row_alias in rows:
+            if row_alias:
+                by_mac.setdefault(row_mac, []).append(row_alias)
+        _alias_cache.update(db=str(DB_PATH), ts=time.monotonic(), by_mac=by_mac)
+    return list(_alias_cache["by_mac"].get(mac, ()))
 
 
 def _screen_identity_labels(screen_key, screen=None):
@@ -1523,12 +1549,13 @@ def _screens_matching_identity(mac="", hostname="", vendor="", flow_host=""):
     host_l = (hostname or "").strip()
     vend_l = (vendor or "").lower()
     flow_l = (flow_host or "").lower()
+    host_key = _hostname_matches_screen(host_l) if host_l else None
     out = []
     for skey, scr in (_cfg("screens") or {}).items():
         if not isinstance(scr, dict):
             continue
         score = 0
-        if host_l and _hostname_matches_screen(host_l) == skey:
+        if host_key == skey:
             score += 100
         pats = scr.get("flow_host_patterns") or []
         if flow_l and pats and _flow_host_matches(flow_l, pats):
