@@ -266,7 +266,7 @@ pub fn write_config_secure(path: &Path, body: &str) -> Result<(), std::io::Error
 /// `http://evil.com?.ts.net`, `http://evil.com#.ts.net`) can NEVER bypass the
 /// cleartext HTTP check and exfiltrate the bearer `agent_token`.
 ///
-/// A raw tailnet CGNAT literal (100.0.0.0/10) is refused: Tailscale Serve is
+/// A raw tailnet address (see `is_cgnat_v4`) is refused: Tailscale Serve is
 /// host-keyed and 404s raw tailnet IPs before the engine ever sees them.
 pub fn validate_engine_url(url: &str) -> Result<(), ConfigError> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
@@ -320,7 +320,7 @@ fn is_tailnet_name(host: &str) -> bool {
     host.len() > ".ts.net".len() && host.ends_with(".ts.net")
 }
 
-/// Tailscale CGNAT range 100.0.0.0/10 → first octet 100, second 64..=127.
+/// The CGNAT range that Tailscale uses → first octet 100, second 64..=127.
 /// A host in this range is a tailnet address the Serve handler will not answer
 /// for (see `validate_engine_url`), hence a reject, not an allow.
 fn is_cgnat_v4(host: &str) -> bool {
@@ -409,14 +409,19 @@ device = "pc"
     /// literal 404s before the engine sees it — reject it at config load.
     #[test]
     fn http_raw_tailnet_ip_rejected() {
-        for url in ["http://100.0.0.16:4077", "http://100.0.0.254"] {
-            assert!(
-                matches!(
-                    validate_engine_url(url),
-                    Err(ConfigError::TailnetIpEngineUrl(_))
-                ),
-                "{url}"
-            );
+        for second in [64, 90, 127] {
+            for url in [
+                format!("http://100.{second}.0.16:4077"),
+                format!("http://100.{second}.0.16"),
+            ] {
+                assert!(
+                    matches!(
+                        validate_engine_url(&url),
+                        Err(ConfigError::TailnetIpEngineUrl(_))
+                    ),
+                    "{url}"
+                );
+            }
         }
     }
 
@@ -425,8 +430,8 @@ device = "pc"
         for url in [
             "http://engine.example.com:4077",
             "http://192.0.2.10:4077",
-            "http://100.128.0.1:4077",    // just past 100.0.0.0/10
-            "http://100.63.255.255:4077", // just before 100.0.0.0/10
+            "http://100.128.0.1:4077",    // just past the tailnet range
+            "http://100.63.255.255:4077", // just before the tailnet range
             "http://evilts.net:4077",     // suffix must be a label boundary
             "http://.ts.net:4077",        // bare suffix without host label
         ] {

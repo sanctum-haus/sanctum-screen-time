@@ -64,3 +64,14 @@ jobs:
         run: >-
           pytest -q --cov=holds --cov=budgets --cov-report=term-missing
           --cov-fail-under=90 tests/test_holds.py tests/test_budgets.py
+
+  windows-agent:
+    name: Windows Agent
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - run: cargo test --locked --manifest-path agents/windows/Cargo.toml
