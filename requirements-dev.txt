@@ -16,7 +16,7 @@ coverage==7.9.2
 mutmut==2.4.5
 
 # Runtime dependencies
-aiohttp==3.13.5
+aiohttp==3.14.4
 PyYAML==6.0.3
 ruamel.yaml==0.18.17
 ruamel.yaml.clib==0.2.15
@@ -28,16 +28,16 @@ pynintendoauth==1.0.3
 pyfamilysafety==2.0.0
 
 # Transitive pins for reproducible CI
-aiohappyeyeballs==2.6.1
+aiohappyeyeballs==2.7.1
 aiosignal==1.4.0
 attrs==26.1.0
 frozenlist==1.8.0
-idna==3.13
+idna==3.22
 iniconfig==2.3.0
-multidict==6.7.1
+multidict==6.9.1
 packaging==26.2
 pluggy==1.6.0
-propcache==0.4.1
+propcache==0.5.4
 Pygments==2.20.0
-typing_extensions==4.15.0
-yarl==1.23.0
+typing_extensions==4.16.0
+yarl==1.25.1
