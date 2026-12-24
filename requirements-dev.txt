@@ -6,24 +6,24 @@
 #   .venv-test/bin/python -m pytest -q
 
 # Test runner + async plugins
-pytest==9.0.3
-pytest-asyncio==1.3.0
-pytest-aiohttp==1.1.0
+pytest==9.2.0
+pytest-asyncio==1.5.0
+pytest-aiohttp==1.1.1
 
 # Coverage + mutation gates (pure enforcement: holds.py, budgets.py)
-pytest-cov==6.2.1
-coverage==7.9.2
-mutmut==2.4.5
+pytest-cov==7.1.0
+coverage==7.18.0
+mutmut==2.5.1
 
 # Runtime dependencies
-aiohttp==3.14.4
-PyYAML==6.0.3
-ruamel.yaml==0.18.17
+aiohttp==3.14.5
+PyYAML==6.0.5
+ruamel.yaml==0.19.1
 ruamel.yaml.clib==0.2.15
 
 # Optional console playtime integrations (read + bounded extra-time grants)
 psnfamily==0.6.0
-pynintendoparental==2.6.3
+pynintendoparental==2.7.2
 pynintendoauth==1.0.3
 pyfamilysafety==2.0.0
 
@@ -33,11 +33,11 @@ aiosignal==1.4.0
 attrs==26.1.0
 frozenlist==1.8.0
 idna==3.22
-iniconfig==2.3.0
-multidict==6.9.1
-packaging==26.2
-pluggy==1.6.0
+iniconfig==2.3.1
+multidict==7.3.0
+packaging==26.4
+pluggy==1.7.0
 propcache==0.5.4
-Pygments==2.20.0
+Pygments==2.21.0
 typing_extensions==4.16.0
 yarl==1.25.1

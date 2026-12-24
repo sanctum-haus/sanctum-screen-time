@@ -31,7 +31,7 @@ dependencies = [
 [project.optional-dependencies]
 consoles = [
     "psnfamily==0.6.0",
-    "pynintendoparental==2.6.3",
+    "pynintendoparental==2.7.2",
     "pynintendoauth==1.0.3",
     "pyfamilysafety==2.0.0",
 ]
