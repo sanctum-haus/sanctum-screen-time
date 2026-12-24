@@ -102,12 +102,16 @@ def is_binary_bytes(chunk: bytes) -> bool:
 
 
 def scan_directory(root: Path, *, allow_self_test_marker: bool = False) -> list[str]:
+    """List what must not be public, as file, line, and kind.
+
+    It never repeats the text that it found: the log of a public check is public too.
+    """
     findings: list[str] = []
     root = root.resolve()
 
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
-        for fname in sorted(filenames):
+        for fname in sorted(f for f in filenames if f != ".git"):  # in a git worktree .git is a file
             fpath = Path(dirpath) / fname
             rel = fpath.relative_to(root).as_posix()
             lower_name = fname.lower()
@@ -138,7 +142,7 @@ def scan_directory(root: Path, *, allow_self_test_marker: bool = False) -> list[
                 for m in TAILSCALE_IP_RE.finditer(line):
                     if m.group(0).endswith(".0.0") and TAILSCALE_CIDR_OK_RE.search(line):
                         continue
-                    findings.append(f"{rel}:{lineno}: tailnet CGNAT IP ({m.group(0)})")
+                    findings.append(f"{rel}:{lineno}: tailnet CGNAT IP")
 
                 for m in MAC_RE.finditer(line):
                     mac_up = m.group(0).upper()
@@ -146,10 +150,10 @@ def scan_directory(root: Path, *, allow_self_test_marker: bool = False) -> list[
                         any(mac_up.startswith(pref) for pref in ALLOWED_MAC_PREFIXES)
                         or SYNTHETIC_NIC_RE.fullmatch(mac_up)
                     ):
-                        findings.append(f"{rel}:{lineno}: non-synthetic MAC address ({mac_up})")
+                        findings.append(f"{rel}:{lineno}: non-synthetic MAC address")
 
-                for m in USER_PATH_RE.finditer(line):
-                    findings.append(f"{rel}:{lineno}: real macOS user path ({m.group(0)})")
+                for _ in USER_PATH_RE.finditer(line):
+                    findings.append(f"{rel}:{lineno}: real macOS user path")
 
                 if PHONE_RE.search(line):
                     findings.append(f"{rel}:{lineno}: non-fictional phone number")
