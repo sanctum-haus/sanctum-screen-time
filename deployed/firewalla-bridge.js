@@ -1623,7 +1623,7 @@ async function handleRequest(req, res) {
         // SSH fallback: add DROP rules directly to iptables to kill existing connections
         ruleMethod = "ssh";
         try {
-          const ipsetName = `c_${mac.replace(/:/g, ":")}_set`;
+          const ipsetName = `c_${mac}_set`;
           await sshExec(`sudo iptables -I FW_FIREWALL_DEV_BLOCK -m set --match-set ${ipsetName} src -m set ! --match-set monitored_net_set dst,dst -m comment --comment rule_screen_time_${mac.replace(/:/g, "")} -j DROP 2>/dev/null && sudo iptables -I FW_FIREWALL_DEV_BLOCK -m set ! --match-set monitored_net_set src,src -m set --match-set ${ipsetName} dst -m comment --comment rule_screen_time_${mac.replace(/:/g, "")} -j DROP 2>/dev/null && echo OK || echo FAIL`);
           ruleResult = { method: "ssh", success: true };
           console.log("[pause] SSH iptables DROP rules added for", mac);
@@ -1818,7 +1818,7 @@ async function handleRequest(req, res) {
         const macTag = mac.replace(/:/g, "");
         await sshExec(`sudo iptables -S | grep 'rule_screen_time_${macTag}' | sed 's/^-A/-D/' | while read rule; do sudo iptables $rule 2>/dev/null; done`);
         // Also clean generic rule_screen_time (no MAC suffix — legacy format)
-        await sshExec(`sudo iptables -S | grep 'rule_screen_time ' | grep '${mac.replace(/:/g, ":")}' | sed 's/^-A/-D/' | while read rule; do sudo iptables $rule 2>/dev/null; done`);
+        await sshExec(`sudo iptables -S | grep 'rule_screen_time ' | grep '${mac}' | sed 's/^-A/-D/' | while read rule; do sudo iptables $rule 2>/dev/null; done`);
         console.log("[unpause] SSH iptables screen_time rules cleaned for", mac);
       } catch (e) {
         console.warn("[unpause] SSH screen_time rule cleanup:", e.message);
