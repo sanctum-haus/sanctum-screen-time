@@ -27,7 +27,7 @@ A device that must stop belongs in `hard-pause`.
 - **It says so when it fails.** A call answers `200` only when each device obeyed, and `502` with the list when 1 did not.
 - **Not knowing is not the same as open.** When the Firewalla does not answer, the state is `unknown`. The program does not guess.
 - **A new device during bedtime is paused,** until you say whose it is.
-- **Each block has an end.** The morning gives the devices back, also after a crash.
+- **A block of names ends by itself, a pause does not.** The router removes a block of names at its time. The program gives a paused device back, so a device waits when your Mac is off in the morning.
 
 ## Phones and tablets
 
