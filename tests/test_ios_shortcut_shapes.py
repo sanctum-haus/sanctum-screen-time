@@ -1,4 +1,4 @@
-"""The request shapes documented in ios-shortcuts-guide.md must stay valid.
+"""Each call in the table of docs/ios-shortcuts.md must stay valid.
 
 A Shortcut on a phone fails silently from the parent's point of view: a renamed
 route or a changed body key just stops working, and nobody notices until a
@@ -11,30 +11,38 @@ bridge, which conftest pins to an unroutable port, so a working call can answer
 404 (route gone), 400 (body shape changed), 405 (method changed), 401/403 (the
 documented auth is not enough).
 """
+import json
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
+
 import pytest
 from aiohttp import web
-
-pytestmark = pytest.mark.asyncio
 
 TOKEN = "parent-secret"
 GUIDE_REJECTIONS = (400, 401, 403, 404, 405)
 
-# (method, path, json body) — one per numbered shortcut in ios-shortcuts-guide.md
-SHORTCUTS = [
-    ("POST", "/screen/override", {"target": "shared", "minutes": 30}),
-    ("POST", "/screen/block", {"target": "shared"}),
-    ("GET", "/screen/status", None),
-    ("POST", "/screen/homework", {"target": "jordan", "action": "start", "minutes": 120}),
-    ("POST", "/screen/credit", {"target": "jordan", "reason": "Bon comportement",
-                                "minutes": 15, "granted_by": "parent"}),
-    ("POST", "/screen/credit/redeem", {"target": "jordan", "minutes": 15}),
+# The table in docs/ios-shortcuts.md: | what | `address` | `text` |
+PAGE = Path(__file__).resolve().parents[1] / "docs" / "ios-shortcuts.md"
+SHORTCUTS = [("GET", "/screen/status", None)] + [
+    ("POST", path, json.loads(body))
+    for path, body in re.findall(r"^\|[^|]*\| `(/screen/[^`]+)` \| `(\{[^`]*\})` \|$", PAGE.read_text(encoding="utf-8"), re.MULTILINE)
 ]
+
+# The page says "01:00", and that is too far away for a test that runs in the morning.
+SOON = (datetime.now() + timedelta(hours=2)).strftime("%H:%M")
+SHORTCUTS = [(method, path, body | {"until": SOON} if body and "until" in body else body) for method, path, body in SHORTCUTS]
+
+
+def test_the_page_has_its_table() -> None:
+    assert len(SHORTCUTS) >= 7, "the search no longer finds the calls in docs/ios-shortcuts.md"
+
 
 # Redeeming needs a balance first: the handler answers 400 "Insufficient
 # credits" on an empty account, which is correct behaviour, not guide drift.
 PREPARE = {"/screen/credit/redeem": ("POST", "/screen/credit",
                                      {"target": "jordan", "reason": "test",
-                                      "minutes": 15, "granted_by": "parent"})}
+                                      "minutes": 60, "granted_by": "parent"})}
 
 
 @pytest.fixture
@@ -67,7 +75,7 @@ async def test_documented_shortcut_is_accepted_with_the_token(client, method, pa
         assert pre.status not in GUIDE_REJECTIONS, f"setup call {pm} {pp} failed: {pre.status}"
     resp = await client.request(method, path, json=body, headers=_tailnet_headers())
     assert resp.status not in GUIDE_REJECTIONS, (
-        f"ios-shortcuts-guide.md documents {method} {path} with {body}; "
+        f"docs/ios-shortcuts.md documents {method} {path} with {body}; "
         f"the engine answered {resp.status}. Update the guide and this list together.")
 
 

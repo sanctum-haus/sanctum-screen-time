@@ -68,5 +68,5 @@ See `crontab.example`. Every 5 min:
 ## Test
 
 ```bash
-~/Projects/sanctum-screen-time/.venv-test/bin/python -m pytest -q tests/test_liveness_pager.py
+.venv-test/bin/python -m pytest -q tests/test_liveness_pager.py
 ```
