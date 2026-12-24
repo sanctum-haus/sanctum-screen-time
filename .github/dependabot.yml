@@ -15,6 +15,10 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # scripts/mutmut_gate.py reads the output of mutmut 2.
+      - dependency-name: mutmut
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: cargo
     directory: /agents/windows
     schedule:
