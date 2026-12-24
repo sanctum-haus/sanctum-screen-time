@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sanctum-screen-time"
 version = "1.0.0"
-description = "Local-first family screen-time enforcement across network bridges, Apple Screen Time, PlayStation, Nintendo, and Xbox."
+description = "Screen time for a family, on a computer that you own: bedtimes, a school calendar, and more time with an end."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"

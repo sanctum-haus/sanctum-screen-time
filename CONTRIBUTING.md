@@ -1,13 +1,32 @@
-# Contributing to sanctum-screen-time
+# Help with sanctum-screen-time
 
-Contributions are welcome across enforcement backends, console integrations, tests, and documentation.
+Thank you. The [guide of the organisation](https://github.com/sanctum-haus/.github/blob/main/CONTRIBUTING.md) has the general part. This page has what is special here.
 
-## Before opening a pull request
+## Set up and test
 
-1. **Follow the No-Leak Rule:** Never commit real MAC addresses (use `02:00:00:XX:XX:XX` or `FA:CE:DE:CA:CA:XX`), real LAN or Tailscale addresses outside RFC 5737 (`192.0.2.x`), real family names, real local home paths, SQLite databases (`*.db`), or credentials.
-2. **Run local gates:** Run `make prepush` and `python3 scripts/public-leak-guard.py .` before pushing.
-3. **Keep changes scoped:** One clear problem per pull request with hermetic unit tests.
+```sh
+make install-dev
+make check
+```
 
-## Licensing
+The tests need no router and no network. Please add 1 for each change.
 
-This repository is licensed under `FSL-1.1-Apache-2.0` (`FSL-1.1-ALv2`). By submitting a pull request, you agree your contribution is licensed under [LICENSE](LICENSE).
+## Nothing private, ever
+
+This program is about families. So a check stops each pull request that holds:
+
+- a real device address. Use `02:00:00:XX:XX:XX` or `FA:CE:DE:CA:CA:XX`
+- a real network address. Use `192.0.2.X`
+- a real name, a home folder, a database file, or a key
+
+Run it yourself with `make prepush`.
+
+## Good first changes
+
+- A guide for the key pair of a Firewalla
+- A bridge to another kind of router
+- A schedule for a country that has other school holidays
+
+## License of your change
+
+Your change is published under the [license of this project](LICENSE). You keep your copyright.

@@ -2,8 +2,7 @@
   <a href="https://sanctum.haus">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sanctum-haus/.github/main/assets/le-sanctum-banner-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/sanctum-haus/.github/main/assets/le-sanctum-banner-light.png">
-      <img alt="Le Sanctum: Private Apple Silicon AI OS. Proved in Lean 4. Post-Quantum Across the Board. Conçu au Québec." src="https://raw.githubusercontent.com/sanctum-haus/.github/main/assets/le-sanctum-banner-dark.png" width="100%">
+      <img alt="Sanctum. A private AI council on a Mac that you own. Built in Québec." src="https://raw.githubusercontent.com/sanctum-haus/.github/main/assets/le-sanctum-banner-light.png" width="100%">
     </picture>
   </a>
 </p>
@@ -11,102 +10,113 @@
 <h1 align="center">sanctum-screen-time</h1>
 
 <p align="center">
-  <strong>Local-first family screen-time enforcement on hardware you own.</strong><br>
-  Part of <a href="https://github.com/sanctum-haus">Le Sanctum</a> · Built in Québec · <a href="https://sanctum.haus">sanctum.haus</a> · <a href="https://sanctum.run">sanctum.run</a>
+  <strong>Screen time for a family, on a computer that you own.</strong>
 </p>
 
----
+<p align="center">
+  <a href="https://github.com/sanctum-haus/sanctum-screen-time/actions/workflows/ci.yml"><img alt="The state of the tests" src="https://github.com/sanctum-haus/sanctum-screen-time/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License: FSL-1.1-ALv2" src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue"></a>
+  <a href="#what-you-need"><img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-blue"></a>
+</p>
 
-**`sanctum-screen-time`** enforces family curfews, school-holiday schedules, time budgets, and bounded extra-time grants across home network bridges (Firewalla), Apple Screen Time, PlayStation Family, Nintendo Switch, and Xbox Family Safety. Every rule is evaluated locally with fail-closed verification, zero cloud lock-in, and zero family telemetry leaving your home.
+<p align="center">
+  <a href="#try-it">Try it</a> ·
+  <a href="docs/ENFORCEMENT-MODEL.md">What it can and cannot stop</a> ·
+  <a href="docs/ios-shortcuts.md">Siri and iPhone</a>
+</p>
 
-## Quick start
+You set the times. This program pauses the consoles, the TVs and the computers of your family at bedtime, and gives them back in the morning. It runs in our own house every day.
 
-Requirements: Python 3.11 or newer.
+## What it does
 
-```bash
+- **Bedtime for each screen.** It pauses the device on your network, then looks again if the pause took.
+- **A school calendar.** Weekdays, weekends, holidays and exam days have their own times.
+- **More time, with an end.** A parent gives up to 120 minutes more, or a later hour.
+- **Time budgets.** A daily number of minutes for a child.
+- **Play time from the consoles.** It reads PlayStation, Nintendo and Xbox, if you connect them.
+
+## What it does not do
+
+- **It cannot stop a phone on mobile data.** No box in your house can. Keep Apple Screen Time on for that.
+- **It works only while your computer runs.** A small [second check](tools/liveness-pager/README.md) can tell you when it stops.
+- **It is not a ready-made app.** You edit 2 text files, and you should like to build things.
+
+[What it can and cannot stop](docs/ENFORCEMENT-MODEL.md) says this for each kind of device. Read it before you rely on it.
+
+## What you need
+
+- A Mac or a Linux computer that stays on, with Python 3.11 or newer.
+- A [Firewalla](https://firewalla.com) box, for the pause on the network. The bridge to it is in [`deployed/`](deployed/). It needs a key pair from your own Firewalla app. We have no guide for that step yet: [ask us](https://github.com/sanctum-haus/sanctum-screen-time/issues/new/choose).
+
+Without a Firewalla you can still try the rules, the calendar and the web address.
+
+## Try it
+
+```sh
 git clone https://github.com/sanctum-haus/sanctum-screen-time.git
 cd sanctum-screen-time
 python3 -m venv .venv
-.venv/bin/pip install -e ".[consoles]"
-```
-
-Create your local configuration from the starter templates (never commit `devices.yaml` or `holidays.yaml`):
-
-```bash
+.venv/bin/pip install -e .
 .venv/bin/sanctum-screen-time --config-dir ./my-home --init --check
 ```
 
-Edit `./my-home/devices.yaml` and `./my-home/holidays.yaml` with your household devices and school calendar, then start the control plane:
+This writes `devices.yaml` and `holidays.yaml` into `my-home/`, and checks them. Put your devices and your school calendar into them, then start the program:
 
-```bash
-.venv/bin/sanctum-screen-time --config-dir ./my-home --host 127.0.0.1 --port 4077
+```sh
+.venv/bin/sanctum-screen-time --config-dir ./my-home
+curl http://127.0.0.1:4077/screen/liveness     # in a second terminal
 ```
 
-Verify liveness in another terminal:
+Want the consoles too? Install with `.venv/bin/pip install -e ".[consoles]"`.
 
-```bash
-curl -fsSL http://127.0.0.1:4077/screen/liveness
-```
+## Where the data of your family goes
 
-## Architecture
+The rules, the devices and the history stay in 1 folder on your computer. We get nothing.
 
-| # | Component | Responsibility |
-|---:|---|---|
-| 1 | `screen_time.py`, `cli.py` | Async HTTP control plane (`:4077`), curfew reconciler, bearer auth, audit log, and standalone CLI. |
-| 2 | `holds.py`, `budgets.py`, `house_schedule.py` | Pure, I/O-free policy core for manual holds, daily budgets, and weekday/weekend/holiday/exam layers (`>=90%` branch coverage gate). |
-| 3 | `psn_family.py`, `nintendo_parental.py`, `xbox_family.py`, `console_grant.py` | PlayStation Family, Nintendo Switch, and Xbox Family Safety playtime readers and bounded extra-time grants. |
-| 4 | `apple_screen.py`, `apple_push.py`, `ios/SanctumScreen/` | On-device iOS FamilyControls / ManagedSettings contract and zero-dependency APNs HTTP/2 sender with bounded fail-safe expiry. |
-| 5 | `deployed/firewalla-bridge.js`, `firewalla_bridge_client.py`, `firewalla_baseline.py` | Closed-loop network MAC pause, DNS rules, baseline safety rules, and SSH fallback when the vendor cloud is unreachable. |
+Some parts talk to the maker of a device: Firewalla for the pause, and Sony, Nintendo or Microsoft for the play time. They already have that data.
 
-Read [docs/ENFORCEMENT-MODEL.md](docs/ENFORCEMENT-MODEL.md) for the honest enforcement boundary between network-layer curfews and on-device controls.
+## Which rule wins
 
-## Schedule priority and holidays
+1. What a parent says now: a block, a pause, or more time.
+2. Homework mode.
+3. A holiday or an exam day from `holidays.yaml`.
+4. The normal times for a weekday or a weekend.
 
-The policy engine evaluates layers in strict precedence order:
+## The web address
 
-1. **Manual holds and overrides:** Parent-pinned blocks (`POST /screen/block`, `POST /screen/pause`) or bounded extensions (`POST /screen/override`, max 120 minutes or `until` clock time).
-2. **Study mode:** Explicit study-mode restrictions per child.
-3. **School holidays and exams:** Loaded from `holidays.yaml`. Standard holidays activate the `holiday` layer (including mirroring weekend console hours on PlayStation). Entries with `kind: "exam"` open afternoon wake without extending bedtime.
-4. **Weekend vs. weekday:** Standing `weekend` and `weekday` curfew and wake windows.
+The program answers on `http://127.0.0.1:4077`. A call from another computer needs `Authorization: Bearer <token>`.
 
-## HTTP control plane (`:4077`)
+| Call | What it does |
+|---|---|
+| `GET /screen/liveness` | Is it alive? The only call without a token, and it says nothing about your family |
+| `GET /screen/status` | Each device, what is paused, and the next bedtime |
+| `GET /screen/coverage` | For each device: a real pause, a best effort, or only seen |
+| `POST /screen/override` | More time: `minutes` (up to 120) or `until` an hour |
+| `POST /screen/block`, `/screen/unblock` | Pause a device now, or give it back |
+| `GET`, `POST`, `DELETE /screen/holidays` | The school calendar |
 
-Loopback callers are trusted on the local host. Remote callers must present `Authorization: Bearer <token>`. Only `GET /screen/liveness` is unauthenticated and returns a strict non-PII allowlist.
+## How it is built
 
-| # | Endpoint | Purpose |
-|---:|---|---|
-| 1 | `GET /screen/liveness` | Unauthenticated dead-man liveness probe (`enforcement_ready`, tick age). |
-| 2 | `GET /screen/status` | Live device states, active holds, console playtime verdicts, and next curfew. |
-| 3 | `POST /screen/override` | Grant extra minutes (`minutes`, max 120) or extend until a clock time (`until`, max 10 hours). |
-| 4 | `POST /screen/block`, `POST /screen/unblock` | Manual parent-pinned block or release for a target. |
-| 5 | `GET/POST/DELETE /screen/holidays` | List, add (`holiday` or `exam`), or remove school-calendar entries. |
+| Part | Files |
+|---|---|
+| The rules, without any network code | `holds.py`, `budgets.py`, `house_schedule.py` |
+| The program and its web address | `screen_time.py`, `cli.py` |
+| The Firewalla | `firewalla_bridge_client.py`, `firewalla_baseline.py`, `deployed/` |
+| The consoles | `psn_family.py`, `nintendo_parental.py`, `xbox_family.py`, `console_grant.py` |
+| iPhone and iPad | `apple_screen.py`, `apple_push.py`, `ios/` |
+| Home Assistant | `ha-screen-time.template.yaml`, `generate-ha-screentime.py` |
 
-## Optional console integrations
+## Develop
 
-Console clients are optional; missing credentials or packages never interrupt network enforcement. Store tokens outside the repository with mode `0600` or `0640`:
-
-- **PlayStation Family (`GET /screen/psn`):** Save an `npsso` cookie to `~/.sanctum/state/psn-family-npsso`. On the next poll, the engine exchanges and deletes the drop file, storing tokens in `~/.sanctum/state/psn-family.json`.
-- **Nintendo Switch (`GET /screen/nintendo`):** Save a Nintendo Account parental-controls session token to `~/.sanctum/state/nintendo-parental-session`.
-- **Xbox Family Safety (`GET /screen/xbox`):** Configure Microsoft Family Safety credentials via `xbox_family.py`. Overrides send bounded `AllowUntil` grants without rewriting weekly caps.
-- **Home Assistant and iOS Shortcuts:** Starter templates live in [ha-screen-time.template.yaml](ha-screen-time.template.yaml), [ha-lovelace-screentime.example.yaml](ha-lovelace-screentime.example.yaml), and [ios-shortcuts-guide.md](ios-shortcuts-guide.md).
-
-## Testing and verification
-
-The repository ships with a hermetic test suite (no live router or network calls) and automated leak guards:
-
-```bash
+```sh
 make install-dev
-make prepush
 make check
 ```
 
-Every pull request runs:
-- Full `pytest` suite (`1,280+` tests)
-- `>=90%` branch coverage gate on pure enforcement modules (`holds.py`, `budgets.py`)
-- Automated secret scanning (`gitleaks`) and structural PII guard (`scripts/public-leak-guard.py`)
+The tests need no router and no network. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
-## Security and licensing
+## License
 
-- **License:** Functional Source License, Version 1.1, Apache 2.0 Future License (`FSL-1.1-ALv2`). See [LICENSE](LICENSE). Each release converts to Apache 2.0 two years after publication.
-- **Security:** Report vulnerabilities privately via GitHub Security Advisories or `security@sanctum.run`. See [SECURITY.md](SECURITY.md).
-- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) and follow the No-Leak Rule before opening a pull request.
+FSL-1.1-Apache-2.0, the [Functional Source License](LICENSE) (SPDX: `FSL-1.1-ALv2`). You can use, read, change, and share the program for any purpose, except to make a competing product. 2 years after its release, each version also has the Apache License, Version 2.0.
+
+This project has no connection with Firewalla, Apple, Sony, Nintendo or Microsoft.
