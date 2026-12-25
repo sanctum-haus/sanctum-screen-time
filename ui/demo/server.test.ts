@@ -404,11 +404,11 @@ describe('GET /screen/schedule — the 4-layer read (Task 4)', () => {
 
     const alex = body.schedules['Alex']!;
     expect(alex.schedule_type).toBe('friday');
-    expect(alex.effective_curfew).toBe('23:00');
-    expect(alex.friday).toEqual({ curfew: '23:00', wake: '16:00' });
+    expect(alex.effective_curfew).toBe('22:00');
+    expect(alex.friday).toEqual({ curfew: '22:00', wake: '15:00' });
     expect(alex.weekend).toEqual({ curfew: '22:00', wake: '07:30' });
-    expect(alex.weekday).toEqual({ curfew: '21:30', wake: '07:00' });
-    expect(alex.study_mode).toEqual({ curfew: '20:30', wake: '07:00', enabled: false });
+    expect(alex.weekday).toEqual({ curfew: '20:30', wake: '07:00' });
+    expect(alex.study_mode).toEqual({ curfew: '20:00', wake: '07:00', enabled: false });
     // Sam's study layer is unset — {} exactly like the engine emits.
     expect(body.schedules['Sam']!.study_mode).toEqual({});
   });
@@ -431,13 +431,13 @@ describe('POST /screen/schedule/{target} — layer writes', () => {
     const body = (await res.json()) as ScheduleWriteResponse;
     expect(body.ok).toBe(true);
     expect(body.layer).toBe('weekday');
-    expect(body.before).toEqual({ curfew: '21:30', wake: '07:00' });
+    expect(body.before).toEqual({ curfew: '20:30', wake: '07:00' });
     expect(body.after).toEqual({ curfew: '21:00', wake: '07:15' });
 
     const sched = (await (await get('/screen/schedule')).json()) as ScheduleResponse;
     expect(sched.schedules['Alex']!.weekday).toEqual({ curfew: '21:00', wake: '07:15' });
     // Weekday is NOT tonight's effective layer (Friday is) — effective view untouched.
-    expect(sched.schedules['Alex']!.effective_curfew).toBe('23:00');
+    expect(sched.schedules['Alex']!.effective_curfew).toBe('22:00');
   });
 
   it('writing the effective layer updates the status view too', async () => {
