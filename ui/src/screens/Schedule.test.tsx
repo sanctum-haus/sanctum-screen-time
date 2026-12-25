@@ -85,7 +85,7 @@ async function renderSchedule() {
 describe('layerLine (pure)', () => {
   it('formats set layers and reads «Pas défini» for unset ones', () => {
     const alex = state.schedules['Alex']!;
-    expect(layerLine(alex, 'friday')).toBe('Couvre-feu 23 h 00 · réveil 16 h 00');
+    expect(layerLine(alex, 'friday')).toBe('Couvre-feu 22 h 00 · réveil 15 h 00');
     expect(layerLine(alex, 'weekend')).toBe('Couvre-feu 22 h 00 · réveil 7 h 30');
     const sam = state.schedules['Sam']!;
     expect(layerLine(sam, 'friday')).toBe('Pas défini');
@@ -111,7 +111,7 @@ describe('standing week', () => {
 
     const friday = screen.getByTestId('layer-Alex-friday');
     expect(friday.textContent).toContain('En vigueur');
-    expect(friday.textContent).toContain('Couvre-feu 23 h 00 · réveil 16 h 00');
+    expect(friday.textContent).toContain('Couvre-feu 22 h 00 · réveil 15 h 00');
     expect(screen.getByTestId('layer-Alex-weekend').textContent).not.toContain('En vigueur');
     expect(screen.getByTestId('layer-Alex-weekend').textContent).toContain(
       "Seulement si vendredi, samedi ou dimanche n'est pas défini.",
@@ -159,7 +159,7 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     const curfew = within(dialog).getByLabelText('Couvre-feu');
     const wake = within(dialog).getByLabelText('Réveil');
     // Prefilled from the current layer.
-    expect((curfew as HTMLInputElement).value).toBe('21:30');
+    expect((curfew as HTMLInputElement).value).toBe('20:30');
     expect((wake as HTMLInputElement).value).toBe('07:00');
 
     fireEvent.change(curfew, { target: { value: '21:00' } });
@@ -186,10 +186,10 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     const dialog = screen.getByRole('dialog', { name: 'Alex — Vendredi' });
     const curfew = within(dialog).getByLabelText('Couvre-feu');
     const wake = within(dialog).getByLabelText('Réveil');
-    expect((curfew as HTMLInputElement).value).toBe('23:00');
-    expect((wake as HTMLInputElement).value).toBe('16:00');
+    expect((curfew as HTMLInputElement).value).toBe('22:00');
+    expect((wake as HTMLInputElement).value).toBe('15:00');
 
-    fireEvent.change(curfew, { target: { value: '23:30' } });
+    fireEvent.change(curfew, { target: { value: '22:30' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -198,12 +198,12 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     )!;
     expect(JSON.parse(String(post[1]?.body))).toEqual({
       layer: 'friday',
-      curfew: '23:30',
-      wake: '16:00',
+      curfew: '22:30',
+      wake: '15:00',
     });
     const friday = screen.getByTestId('layer-Alex-friday');
     expect(friday.textContent).toContain('En vigueur');
-    expect(friday.textContent).toContain('Couvre-feu 23 h 30 · réveil 16 h 00');
+    expect(friday.textContent).toContain('Couvre-feu 22 h 30 · réveil 15 h 00');
   });
 
   it('requires both times before save', async () => {
@@ -236,7 +236,7 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     // The sheet stays open; the read view still shows engine truth.
     expect(screen.getByRole('dialog', { name: 'Alex — Semaine' })).toBeTruthy();
     expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
-      'Couvre-feu 21 h 30 · réveil 7 h 00',
+      'Couvre-feu 20 h 30 · réveil 7 h 00',
     );
   });
 });
