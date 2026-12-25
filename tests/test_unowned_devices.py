@@ -24,7 +24,8 @@ class House:
         self.now = 1_800_000_000.0
         self.curfew = True
         self.blocked, self.unblocked, self.messages = [], [], []
-        self.phone_works = True
+        self.phone_works = True  # False: it did not leave. None: it left, and no phone got it.
+        self.tries = 0
         self.box_works = True
         st._config = {
             "family": {
@@ -62,7 +63,10 @@ class House:
         self.unblocked.append(mac)
         return {"ok": True}
 
-    async def _notify(self, session, title, message, severity="warn", force_channels=None):
+    async def _notify(self, session, title, message, severity="warn", force_channels=None, need_phone=False):
+        # Only this rule waits 7 days after its message, so only it must know that a phone got it.
+        assert need_phone == ("nobody's list" in title), title
+        self.tries += 1
         if self.phone_works:
             self.messages.append({"title": title, "message": message,
                                   "severity": severity, "channels": force_channels})
@@ -169,6 +173,88 @@ async def test_a_message_that_did_not_leave_is_tried_again(house):
     await house.tick(host())
     await house.tick(host())
     assert len(house.messages) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_message_that_no_phone_got_is_sent_again_after_an_hour(house):
+    """Force Flow answers 200 also when the push failed or its hourly limit stopped it."""
+    house.phone_works = None
+    await house.tick(host())
+    await house.tick(host(), after=WAIT)
+    assert (house.tries, house.messages) == (1, [])
+    for _ in range(10):
+        await house.tick(host())
+    assert house.tries == 1, "each try can add a card, so not on every tick"
+    house.phone_works = True
+    await house.tick(host(), after=3600)
+    assert (house.tries, len(house.messages)) == (2, 1)
+    await house.tick(host(), after=2 * 3600)
+    assert house.tries == 2, "now it is told"
+
+
+@pytest.mark.asyncio
+async def test_the_wait_starts_again_with_the_next_curfew(house):
+    await house.tick(host())
+    house.curfew = False
+    await house.tick(host(), after=WAIT)
+    house.curfew = True
+    await house.tick(host(), after=WAIT)
+    assert house.messages == [], "seen for the first time in this curfew"
+    await house.tick(host(), after=WAIT)
+    assert len(house.messages) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_device_that_just_arrived_is_not_named_yet(house):
+    await house.tick(host())
+    await house.tick(host(), host(TABLET, "iPad"), after=WAIT)
+    assert len(house.messages) == 1
+    assert "iPad" not in house.messages[0]["message"], "it still has its time to be recognised"
+    await house.tick(host(), host(TABLET, "iPad"), after=WAIT)
+    assert len(house.messages) == 2 and "iPad" in house.messages[1]["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_device_that_is_offline_is_not_reported(house):
+    await house.tick(host(online=False))
+    await house.tick(host(online=False), after=2 * WAIT)
+    assert house.tries == 0
+
+
+class Reply:
+    """The answer of a pretend Force Flow, as `session.post` gives it."""
+
+    def __init__(self, status, body):
+        self.status, self.body = status, body
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def json(self, content_type=None):
+        if self.body is None:
+            raise ValueError("not JSON")
+        return self.body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "body", "plain", "phone"), [
+    (200, {"status": "sent", "phone_reached": True}, True, True),
+    (200, {"status": "sent", "phone_reached": False}, True, None),
+    (200, {"status": "rate_limited"}, True, None),
+    (200, None, True, None),
+    (200, ["sent"], True, None),
+    (502, {"phone_reached": True}, False, False),
+])
+async def test_told_means_that_a_phone_got_it(patched_module, status, body, plain, phone):
+    class Session:
+        def post(self, *a, **k):
+            return Reply(status, body)
+
+    assert await patched_module._notify_parents(Session(), "t", "m") is plain, "the other callers see no change"
+    assert await patched_module._notify_parents(Session(), "t", "m", need_phone=True) is phone
 
 
 @pytest.mark.asyncio

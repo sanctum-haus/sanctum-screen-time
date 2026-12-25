@@ -139,6 +139,13 @@ def test_study_mode_and_schedules_without_a_holiday_layer_do_not_change():
     assert hs.decide(plain, when, holiday_day=True)["blocked"] is True
 
 
+def test_decide_knows_the_day_off_too():
+    """The page and the answer to a parent come from `decide`, not only the pause."""
+    when = datetime(2027, 1, 6, 13, 0)
+    assert hs.decide(_child(), when, holiday_day=True)["blocked"] is False
+    assert hs.decide(_child(), when)["blocked"] is True
+
+
 def test_a_clock_that_cannot_be_read_keeps_the_screen_closed():
     """A typing mistake must not open a screen, and must not stop the engine."""
     when = datetime(2027, 1, 6, 13, 0)

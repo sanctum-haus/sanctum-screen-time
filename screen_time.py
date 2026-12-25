@@ -5202,7 +5202,7 @@ async def _sonos_warning(session, message, rooms=None):
 
 
 async def _notify_parents(session, title, message, severity="warn",
-                          force_channels=None):
+                          force_channels=None, need_phone=False):
     """POST a parent alert to Force Flow.
 
     Force Flow delivers ``title`` + ``message`` verbatim (Signal:
@@ -5213,6 +5213,11 @@ async def _notify_parents(session, title, message, severity="warn",
     ``force_channels`` (optional list) is passed through to Force Flow's
     ``force_channels`` field so callers can pin delivery (e.g. Signal on
     CRITICAL self-heal) without depending on severity→channel routing.
+
+    Returns True when Force Flow took the message, and False when it did not.
+    Force Flow also answers 200 when the push failed or when its hourly limit
+    stopped it. With ``need_phone`` the answer is True only when a phone got the
+    message, and None when Force Flow took it and no phone did.
     """
     try:
         payload = {
@@ -5226,7 +5231,13 @@ async def _notify_parents(session, title, message, severity="warn",
         async with session.post(f"{FORCE_FLOW_URL}/notify",
                                 json=payload,
                                 timeout=10) as resp:
-            return resp.status == 200
+            if resp.status != 200 or not need_phone:
+                return resp.status == 200
+            try:
+                reply = await resp.json(content_type=None)
+            except ValueError:
+                reply = None
+            return True if isinstance(reply, dict) and reply.get("phone_reached") is True else None
     except Exception as e:
         log.error(f"Notify: {e}")
         return False
@@ -5640,7 +5651,10 @@ _CURFEW_STRANGER_CATEGORIES = frozenset({"unknown", "vr"})
 _PERSONAL_DEVICE_CATEGORIES = frozenset({"apple_device", "android_device", "computer"})
 # Columbo needed up to 9 minutes to recognise a family phone on a new address.
 _UNOWNED_DEVICE_WAIT_S = 900
-_unowned_seen = {}  # MAC -> {"since": ts, "paused": bool}, emptied when the curfew ends
+# A message that no phone got is sent again after this time. Not on the next tick:
+# each try can add a card to the dashboard.
+_UNOWNED_DEVICE_AGAIN_S = 3600
+_unowned_seen = {}  # MAC -> {"since": ts, "paused": bool, "again": ts}, emptied when the curfew ends
 
 
 def _guest_auto_curfew_enabled():
@@ -5899,7 +5913,7 @@ async def _unowned_device_check(session, hosts, now_ts=None):
         rec = _discovered_devices.get(mac)
         if not rec or not h.get("online") or not _is_unowned_personal_device(mac, rec, h):
             continue
-        seen = _unowned_seen.setdefault(mac, {"since": now, "paused": False})
+        seen = _unowned_seen.setdefault(mac, {"since": now, "paused": False, "again": 0.0})
         if (_guest_devices.get(mac) or {}).get("auto_paused_curfew") and not seen["paused"]:
             continue  # another rule paused it and told a parent
         name = (h.get("name") or "").strip() or rec.get("name") or mac
@@ -5912,7 +5926,7 @@ async def _unowned_device_check(session, hosts, now_ts=None):
             state = "the pause failed, Sanctum keeps trying"
         if (_guest_devices.get(mac) or {}).get("auto_paused_curfew"):
             state = "paused"
-        if not _stranger_alert_is_repeat(mac, now):
+        if now >= seen["again"] and not _stranger_alert_is_repeat(mac, now):
             found.append({"mac": mac, "since": seen["since"], "state": state,
                           "label": f"'{name}' ({ip}, address ends in {mac[-5:]})",
                           "clue": _columbo_host_lead(mac, h)})
@@ -5937,10 +5951,13 @@ async def _unowned_device_check(session, hosts, now_ts=None):
     # The push makes no sound, so it may leave during quiet hours too.
     sent = await _notify_parents(
         session, f"{count} on nobody's list, on the Wi-Fi during curfew", text,
-        severity="warn", force_channels=["iphone_silent", "dashboard"])
-    if sent is not False:  # a message that did not leave is tried again next tick
-        for f in found:
+        severity="warn", force_channels=["iphone_silent", "dashboard"], need_phone=True)
+    # False: the message did not leave, so the next tick tries again.
+    for f in found:
+        if sent:
             _stranger_alert_record(f["mac"], now)
+        elif sent is None:
+            _unowned_seen[f["mac"]]["again"] = now + _UNOWNED_DEVICE_AGAIN_S
 
 
 async def _enforce_curfews(session):
