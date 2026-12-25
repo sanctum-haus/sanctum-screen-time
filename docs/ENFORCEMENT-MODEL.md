@@ -26,7 +26,8 @@ A device that must stop belongs in `hard-pause`.
 - **It looks every 30 seconds** if the real state is the state you wanted.
 - **It says so when it fails.** A call answers `200` only when each device obeyed, and `502` with the list when 1 did not.
 - **Not knowing is not the same as open.** When the Firewalla does not answer, the state is `unknown`. The program does not guess.
-- **A new device during bedtime is paused,** until you say whose it is.
+- **An unknown device during bedtime is paused,** until you say whose it is. That is a device with a name that says nothing, or a VR headset.
+- **A phone, a tablet or a computer on nobody's list is not paused.** You get 1 message about it. See [Devices on nobody's list](#devices-on-nobodys-list).
 - **A block of names ends by itself, a pause does not.** The router removes a block of names at its time. The program gives a paused device back, so a device waits when your Mac is off in the morning.
 
 ## Phones and tablets
@@ -39,7 +40,22 @@ The program pauses the Wi-Fi of a child's phone at bedtime. You can turn that of
 | Apple Screen Time | Yes | Yes, with Family Sharing |
 | Both, which we recommend | Yes | Yes |
 
-An iPhone can hide behind a private Wi-Fi address. It keeps the same one for your network, so enter that one. When it changes, the phone counts as a new device.
+An iPhone can hide behind a private Wi-Fi address. It keeps the same one for your network, so enter that one. When it changes, a phone with a name like "Alex's iPhone" is entered again by itself. A phone that only says "iPhone" is on nobody's list.
+
+## Devices on nobody's list
+
+A phone, a tablet or a computer that belongs to nobody gives you 1 message without a sound. It comes after 15 minutes on the Wi-Fi during bedtime, and at most every 7 days for the same device.
+
+The program does not pause it, because your own new phone also only says "iPhone". If you want the pause, put this into `devices.yaml`:
+
+```yaml
+guest_rules:
+  pause_phones_and_computers: true
+```
+
+- **Your visitors are paused too,** also in the daytime while the school times count.
+- **To let a device in,** move it to the group "Parents" in the Firewalla app. The groups "Guests" and "Quarantine" do not let it in.
+- **No message** comes for a watch, for a guest that you approved, and for a device in the group "Parents", "Adults", "IoT", "Infra", "Tools" or "Wearables".
 
 ## What a child will try
 
@@ -47,7 +63,7 @@ An iPhone can hide behind a private Wi-Fi address. It keeps the same one for you
 |---|---|
 | Uses mobile data or a hotspot | It works for them. Apple Screen Time is the only answer |
 | Changes the DNS, or turns on a VPN | It gets around `services-dns`. It does not get around `hard-pause` |
-| Gives the phone a new name and a new address | At bedtime it is paused as a new device. During the day you see it in the list |
+| Gives the phone a new name and a new address | With a name that says nothing, it is paused at bedtime. With a name like "iPhone", you get 1 message. Enter it for your child, or ask for the pause |
 | Turns off the computer that runs this program | Nothing is enforced any more. The [second check](../tools/liveness-pager/README.md) tells you |
 
 ## What you do

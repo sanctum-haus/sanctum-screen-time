@@ -574,6 +574,12 @@ def _is_holiday_night(dt=None):
     return bool(entry is not None and not _is_exam_holiday_entry(entry))
 
 
+def _is_holiday_day(dt=None):
+    """True when calendar day `dt` is a true day off. Exam days are not."""
+    entry = _holiday_entry(dt)
+    return bool(entry is not None and not _is_exam_holiday_entry(entry))
+
+
 def _is_exam_day(dt=None):
     """True when calendar day `dt` falls in an exam-period entry."""
     if dt is None:
@@ -607,7 +613,7 @@ def _is_weekend_night(dt=None):
     return night.weekday() in (4, 5)  # Fri=4 evening, Sat=5 evening
 
 
-def _get_effective_schedule(info, dt=None):
+def _get_effective_schedule(info, dt=None, *, holiday_day=None):
     """Resolve the effective curfew/wake times for a family member or screen.
 
     Supports both new format (schedule dict) and legacy (flat curfew/wake).
@@ -617,15 +623,20 @@ def _get_effective_schedule(info, dt=None):
 
     The decision lives in house_schedule. Precedence, highest first:
     study_mode, holiday night, friday/saturday/sunday, weekend night, weekday.
+    A day off opens at the holiday wake until that evening's curfew. Pass
+    `holiday_day=False` to read the hours without that rule.
     """
     if dt is None:
         dt = datetime.now()
+    if holiday_day is None:
+        holiday_day = _is_holiday_day(dt)
     return house_schedule.effective_schedule(
         info,
         dt,
         _is_holiday_night(dt),
         exam_day=_is_exam_day(dt),
         exam_night=_is_exam_night(dt),
+        holiday_day=holiday_day,
     )
 
 
@@ -660,7 +671,13 @@ def _next_wake_datetime(info, dt):
     _, wake_str, _ = _get_effective_schedule(info, dt)
     wh, wm = _parse_time(wake_str)
     wake_today = dt.replace(hour=wh, minute=wm, second=0, microsecond=0)
-    return wake_today if wake_today > dt else wake_today + timedelta(days=1)
+    if wake_today > dt:
+        return wake_today
+    # Today's holiday wake says nothing about tomorrow. On the last day off, a
+    # block that starts now must last until the school wake, not the holiday one.
+    _, wake_str, _ = _get_effective_schedule(info, dt, holiday_day=False)
+    wh, wm = _parse_time(wake_str)
+    return dt.replace(hour=wh, minute=wm, second=0, microsecond=0) + timedelta(days=1)
 
 
 def _next_wake_unix(info, dt=None, buffer_seconds=3600):
@@ -1274,17 +1291,9 @@ def _columbo_host_lead(mac, host=None):
     return "; ".join(parts)
 
 
-def _stranger_alert_record_and_severity(mac, now_ts=None):
-    """Return (severity, is_repeat) for a SUCCESSFUL stranger curfew pause.
-
-    First pause for a MAC (or >7d since last alert) -> ("warn", False):
-    reaches Signal + iPhone without piercing DND or blasting Sonos for an
-    already-neutralized pause. Repeat pauses of the same unreviewed MAC within
-    7 days -> ("info", True): dashboard/log only, zero repeat buzzes.
-    Persisted in usage.db so 24h guest_devices expiry never resets alert memory.
-    """
+def _stranger_alert_is_repeat(mac, now):
+    """True if a parent was told about this MAC within the last 7 days."""
     mac_u = (mac or "").upper()
-    now = time.time() if now_ts is None else now_ts
     last_ts = _stranger_alert_cache.get(mac_u)
     if last_ts is None:
         try:
@@ -1299,22 +1308,41 @@ def _stranger_alert_record_and_severity(mac, now_ts=None):
                 _stranger_alert_cache[mac_u] = last_ts
         except Exception:
             pass
-    is_repeat = last_ts is not None and (now - last_ts) < _STRANGER_ALERT_REPEAT_S
+    return last_ts is not None and (now - last_ts) < _STRANGER_ALERT_REPEAT_S
+
+
+def _stranger_alert_record(mac, now):
+    """Remember that a parent was told about this MAC."""
+    mac_u = (mac or "").upper()
+    _stranger_alert_cache[mac_u] = now
+    try:
+        db = sqlite3.connect(str(DB_PATH))
+        db.execute(
+            "INSERT INTO stranger_alert_history (mac, first_alerted_at, last_alerted_at, alert_count) "
+            "VALUES (?, ?, ?, 1) "
+            "ON CONFLICT(mac) DO UPDATE SET last_alerted_at=excluded.last_alerted_at, "
+            "alert_count=stranger_alert_history.alert_count + 1",
+            (mac_u, now, now),
+        )
+        db.commit()
+        db.close()
+    except Exception as e:
+        log.debug(f"stranger_alert_history write {mac_u}: {e}")
+
+
+def _stranger_alert_record_and_severity(mac, now_ts=None):
+    """Return (severity, is_repeat) for a SUCCESSFUL stranger curfew pause.
+
+    First pause for a MAC (or >7d since last alert) -> ("warn", False):
+    reaches Signal + iPhone without piercing DND or blasting Sonos for an
+    already-neutralized pause. Repeat pauses of the same unreviewed MAC within
+    7 days -> ("info", True): dashboard/log only, zero repeat buzzes.
+    Persisted in usage.db so 24h guest_devices expiry never resets alert memory.
+    """
+    now = time.time() if now_ts is None else now_ts
+    is_repeat = _stranger_alert_is_repeat(mac, now)
     if not is_repeat:
-        _stranger_alert_cache[mac_u] = now
-        try:
-            db = sqlite3.connect(str(DB_PATH))
-            db.execute(
-                "INSERT INTO stranger_alert_history (mac, first_alerted_at, last_alerted_at, alert_count) "
-                "VALUES (?, ?, ?, 1) "
-                "ON CONFLICT(mac) DO UPDATE SET last_alerted_at=excluded.last_alerted_at, "
-                "alert_count=stranger_alert_history.alert_count + 1",
-                (mac_u, now, now),
-            )
-            db.commit()
-            db.close()
-        except Exception as e:
-            log.debug(f"stranger_alert_history write {mac_u}: {e}")
+        _stranger_alert_record(mac, now)
     return ("info" if is_repeat else "warn"), is_repeat
 
 
@@ -4316,6 +4344,12 @@ async def _check_new_devices(session, hosts):
         except Exception as e:
             log.error(f"Discovery log: {e}")
 
+    # An error in this rule must never stop the tick that enforces the curfews.
+    try:
+        await _unowned_device_check(session, hosts)
+    except Exception as e:
+        log.error(f"Unowned device check: {e}")
+
 
 def _slugify(name, mac):
     """Generate a config-safe slug from a device name."""
@@ -5168,7 +5202,7 @@ async def _sonos_warning(session, message, rooms=None):
 
 
 async def _notify_parents(session, title, message, severity="warn",
-                          force_channels=None):
+                          force_channels=None, need_phone=False):
     """POST a parent alert to Force Flow.
 
     Force Flow delivers ``title`` + ``message`` verbatim (Signal:
@@ -5179,6 +5213,11 @@ async def _notify_parents(session, title, message, severity="warn",
     ``force_channels`` (optional list) is passed through to Force Flow's
     ``force_channels`` field so callers can pin delivery (e.g. Signal on
     CRITICAL self-heal) without depending on severity→channel routing.
+
+    Returns True when Force Flow took the message, and False when it did not.
+    Force Flow also answers 200 when the push failed or when its hourly limit
+    stopped it. With ``need_phone`` the answer is True only when a phone got the
+    message, and None when Force Flow took it and no phone did.
     """
     try:
         payload = {
@@ -5192,7 +5231,13 @@ async def _notify_parents(session, title, message, severity="warn",
         async with session.post(f"{FORCE_FLOW_URL}/notify",
                                 json=payload,
                                 timeout=10) as resp:
-            return resp.status == 200
+            if resp.status != 200 or not need_phone:
+                return resp.status == 200
+            try:
+                reply = await resp.json(content_type=None)
+            except ValueError:
+                reply = None
+            return True if isinstance(reply, dict) and reply.get("phone_reached") is True else None
     except Exception as e:
         log.error(f"Notify: {e}")
         return False
@@ -5597,6 +5642,20 @@ _curfew_edge = {"was_active": False}
 # device — treat like an unknown until a parent assigns it.
 _CURFEW_STRANGER_CATEGORIES = frozenset({"unknown", "vr"})
 
+# Phones, tablets and computers. Their name alone ("iPhone", "DESKTOP-1A2B")
+# takes them out of "unknown", so the stranger pause never looked at them.
+# When one is on nobody's list during curfew, a parent gets one silent message.
+# It is not paused by default: a new iPhone says only "iPhone", so for its first
+# minutes a parent's own phone looks the same as a child's spare one.
+# guest_rules.pause_phones_and_computers: true in devices.yaml adds the pause.
+_PERSONAL_DEVICE_CATEGORIES = frozenset({"apple_device", "android_device", "computer"})
+# Columbo needed up to 9 minutes to recognise a family phone on a new address.
+_UNOWNED_DEVICE_WAIT_S = 900
+# A message that no phone got is sent again after this time. Not on the next tick:
+# each try can add a card to the dashboard.
+_UNOWNED_DEVICE_AGAIN_S = 3600
+_unowned_seen = {}  # MAC -> {"since": ts, "paused": bool, "again": ts}, emptied when the curfew ends
+
 
 def _guest_auto_curfew_enabled():
     """guest_rules.auto_apply_curfew (default True) and guest_rules.enabled."""
@@ -5817,6 +5876,88 @@ async def _curfew_start_guest_sweep(session):
             f"Holocron to exempt.",
             "warn",
         )
+
+
+def _is_unowned_personal_device(mac, rec, host):
+    """True for a phone, tablet or computer that is on nobody's list.
+
+    Watches are left out: they return with a new address almost every week."""
+    if (rec.get("category") or "") not in _PERSONAL_DEVICE_CATEGORIES:
+        return False
+    if "watch" in (host.get("name") or rec.get("name") or "").lower():
+        return False
+    if _classify_mac(mac, "", "")[0] == "infrastructure":
+        return False
+    if _is_yaml_or_pin_enrolled(mac) or _fw_host_exempt_group(host):
+        return False
+    return not (_guest_devices.get(mac) or {}).get("parent_approved")
+
+
+async def _unowned_device_check(session, hosts, now_ts=None):
+    """Tell a parent once about phones, tablets and computers that are on
+    nobody's list and on the Wi-Fi during curfew.
+
+    It pauses them only if guest_rules.pause_phones_and_computers is true. Even
+    then a device that carries a family name is reported and not paused. The
+    pause is the stranger pause above, so it ends the same ways: with the
+    curfew, by /screen/assign, or by a trusted Firewalla group."""
+    rules = _cfg("guest_rules") or {}
+    if rules.get("enabled") is False or not _is_any_child_curfew_active():
+        _unowned_seen.clear()
+        return
+    now = time.time() if now_ts is None else now_ts
+    pausing = _guest_auto_curfew_enabled() and rules.get("pause_phones_and_computers") is True
+    found = []
+    for h in hosts:
+        mac = (h.get("mac") or "").upper()
+        rec = _discovered_devices.get(mac)
+        if not rec or not h.get("online") or not _is_unowned_personal_device(mac, rec, h):
+            continue
+        seen = _unowned_seen.setdefault(mac, {"since": now, "paused": False, "again": 0.0})
+        if (_guest_devices.get(mac) or {}).get("auto_paused_curfew") and not seen["paused"]:
+            continue  # another rule paused it and told a parent
+        name = (h.get("name") or "").strip() or rec.get("name") or mac
+        ip = h.get("ip") or rec.get("ip") or "?"
+        state = "not paused by Sanctum"
+        # One pause per curfew: a parent who lifts it is not overruled.
+        if pausing and not seen["paused"] and not _find_owner_by_hostname(name)[0]:
+            seen["paused"] = await _auto_pause_stranger_curfew(
+                session, mac, name, ip, "unowned-device-during-curfew auto-pause")
+            state = "the pause failed, Sanctum keeps trying"
+        if (_guest_devices.get(mac) or {}).get("auto_paused_curfew"):
+            state = "paused"
+        if now >= seen["again"] and not _stranger_alert_is_repeat(mac, now):
+            found.append({"mac": mac, "since": seen["since"], "state": state,
+                          "label": f"'{name}' ({ip}, address ends in {mac[-5:]})",
+                          "clue": _columbo_host_lead(mac, h)})
+
+    wait = 0 if pausing else _UNOWNED_DEVICE_WAIT_S
+    if not any(now - f["since"] >= wait for f in found):
+        return
+    # Devices that arrived together share one message.
+    found = [f for f in found if now - f["since"] >= wait / 2]
+    text = ". ".join(f"{f['label']}: {f['state']}" for f in found) + "."
+    if any(f["state"] != "not paused by Sanctum" for f in found):
+        text += (" The pause ends with the curfew. To let it in now, move it to the group Parents in"
+                 " the Firewalla app. In Quarantine or Guests it stays paused.")
+    else:
+        text += (" Yours or a guest's: nothing to do. A child's: block it in the Firewalla app,"
+                 " then assign it to the child (/screen/assign).")
+    clues = " | ".join(f["clue"] for f in found if f["clue"])
+    if clues:
+        text += f" Clues: {clues}."
+    count = "A device" if len(found) == 1 else f"{len(found)} devices"
+    log.warning(f"UNOWNED DEVICE during curfew {', '.join(f['mac'] for f in found)}: {text}")
+    # The push makes no sound, so it may leave during quiet hours too.
+    sent = await _notify_parents(
+        session, f"{count} on nobody's list, on the Wi-Fi during curfew", text,
+        severity="warn", force_channels=["iphone_silent", "dashboard"], need_phone=True)
+    # False: the message did not leave, so the next tick tries again.
+    for f in found:
+        if sent:
+            _stranger_alert_record(f["mac"], now)
+        elif sent is None:
+            _unowned_seen[f["mac"]]["again"] = now + _UNOWNED_DEVICE_AGAIN_S
 
 
 async def _enforce_curfews(session):

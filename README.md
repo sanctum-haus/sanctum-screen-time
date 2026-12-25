@@ -30,7 +30,7 @@ You set the times. This program pauses the consoles, the TVs and the computers o
 ## What it does
 
 - **Bedtime for each screen.** It pauses the device on your network, then looks again if the pause took.
-- **A school calendar.** Weekdays, weekends, holidays and exam days have their own times.
+- **A school calendar.** Weekdays, weekends, holidays and exam days have their own times. A day off is open from the holiday morning to the evening, also the last one.
 - **More time, with an end.** A parent gives up to 120 minutes more, or a later hour.
 - **Time budgets.** A daily number of minutes for a child.
 - **Play time from the consoles.** It reads PlayStation, Nintendo and Xbox, if you connect them.

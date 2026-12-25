@@ -6,6 +6,8 @@ a device or talks to a family app. screen_time asks this module, then enforces.
 Precedence, highest first:
   study_mode, holiday night, friday / saturday / sunday,
   weekend night, weekday.
+A holiday opens at the holiday wake and stays open until that evening's
+curfew. The evening curfew still depends on whether tomorrow is off.
 An override_until that is still ahead opens the window without changing
 the layer that will return when it ends.
 """
@@ -84,6 +86,22 @@ def _earlier_clock(candidate, current):
     return current
 
 
+def _holiday_day_wake(schedule, curfew, wake, now):
+    """The holiday wake while it keeps today's window open, else `wake`.
+
+    Only the holiday layer counts. A schedule without one keeps its own hours.
+    A clock that cannot be read also keeps `wake`, so a typing mistake in the
+    house file cannot open a screen.
+    """
+    try:
+        day_wake = _earlier_clock((schedule.get("holiday") or {}).get("wake"), wake)
+        if not window_blocks(curfew, day_wake, now):
+            return day_wake
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return wake
+
+
 def effective_schedule(
     info: dict,
     now: datetime,
@@ -91,8 +109,15 @@ def effective_schedule(
     *,
     exam_day: bool = False,
     exam_night: bool = False,
+    holiday_day: bool = False,
 ):
     """Return (curfew, wake, layer) for this member or screen at now.
+
+    Holiday rule:
+    - `holiday_day`: today is a day off. The layer changes at noon to match
+      tomorrow, so the last day off used to close again from noon to the school
+      wake (16:00). The holiday wake now holds until the evening curfew. The curfew
+      and the layer do not change. After the curfew, the wake is tomorrow's again.
 
     Exam-period rules:
     - `exam_day`: lifts `wake` to the holiday/weekend morning wake so once today's
@@ -142,6 +167,9 @@ def effective_schedule(
         curfew = _earlier_clock(weekday_curfew, curfew)
         layer = "weekday"
 
+    if holiday_day:
+        wake = _holiday_day_wake(schedule, curfew, wake, now)
+
     return curfew, wake, layer
 
 
@@ -152,6 +180,7 @@ def decide(
     holiday_night: bool = False,
     exam_day: bool = False,
     exam_night: bool = False,
+    holiday_day: bool = False,
     override_until: datetime | None = None,
 ) -> dict:
     """The parent question: what hours apply now, and is the screen open.
@@ -160,7 +189,8 @@ def decide(
     so the caller can say when the usual hours return.
     """
     curfew, wake, layer = effective_schedule(
-        info, now, holiday_night, exam_day=exam_day, exam_night=exam_night
+        info, now, holiday_night,
+        exam_day=exam_day, exam_night=exam_night, holiday_day=holiday_day,
     )
     blocked = bool(curfew and wake and window_blocks(curfew, wake, now))
     because = layer
