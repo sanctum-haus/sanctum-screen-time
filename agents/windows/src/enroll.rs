@@ -129,14 +129,14 @@ mod tests {
             "--engine",
             ENGINE,
             "--device",
-            "vrvana_pc",
+            "gaming_pc",
         ]);
         assert_eq!(
             parse_enroll_args(&args).unwrap(),
             EnrollArgs {
                 code: "482913".into(),
                 engine: ENGINE.into(),
-                device: "vrvana_pc".into(),
+                device: "gaming_pc".into(),
             }
         );
     }
@@ -145,7 +145,7 @@ mod tests {
     fn flag_order_does_not_matter() {
         let args = v(&[
             "--device",
-            "vrvana_pc",
+            "gaming_pc",
             "--code",
             "482913",
             "--engine",
@@ -223,11 +223,11 @@ mod tests {
     fn rendered_toml_round_trips_through_the_loader() {
         // Nasty token: quotes and backslashes must survive serialization.
         let token = r#"tok-"quoted"\backslash"#;
-        let body = render_agent_toml(ENGINE, token, "vrvana_pc").unwrap();
+        let body = render_agent_toml(ENGINE, token, "gaming_pc").unwrap();
         let cfg = AgentConfig::from_toml_str(&body).unwrap();
         assert_eq!(cfg.engine_url, ENGINE);
         assert_eq!(cfg.agent_token, token);
-        assert_eq!(cfg.device, "vrvana_pc");
+        assert_eq!(cfg.device, "gaming_pc");
     }
 
     #[test]

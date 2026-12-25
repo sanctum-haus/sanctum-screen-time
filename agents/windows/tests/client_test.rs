@@ -16,7 +16,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// Verbatim shape from engine plan Task 8.
 const POLICY_JSON: &str = r#"{
-    "device": "vrvana_pc",
+    "device": "gaming_pc",
     "mode": "lock",
     "curfew_at": "21:00",
     "wake_at": "07:00",
@@ -34,7 +34,7 @@ fn agent_cfg(engine_url: &str, token: &str) -> AgentConfig {
     AgentConfig {
         engine_url: engine_url.to_string(),
         agent_token: token.to_string(),
-        device: "vrvana_pc".to_string(),
+        device: "gaming_pc".to_string(),
     }
 }
 
@@ -66,7 +66,7 @@ fn write_config_file(name: &str, engine_url: &str, token: &str) -> PathBuf {
     std::fs::write(
         &path,
         format!(
-            "engine_url = \"{engine_url}\"\nagent_token = \"{token}\"\ndevice = \"vrvana_pc\"\n"
+            "engine_url = \"{engine_url}\"\nagent_token = \"{token}\"\ndevice = \"gaming_pc\"\n"
         ),
     )
     .unwrap();
@@ -418,7 +418,7 @@ async fn register_posts_exact_contract_and_returns_token() {
         .and(path("/screen/agent/register"))
         .and(body_json(serde_json::json!({
             "pairing_code": "482913",
-            "device": "vrvana_pc",
+            "device": "gaming_pc",
             "platform": "windows"
         })))
         .respond_with(
@@ -432,7 +432,7 @@ async fn register_posts_exact_contract_and_returns_token() {
     let token = sanctum_agent::client::register(
         &server.uri(),
         "482913",
-        "vrvana_pc",
+        "gaming_pc",
         "windows",
         REG_TIMEOUT,
     )

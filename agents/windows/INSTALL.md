@@ -1,6 +1,6 @@
 # Sanctum Screen Time v4 — Windows Agent: Install & Enrollment
 
-Enrollment + install guide for a Windows gaming PC (e.g. `vrvana_pc`).
+Enrollment + install guide for a Windows gaming PC (e.g. `gaming_pc`).
 Everything here assumes the v4 engine (Force Flow) is deployed on the Mini
 at `http://haus.haus.tailnet.ts.net:4077` and the PC is on the tailnet.
 Use that MagicDNS name, on the LAN as much as anywhere else: the engine is
@@ -35,7 +35,7 @@ Copy `sanctum-agent.exe` to the PC, e.g. `C:\Program Files\Sanctum\sanctum-agent
 ## 1. Parent: generate a pairing code
 
 In the Screen Time UI → **Settings → Devices → Pair a PC agent**, pick the
-device (`vrvana_pc`) and generate a pairing code.
+device (`gaming_pc`) and generate a pairing code.
 
 - The code is **single-use** and **expires in 10 minutes**.
 - Under the hood this is `POST /screen/agent/pairing` with the parent token;
@@ -46,7 +46,7 @@ device (`vrvana_pc`) and generate a pairing code.
 Open an **elevated** terminal (Admin — needed to write `%PROGRAMDATA%`) and run:
 
 ```bat
-"C:\Program Files\Sanctum\sanctum-agent.exe" enroll --code 482913 --engine http://haus.haus.tailnet.ts.net:4077 --device vrvana_pc
+"C:\Program Files\Sanctum\sanctum-agent.exe" enroll --code 482913 --engine http://haus.haus.tailnet.ts.net:4077 --device gaming_pc
 ```
 
 What it does, in order:
@@ -66,7 +66,7 @@ What it does, in order:
    ```toml
    engine_url = "http://haus.haus.tailnet.ts.net:4077"
    agent_token = "<issued token>"
-   device = "vrvana_pc"
+   device = "gaming_pc"
    ```
 
 5. Re-loads the file through the runtime loader and confirms
@@ -165,7 +165,7 @@ correct, not a typo.)
    and `schtasks /Query /TN "SanctumAgent" /V | findstr /I "status"` →
    `Running`.
 2. On the Mini: `curl -s http://localhost:4077/screen/status | jq '..|.last_seen?'`
-   (or check the device row in the UI) — `last_seen` for `vrvana_pc` must
+   (or check the device row in the UI) — `last_seen` for `gaming_pc` must
    move within ~60 s (the agent beats every cycle, even with 0 active
    minutes).
 3. Activity smoke: use the PC (mouse/keyboard) for a couple of minutes →

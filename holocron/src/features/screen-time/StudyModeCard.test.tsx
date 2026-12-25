@@ -17,7 +17,7 @@ vi.mock('./screen-time.api', async () => {
     ...actual,
     setStudyMode: vi.fn(async () => ({
       ok: true,
-      applied_to: ['vrvana_pc', 'nintendo_switch_1'],
+      applied_to: ['gaming_pc', 'nintendo_switch_1'],
       snapshot_path: '/tmp/devices.yaml.snap-2026-05-25T01-00-00Z.bak',
     })),
   }
@@ -45,7 +45,7 @@ function mkStatus(): ScreenStatus {
     shared_devices: ['ps5_fe3a2a'],
     shared_blocked: false,
     screens: [
-      { key: 'vrvana_pc', name: 'VRVANA Basement PC', curfew: '21:30', blocked: false, device_count: 1 },
+      { key: 'gaming_pc', name: 'Gaming PC', curfew: '21:30', blocked: false, device_count: 1 },
       { key: 'nintendo_switch_1', name: 'Nintendo Switch 1', curfew: '21:30', blocked: false, device_count: 1 },
       { key: 'nintendo_switch_2', name: 'Nintendo Switch 2', curfew: '21:30', blocked: false, device_count: 0 },
       { key: 'steam_deck', name: 'Steam Deck', curfew: '21:30', blocked: false, device_count: 0 },
@@ -83,7 +83,7 @@ describe('StudyModeCard', () => {
     expect(screen.getByRole('heading', { name: /study mode/i })).toBeInTheDocument()
     expect(screen.getByText(/jordan/i)).toBeInTheDocument()
     // All 6 default targets should appear since mkStatus includes all of them.
-    expect(screen.getByText('VRVANA Basement PC')).toBeInTheDocument()
+    expect(screen.getByText('Gaming PC')).toBeInTheDocument()
     expect(screen.getByText('Nintendo Switch 2')).toBeInTheDocument()
     expect(screen.getByText('Steam Deck')).toBeInTheDocument()
   })
@@ -124,7 +124,7 @@ describe('StudyModeCard', () => {
     expect(call.data.body.wake).toBe('07:00')
     expect(call.data.body.until).toBe('2027-01-01')
     expect(call.data.body.screens).toEqual(
-      expect.arrayContaining(['vrvana_pc', 'nintendo_switch_1', 'steam_deck']),
+      expect.arrayContaining(['gaming_pc', 'nintendo_switch_1', 'steam_deck']),
     )
   })
 

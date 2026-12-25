@@ -44,7 +44,7 @@ fn warn_text(action: &Action) -> &str {
 fn engine_contract_json_deserializes_exact_field_names() {
     // Verbatim shape from engine plan Task 8 (`device` is extra → ignored).
     let json = r#"{
-        "device": "vrvana_pc",
+        "device": "gaming_pc",
         "mode": "lock",
         "curfew_at": "21:00",
         "wake_at": "07:00",

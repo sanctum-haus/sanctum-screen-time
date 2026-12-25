@@ -19,7 +19,7 @@ const LAYERS: { key: ScheduleLayer; label: string; hint: string }[] = [
 ]
 
 interface ScheduleEditorProps {
-  // Either a child name ("jordan") or a screen id ("vrvana_pc"). Backend
+  // Either a child name ("jordan") or a screen id ("gaming_pc"). Backend
   // routes both through the same /screen/schedule/{target} endpoint.
   target: string
   open: boolean
