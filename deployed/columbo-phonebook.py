@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Sanctum Columbo — phonebook: durable person->iPhone/iPad identity resolver.
 
-iOS Private Wi-Fi Address rotates MACs, so MAC-anchored presence rots
-(2026-07-04: "Jordan's iPhone" MAC was actually the Lutron bridge; Taylor's
-phone was never pinned at all). But Apple devices advertise their REAL device
+iOS Private Wi-Fi Address rotates MACs, so MAC-anchored presence rots.
+But Apple devices advertise their REAL device
 name over Bonjour (_companion-link._tcp / _rdlink._tcp) whenever awake.
 This resolver opportunistically catches those adverts, maps
 name -> IPv4 -> MAC (ARP), and persists the freshest mapping per tracked
-device in ~/.sanctum/state/phonebook.json. Consumers (discover-phones.sh)
+device in ~/.sanctum/state/phonebook.json. Other programs
 read the phonebook instead of hardcoding MACs.
 
   phonebook.py            -> one sampling pass + report
@@ -29,7 +28,6 @@ FORCE_FLOW = "http://127.0.0.1:4077/notify"
 STALE_H = 72
 BROWSE_SECS = 6
 VENV_CANDIDATES = (
-    os.path.expanduser("~/.sanctum/state/tuya-ctl-venv/bin/python"),
     os.path.expanduser("~/Projects/sanctum-screen-time/.venv/bin/python"),
 )
 _LAST_MDNS_META = {}
@@ -38,22 +36,18 @@ _LAST_MDNS_META = {}
 # names (mDNS instance names AND Firewalla dhcpName/bonjourName — see
 # fw_identity_pass).
 #
-# `\b` on the bare-"dan" patterns is load-bearing: without it every
-# "jordan..." name would also pin dan_*. The possessive is spelled
-# `dan[^a-z]*s?[^a-z]*` rather than `dan.s` because devices advertise the
-# DHCP-sanitized form far more often than the literal apostrophe — the old
-# `\bdan.s.*iphone` could not match "Dans-iPhone" (verified 2026-08-09:
-# that is exactly what Dan's iPhone broadcasts, and dan_iphone had never
-# pinned once).
+# `\b` keeps a short name from a match inside a longer word. The possessive is
+# spelled `name[^a-z]*s?[^a-z]*` because devices advertise the DHCP-sanitized
+# form far more often than the literal apostrophe.
 TRACKED = {
-    "taylor_iphone": [r"taylor[^a-z]*s?[^a-z]*iphone", r"iphone.*taylor", r"iphone[^a-z]*de[^a-z]*ac\b"],
+    "taylor_iphone": [r"taylor[^a-z]*s?[^a-z]*iphone", r"iphone.*taylor", r"iphone[^a-z]*de[^a-z]*taylor"],
     "taylor_ipad":   [r"taylor[^a-z]*s?[^a-z]*ipad",   r"ipad.*taylor"],
     "jordan_iphone":    [r"jordan[^a-z]*s?[^a-z]*iphone",    r"iphone.*jordan"],
     "jordan_ipad":      [r"jordan[^a-z]*s?[^a-z]*ipad",      r"ipad.*jordan"],
     "jordan_macbook":   [r"jordan[^a-z]*s?[^a-z]*macbook",   r"macbook.*jordan"],
-    "dan_iphone":      [r"\bdan[^a-z]*s?[^a-z]*iphone",    r"iphone.*\bdan"],
-    "dan_ipad":        [r"\bdan[^a-z]*s?[^a-z]*ipad",      r"ipad.*\bdan"],
-    "dan_macbook":     [r"\bdan[^a-z]*s?[^a-z]*(?:macbook[^a-z]*pro|mbmax)", r"macbook[^a-z]*pro.*\bdan"],
+    "morgan_iphone":      [r"\bmorgan[^a-z]*s?[^a-z]*iphone",    r"iphone.*\bmorgan"],
+    "morgan_ipad":        [r"\bmorgan[^a-z]*s?[^a-z]*ipad",      r"ipad.*\bmorgan"],
+    "morgan_macbook":     [r"\bmorgan[^a-z]*s?[^a-z]*(?:macbook[^a-z]*pro)", r"macbook[^a-z]*pro.*\bmorgan"],
 }
 
 def fold(s):
@@ -81,9 +75,8 @@ def _last_line(s):
 def _maybe_reexec_venv(argv=None, candidates=VENV_CANDIDATES):
     """Re-exec into the tracked Columbo venv when invoked under bare Homebrew/system Python.
 
-    /Library/LaunchDaemons/haus.sanctum.columbo-phonebook.plist ran /opt/homebrew/bin/python3,
-    whose minor-version bumps silently dropped `zeroconf` for 9,494 ticks. Self-re-exec
-    keeps CLI/daemon invocations inside the tracked venv even before a root plist reload,
+    A Homebrew python3 can lose `zeroconf` when its minor version changes. Self-re-exec
+    keeps CLI/daemon invocations inside the tracked venv,
     while never firing on module import."""
     if os.environ.get("_SANCTUM_PHONEBOOK_REEXEC") == "1":
         return False
@@ -345,7 +338,7 @@ def _parse_arp_mac(out, ip=None):
 def mac_for_ip(ip):
     """Resolve IPv4 -> MAC via local ARP cache.
 
-    macOS dual-NIC hosts (haus en0 + en1) store entries as `ifscope`, where
+    macOS dual-NIC hosts (en0 + en1) store entries as `ifscope`, where
     `arp -n <ip>` returns `-- no entry` while `arp -an` holds the live MAC."""
     mac = _parse_arp_mac(sh(["arp", "-an"]).stdout, ip) or _parse_arp_mac(sh(["arp", "-n", ip]).stdout)
     if not mac:
@@ -357,7 +350,7 @@ def load_book():
     """{} only when no phonebook exists yet (fresh start). If the file EXISTS
     but cannot be parsed, return None — callers must ABORT rather than
     proceed and save_book() an empty book over every pinned identity
-    (review 2026-07-18: a transient read error would have erased all pins)."""
+    (a transient read error would erase all pins)."""
     if not os.path.exists(BOOK):
         return {}
     try:
@@ -394,19 +387,14 @@ def alert_stale(book):
         except Exception:
             pass
 
-# Pool of ACTIVE-but-unidentified family iDevices (private MACs Apple won't
-# name until the device advertises mDNS). Used by discover-phones as a pooled
-# ARM-BLOCKER only — presence uncertainty must block arming, never disarm.
-POOL_EXCLUDE_MACS = {
-    "ec:24:b8:00:0a:10",  # Lutron bridge (FW mislabels it "Jordan's iPhone")
-    "40:cb:c0:00:0a:10",  # Playroom TV
-    # f8:10:93:00:0a:10 removed 2026-10-29: it is Jordan's REAL iPhone hardware
-    # MAC (Apple OUI, iOS UA, lockdown port 62078, live app traffic), not the
-    # Basement TV relic — same correction as devices.yaml 2026-10-22.
-}
-POOL_EXCLUDE_NAME = re.compile(r"dan|tv$|haus|living|playroom|basement", re.I)
+# Active iPhones and iPads that nobody has claimed yet (private MACs that Apple
+# does not name until the device advertises mDNS). They only ever mean "somebody
+# may be at home", never "nobody is at home".
+# Put the MACs of your own TVs and bridges here when their names do not tell.
+POOL_EXCLUDE_MACS: set[str] = set()
+POOL_EXCLUDE_NAME = re.compile(r"morgan|jordan|tv$|haus|living|playroom|basement|bedroom|kitchen", re.I)
 FW_SSH = ["ssh", "-o", "HostName=192.0.2.1", "-o", "ConnectTimeout=10",  # ip-allow: Firewalla LAN gateway anchor — this runs ON the box network and
-          # must work before any resolver is loaded; same anchor as lib/fw-env.sh
+          # must work before any resolver is loaded
           "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes", "firewalla"]
 
 def fw_hosts():
@@ -426,7 +414,7 @@ def fw_hosts():
     # launchd's PATH without /sbin breaking the alias's `route`) returned []:
     # write_identity then published a FRESH, EMPTY fw-identity.json and
     # force-flow's adopt guard saw "nothing refused" instead of "blind", and
-    # fw_pool emptied the arm-blocker pool (review 2026-09-27).
+    # fw_pool emptied the pool.
     if r.returncode != 0 or not r.stdout.strip():
         print(f"fw_hosts: ssh rc={r.returncode} ({_last_line(r.stderr)}) — "
               f"keeping previous state", file=sys.stderr)
@@ -452,7 +440,7 @@ def fw_hosts():
     return hosts
 
 
-# ── Self-advertised device class (2026-09-27) ────────────────────────────────
+# ── Self-advertised device class ─────────────────────────────────────────────
 # What a device SAYS it is, by the same trust order as device_class_ok: the
 # dhcpName is authoritative; a bonjourName counts only when there is no
 # dhcpName and the MAC is private (a vendor-OUI box echoing a phone name is
@@ -462,12 +450,8 @@ def fw_hosts():
 #
 # Why this exists: force-flow's screen auto-adopter had no idea what a device
 # says about itself. It saw only Firewalla `name` — the label force-flow and
-# Columbo write themselves — and flow hosts. On 2026-09-24 one visit to the
-# Steam store from Dan's MBP (USB-Ethernet private MAC f2:98:75:00:0a:10)
-# enrolled the laptop as "Steam Deck (Jordan)"; the curfew then cut its
-# internet 22:30->10:00 and the 04:31 backup beat got "connection refused".
-# The same blindness enrolled an iPhone as the Basement Apple TV and both
-# Living Room Sonos speakers as the Den Room Apple TV. write_identity() hands
+# Columbo write themselves — and flow hosts. One visit to a game
+# store could enroll a laptop of a parent as a console. write_identity() hands
 # this view to force-flow (and Columbo naming) as ~/.sanctum/state/fw-identity.json.
 _SELF_CLASS = (
     ("iphone",  re.compile(r"iphone|ipod")),
@@ -480,11 +464,8 @@ _SELF_CLASS = (
 PERSONAL_CLASSES = frozenset({"iphone", "ipad", "watch", "mac"})
 SPEAKER_CLASSES = frozenset({"homepod", "sonos"})
 _SPEAKER_VENDOR = {"homepod": "apple", "sonos": "sonos"}
-# Hosts whose self-advertisement is a KNOWN relic, not identity. Was
-# {f8:10:93:00:0a:10} after the 2026-08 contamination bug, but that MAC is
-# Jordan's real iPhone hardware address (verified 2026-10-29: Apple OUI,
-# iOS UA, lockdown port 62078, live app traffic) — the relic theory was the
-# mix-up. Empty today; the guard stays for the next genuine relic.
+# Hosts whose self-advertisement is a KNOWN relic, not identity. Empty today;
+# the guard stays for the next genuine relic.
 SELF_CLASS_RELICS = frozenset()
 IDENTITY_PATH = os.path.join(STATE, "fw-identity.json")
 
@@ -508,12 +489,12 @@ def self_advertised_class(h):
         if c:
             return c, f"dhcpName {dhcp_raw!r}"
     b = _classify(bon)
-    # Speaker tokens cross-attribute too (review 2026-09-27: a Nuheat thermostat
-    # advertised "RINCON01400@VR Room", five ESP boards "Sonos-F0F6C104BF56").
+    # Speaker tokens cross-attribute too (a thermostat or a sensor
+    # can advertise the name of a speaker).
     # Trust one only when no dhcpName contradicts it, or the NIC vendor agrees.
     vendor = fold(h.get("vendor") or "").strip()
-    # No-dhcpName is not enough on its own: a NETGEAR AP and a PARROT box
-    # echo "Basement TV" Sonos names with no dhcpName at all. Without a
+    # No-dhcpName is not enough on its own: an access point can echo the name
+    # of a speaker with no dhcpName at all. Without a
     # vendor match, only a private MAC or an unknown vendor may carry it.
     if b in SPEAKER_CLASSES and (
             _SPEAKER_VENDOR[b] in vendor
@@ -550,30 +531,23 @@ def write_identity(hosts, path=IDENTITY_PATH, now=None):
     return True
 
 
-# ── Members: Firewalla-redis identity pinning (2026-08-09) ───────────────────
-# The mDNS pass is OPPORTUNISTIC and, for phones, has never once worked. iOS
-# only advertises _companion-link while awake and unlocked, so a 14s browse
-# from haus routinely sees ZERO phones: a live probe on 2026-08-09 returned
-# 28 instances — every Mac, Apple TV and speaker in the haus — and not one
-# iPhone or iPad. The phonebook log agrees, reading "NEVER SEEN" for
-# jordan_iphone / jordan_ipad / dan_iphone / taylor_iphone across 9,722
-# lines.
+# ── Members: Firewalla-redis identity pinning ────────────────────────────────
+# The mDNS pass is OPPORTUNISTIC and seldom catches a phone. iOS
+# only advertises _companion-link while awake and unlocked, so a short browse
+# routinely sees ZERO phones.
 #
 # That silence had teeth: sanctum-screen-time's _personal_enforce_macs unions
 # these member pins so a child's curfew follows Private Wi-Fi Address
-# rotation. An always-empty pin set meant that union added nothing, and
-# Jordan's phone/iPad curfew rested entirely on static MACs that had long
-# since rotated away (his enrolled phone_mac was 8 days stale; his enrolled
-# iPad MAC no longer existed in Firewalla at all).
+# rotation. With an empty pin set that union adds nothing, and the
+# curfew rests on static MACs that rotate away.
 #
 # The Firewalla sits on the gateway and sniffs Bonjour + DHCP 24/7 — it
 # already HAS these names. Columbo already SSHes in for fw_pool; it just
 # never used the name fields to PIN. This pass does.
 #
 # Trust order is doctrine: dhcpName, then bonjourName. `name`/`bname` are
-# display labels a human or a heuristic typed and are NOT identity — in this
-# haus both read "Jordan's iPhone" on the Lutron bridge AND on a kitchen ESP
-# sensor.
+# display labels a human or a heuristic typed and are NOT identity: both can
+# show the name of a phone on a bridge or on a sensor.
 FW_PIN_MAX_AGE_D = 7        # ignore hosts not seen this recently
 MEMBER_PREV_KEEP_DAYS = 14  # rotated-away MACs stay enforceable this long
 MEMBER_PREV_MAX = 32
@@ -584,7 +558,7 @@ def member_protected_macs():
     """MACs a MEMBER pin may never claim: every screen / shared-device MAC.
 
     The mirror of protected_macs(). Bonjour names contaminate across devices
-    here — a screen that inherits a person-device name (the 2026-08 bug)
+    here — a screen that inherits a person-device name
     must never be pinned as that person's phone and handed to personal
     MAC-pause, taking down a shared screen at curfew. (sanctum-screen-time's
     _personal_enforce_macs also drops screen MACs — this is the first of the
@@ -644,7 +618,7 @@ def pin_member(book, key, mac, ip, label, src, when=None):
 _CLASS_RE = {
     "iphone":  re.compile(r"iphone|ipod"),
     "ipad":    re.compile(r"ipad"),
-    "macbook": re.compile(r"macbook|mbmax|imac|mac[^a-z]?(mini|pro|studio)|^mac$|^mac[^a-z]"),
+    "macbook": re.compile(r"macbook|imac|mac[^a-z]?(mini|pro|studio)|^mac$|^mac[^a-z]"),
 }
 
 
@@ -657,8 +631,7 @@ def is_private_mac(mac):
 
 
 # Firewalla `detect` is a user-agent guess. It is a lead for the report, never
-# a name: this haus has already enrolled the wrong box off a weaker signal
-# (one Steam-store visit named Dan's MacBook "Steam Deck (Jordan)"). A guess
+# a name: a weaker signal can enroll the wrong box. A guess
 # that says iOS and desktop at once is reported as a disagreement, not smoothed
 # into a class.
 _UA_MOBILE_OS = frozenset({"ios", "ipados", "android", "watchos"})
@@ -714,15 +687,12 @@ def device_class_ok(key, h):
 
     Trust order is dhcpName THEN bonjourName — and crucially, when the two
     DISAGREE, dhcpName wins. Treating them as interchangeable alternatives is
-    what pinned Kitchen 5 as jordan_iphone on the very first live pass
-    (2026-08-09): that host is an ESP sensor whose bonjourName is literally
-    "Jordan's iPhone" while its dhcpName reads "ESP_5A5E60". It was also the
-    freshest match, so most-recently-active handed it the pin over Jordan's
-    real iPhone. A Sonos/ESP under personal MAC-pause goes dark at curfew.
+    how a sensor becomes a phone: its bonjourName can be the name of a phone
+    while its dhcpName reads "ESP_000A50". A Sonos/ESP under personal MAC-pause goes dark at curfew.
 
     No dhcpName at all -> fall back to bonjourName, but only from hardware
     that could plausibly BE an Apple mobile: a randomized (locally
-    administered) MAC. Every dhcp-less real iDevice in this haus advertises
+    administered) MAC. A real iDevice without a dhcpName advertises
     from a private MAC; the contaminating IoT boxes all carry vendor OUIs and
     a dhcpName, so they are already rejected above."""
     pat = _CLASS_RE.get(key.rsplit("_", 1)[-1])
@@ -807,9 +777,9 @@ def fw_pool(book, mdns_names_by_ip, hosts):
     return pool[:6]
 
 
-# ── Screens/consoles: DHCP-hostname pinning (2026-07-18, hardened same day) ──
+# ── Screens/consoles: DHCP-hostname pinning ──────────────────────────────────
 # Consoles don't advertise mDNS device-info, but their DHCP lease hostnames
-# are stable identities (XboxOne, PS5-FE3A2A, steamdeck) even when the MAC
+# are stable identities (XboxOne, PS5-000A10, steamdeck) even when the MAC
 # rotates (SteamOS randomization, extender re-translation, board swaps).
 # Screens with a `hostname_patterns` list in devices.yaml get pinned here into
 # book["_screens"][key]; sanctum-screen-time enforces static ∪ pinned MACs.
@@ -873,9 +843,8 @@ def protected_macs(book):
         # own pin. When the same console sat in both `screens` and
         # `shared_devices` (a duplicate screen-time now dedupes at load), the
         # shared entry made the console's MAC "protected", every lease match was
-        # refused as a collision, and the screen silently got NO pin at all —
-        # verified 2026-07-25: `_screens` held no `ps5` key while the PS5 was
-        # broadcasting PS5-FE3A2A on every lease renewal. Enrolled screen MACs
+        # refused as a collision, and the screen silently got NO pin at all.
+        # Enrolled screen MACs
         # are the one category that must stay claimable.
         for scr in (cfg.get("screens") or {}).values():
             for m in (scr.get("macs") or []):
@@ -1033,8 +1002,8 @@ def sample():
     try:
         scan = mdns_scan()
     except Exception as e:
-        # zeroconf/dns-sd failure must not kill the screens pass (review 2026-07-18),
-        # but must alert once/24h instead of rotting silently for thousands of ticks.
+        # zeroconf/dns-sd failure must not kill the screens pass,
+        # but must alert once/24h instead of staying silent.
         print(f"mdns_scan failed ({e}) — phones pass skipped this round", file=sys.stderr)
         mh = book.setdefault("_mdns_health", {})
         if isinstance(mh, dict) and time.time() - mh.get("last_fail_alert", 0) >= 86400:

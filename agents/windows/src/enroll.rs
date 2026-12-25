@@ -1,4 +1,4 @@
-//! Enrollment plumbing (plan Task 5): parse the `enroll` subcommand's
+//! Enrollment plumbing: parse the `enroll` subcommand's
 //! arguments and render `agent.toml`. Pure — no I/O, fully unit-tested on
 //! any host. The network exchange lives in [`crate::client::register`] and
 //! the file write in `main.rs`, so everything decision-shaped stays here.
@@ -119,7 +119,7 @@ mod tests {
         args.iter().map(|s| s.to_string()).collect()
     }
 
-    const ENGINE: &str = "http://haus.haus.tailnet.ts.net:4077";
+    const ENGINE: &str = "http://your-mac.your-tailnet.ts.net:4077";
 
     #[test]
     fn parses_full_flag_set() {

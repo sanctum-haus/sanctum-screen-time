@@ -1,6 +1,6 @@
 """Contract tests for generate-ha-screentime.py — the HA package renderer.
 
-Military-grade properties under test:
+Properties under test:
   - per-child entity blocks render once PER child (no silent single-child cap),
   - the primary child + first guardian fill the shared parts,
   - fail-closed when no children are configured (never an empty package),
@@ -39,7 +39,7 @@ def test_slugify_matches_registry_convention() -> None:
 
 def test_template_carries_no_pii() -> None:
     txt = TEMPLATE.read_text(encoding="utf-8").lower()
-    for token in ("jordan", "taylor", "mercer"):
+    for token in ("@gmail.com", "/users/", "192.168.", "jordan", "taylor", "mercer", "morgan"):
         assert token not in txt, f"template leaks {token!r}"
 
 

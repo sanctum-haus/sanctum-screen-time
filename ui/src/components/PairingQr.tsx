@@ -1,7 +1,7 @@
 /*
- * PairingQr — the pairing QR rendered locally as inline SVG (plan Task 5:
- * lib-free canvas impl or tiny dep — this is the tiny-dep path, encoded
- * on-device by qrcode-generator, drawn by us).
+ * PairingQr — the pairing QR rendered locally as inline SVG:
+ * encoded on-device by qrcode-generator (a small library),
+ * drawn by us.
  *
  * Black-on-white is FUNCTIONAL here, not decoration: phone cameras need
  * the contrast and the 4-module quiet zone to lock on.

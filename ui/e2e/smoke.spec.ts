@@ -1,12 +1,12 @@
 /*
- * Playwright smoke — plan Task 7.
+ * Playwright smoke tests.
  *
  * Runs against `vite preview` (built app, base /app/) + the demo mock API
  * with the clock pinned at DEMO_NOW=2026-07-17T20:45, so every asserted
  * time string is deterministic: Alex is 75 min from curfew (ok), Sam is
  * 15 min out — inside her 30-min wind-down (warn).
  *
- * Covers the plan's six assertions:
+ * Covers:
  *   1. all 5 screens render with fixture data (no hardcoded family — the
  *      roster comes from /screen/status);
  *   2. pause flow: confirm sheet → optimistic flip → mock 200 → state flips;
@@ -90,7 +90,7 @@ async function confirmDinnerPause(page: Page): Promise<void> {
   const sheet = page.getByRole('dialog');
   await expect(sheet).toBeVisible();
   const confirm = sheet.getByRole('button', { name: FR.pauseConfirm });
-  await expect(confirm).toBeDisabled(); // duration REQUIRED (plan Task 3)
+  await expect(confirm).toBeDisabled(); // duration REQUIRED
   await expect(sheet.getByText(FR.durationHint)).toBeVisible();
   await sheet.getByRole('radio', { name: FR.pauseDinner }).click();
   await expect(confirm).toBeEnabled();
@@ -159,11 +159,11 @@ test('Devices renders holds and enforcement-ladder rungs', async ({ page }) => {
   await expect(shared).toContainText('Ordi de la famille');
 
   // Rung badges: réseau ✓ everywhere; Sam's tablet mirror is stale.
-  const alexPhone = page.getByTestId('kid-device-FA:CE:DE:CA:CA:01');
+  const alexPhone = page.getByTestId('kid-device-02:00:00:00:00:01');
   await expect(alexPhone).toContainText("Téléphone d'Alex");
   await expect(alexPhone).toContainText('réseau ✓');
   await expect(alexPhone).toContainText('agent —');
-  const samTablet = page.getByTestId('kid-device-FA:CE:DE:CA:CA:02');
+  const samTablet = page.getByTestId('kid-device-02:00:00:00:00:02');
   await expect(samTablet).toContainText('miroir ⚠︎ périmé');
 });
 
@@ -211,15 +211,15 @@ test('Settings renders connection, staged pairing, mirrors and audit', async ({ 
   await expect(connection).toHaveAttribute('data-tone', 'ok');
   await expect(connection).toContainText('Connecté au serveur');
 
-  // Loopback host ⇒ pairing is STAGED, not flipped (spec §P2).
+  // Loopback host ⇒ pairing waits: a phone cannot reach this address.
   const pairing = page.getByTestId('settings-pairing');
   await expect(pairing).toContainText('Accès téléphone');
   await expect(pairing).toContainText("En attente d'activation");
 
   const mirrors = page.getByTestId('settings-mirrors');
   await expect(mirrors.locator('.mirror-row')).toHaveCount(6);
-  await expect(page.getByTestId('mirror-FA:CE:DE:CA:CA:01')).toContainText('À jour');
-  const stale = page.getByTestId('mirror-FA:CE:DE:CA:CA:02');
+  await expect(page.getByTestId('mirror-02:00:00:00:00:01')).toContainText('À jour');
+  const stale = page.getByTestId('mirror-02:00:00:00:00:02');
   await expect(stale).toContainText("Périmé — l'horaire a changé");
   await expect(stale.getByRole('link', { name: 'Guide de configuration' })).toBeVisible();
 
@@ -313,7 +313,7 @@ test('partial failure: failures[] listed, state reverted', async ({ page, reques
   await expect(banner).toContainText(FR.errPartial);
   await expect(banner).toContainText(FR.failuresTitle);
   // The failed leg, verbatim from the engine's fan-out contract.
-  await expect(banner).toContainText('FA:CE:DE:CA:CA:04');
+  await expect(banner).toContainText('02:00:00:00:00:04');
   await expect(banner).toContainText('bridge timeout (injected)');
 
   await expect(page.getByRole('dialog')).toBeVisible();

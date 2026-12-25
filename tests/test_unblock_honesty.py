@@ -1,10 +1,9 @@
 """An unblock that never reached the box must never be reported as a lift.
 
-The 2026-08-09 incident in one sentence: force-flow lost its bridge token on
-restart, every wake unblock silently became a no-op, and the system wrote 13
-successes to enforcement_log while 13 devices stayed blocked for ~14 hours.
+When force-flow loses its bridge token on a restart, every wake unblock is a
+no-op. The log must then not report a success for a device that stays blocked.
 
-Three separate defects had to line up, and each gets a test here:
+Three separate defects can line up, and each gets a test here:
 
   1. `_bridge_sdk_ready` cannot tell "the vendor SDK is down" from "I have no
      token to ask with" — an unauthenticated /health answers 200 with no
@@ -69,13 +68,13 @@ class TestNoTokenIsNotAnOutage:
 
     @pytest.mark.asyncio
     async def test_missing_token_refuses_to_claim_success(self, env, monkeypatch):
-        """THE scar. With no token we never asked the box anything, so we know
+        """With no token we never asked the box anything, so we know
         nothing about its state and must not claim to have changed it."""
         monkeypatch.setattr(st, "_bridge_token", "", raising=False)
         result = await st._unblock_mac_inner(None, "AA:BB:CC:DD:EE:01", "wake 10:00")
         assert result is None, (
-            "a token-less unblock reported success — this is the exact false "
-            "success that hid a 14-hour outage")
+            "a token-less unblock reported success although it never asked "
+            "the box")
 
     @pytest.mark.asyncio
     async def test_real_outage_reports_unverified_not_success(self, env, monkeypatch):

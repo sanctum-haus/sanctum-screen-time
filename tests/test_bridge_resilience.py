@@ -1,6 +1,6 @@
 """Bridge-resilience tests for screen_time.
 
-Covers the fixes for the 2026-05-30 401 storm:
+Covers a run of HTTP 401 answers:
   - canonical bridge token read from the secret file (env override),
   - self-refresh + one retry on a 401/403 (poisoned-cache recovery),
   - a bridge circuit breaker that bounds logging/alerts and lets the
@@ -10,8 +10,7 @@ Covers the fixes for the 2026-05-30 401 storm:
 
 Runs standalone (`python3 test_bridge_resilience.py`) AND under pytest. No
 pytest-asyncio required: each test drives a REAL local aiohttp stub bridge via
-asyncio.run — per the "Contracts at the Boundary" doctrine, the cheap HTTP
-boundary the bug lives in is exercised for real, not mocked.
+asyncio.run, so the HTTP boundary is exercised for real, not mocked.
 """
 import asyncio
 import os
@@ -177,7 +176,7 @@ def test_stale_token_refreshes_on_401_and_retries():
         runner, url = await _serve(app)
         try:
             _reset_module(token_file=_write_token(GOOD), url=url)
-            st._bridge_token = "STALE-WRONG"   # the 18:49 poisoned-cache bug
+            st._bridge_token = "STALE-WRONG"   # an old token in the cache
             async with ClientSession() as s:
                 res = await st._bridge_get(s, "/hosts")
             assert res is not None, "should self-recover by refreshing token from file on 401"
@@ -385,8 +384,8 @@ def test_404_host_not_found_does_not_open_breaker():
 def test_global_5xx_does_not_open_breaker_or_page():
     # GET /hosts HTTP 5xx is the box behind :1984 blipping (Initializing /
     # encipher timeout / ENETUNREACH). The local Node process answered.
-    # 2026-08-20 09:23: this used to open the breaker and page CRITICAL
-    # "unreachable or rejecting auth" while curfew writes were paused 300s.
+    # This must not open the breaker and page CRITICAL
+    # "unreachable or rejecting auth", and must not pause curfew writes for 300 s.
     async def scenario():
         app, state = _make_stub(GOOD)
         runner, url = await _serve(app)
@@ -408,7 +407,7 @@ def test_global_5xx_does_not_open_breaker_or_page():
 
 
 def test_per_host_5xx_does_not_open_breaker_or_page():
-    """Winddown 500 storm (2026-08-19): POST /host/{mac}/rules HTTP 500 is
+    """POST /host/{mac}/rules HTTP 500 is
     that host's write failing. Must not claim the bridge is down."""
     async def scenario():
         app, state = _make_stub(GOOD)

@@ -67,8 +67,8 @@ class FirewallaBridgeConnector:
         try:
             data = await self._fetch_hosts()
         except Exception:
-            # Bridge unreachable — not this connector's job to alert; the
-            # drift-sentinel catches persistent bridge outages separately.
+            # Bridge unreachable: not this connector's job to alert; the
+            # circuit breaker of the engine does that.
             return []
 
         hosts = (data or {}).get("hosts") or []

@@ -1,5 +1,5 @@
 /*
- * PauseSheet — the Pause button's confirm sheet (plan Task 3):
+ * PauseSheet — the Pause button's confirm sheet:
  * who [«Tous les enfants» / per-kid] × duration [«Souper 1 h» /
  * «Jusqu'au réveil» / «Personnalisé»]. Duration is REQUIRED — confirm
  * stays disabled until one is chosen (custom needs a positive integer).

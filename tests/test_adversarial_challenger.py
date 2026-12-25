@@ -1,4 +1,4 @@
-"""Adversarial and stress tests for Milestone 4.2 implementation.
+"""Adversarial and stress tests.
 
 Verifies edge cases, database recovery robustness, concurrent access,
 and boundary conditions.

@@ -1,5 +1,5 @@
 // dns-floor-bridge.contract.test.mjs — contract tests for the seven dns-floor
-// additive bridge routes (design §8, "Contracts at the Boundary").
+// additive bridge routes.
 //
 // What is stubbed and what is real:
 //   * REAL: the bridge's HTTP server, auth gate, route dispatch, boundary
@@ -9,9 +9,9 @@
 //     global._fwModels (recorder FWMessage/FWCmdMessage/FWGetMessage/
 //     FWInitMessage classes) and global._fw.FWGroupApi.sendMessageToBox
 //     (records every message that would cross to the box, returns canned
-//     box responses). Route logic is never mocked (§8 sub-rule 3).
+//     box responses). Route logic is never mocked.
 //
-// Contract source (§8 sub-rule 2 — different author than the bridge code):
+// Contract source (not written by the author of the bridge code):
 //   expected message shapes are the ones the design pinned from upstream
 //   netbot.js setHandler target-prefix dispatch (lines 859–950):
 //     FWMessage('set', {item:'policy', value}, target) with target
@@ -20,15 +20,11 @@
 //   The raw-FWMessage quirk is part of the contract: mtype MUST be 'set'
 //   (the SDK's FWSetMessage class sends mtype 'cmd' — never "fix" to it).
 //
-// DEVIATION (recorded): §8 wanted the init-cache parser fed the captured
-// 484KB live payload as fixture. That artifact is not in this repo, so the
-// fixture below is hand-built but pinned to the design's documented live
-// baseline (runtimeFeatures doh:true / safe_search:false /
-// bypass_prevention:false, tags 17='TV' 18='Quarantine', LAN br0 uuid).
+// The fixture below is written by hand. It has the shape of a real init payload;
+// its values are invented.
 //
-// Doctrine guard (I-1): doh_block stays BLOCKED-UNCONFIRMED — this file
-// asserts that NO bypass_prevention write path exists ('app' is rejected by
-// the /policy/system allowlist) and never encodes one.
+// This file also checks that no write path for bypass_prevention exists ('app' is
+// rejected by the /policy/system allowlist).
 //
 // Run: node --test tests/dns-floor-bridge.contract.test.mjs
 
@@ -40,7 +36,7 @@ import { once } from "node:events";
 const TOKEN = "test-token-dns-floor-contract";
 process.env.FIREWALLA_BRIDGE_TOKEN = TOKEN;
 process.env.FIREWALLA_BRIDGE_PORT = "0";            // ephemeral — never the live :1984 bridge
-// The bridge's ledger of switched-on rules (2026-12-10) goes to a temp file, never under
+// The bridge's ledger of switched-on rules goes to a temp file, never under
 // deployed/ or the live runtime directory.
 process.env.FIREWALLA_BRIDGE_LEDGER_PATH = (await import("node:path")).join(
   (await import("node:fs")).mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "fw-ledger-")),
@@ -55,7 +51,7 @@ await bridge._test.initSdkPromise;                   // real initSDK fails fast 
 for (const t of bridge._test.timers) clearInterval(t); // kill rediscovery/token-refresh timers before they can fire
 
 // ─── SDK stub at the FWMessage/transport boundary ───────────────────────────
-const LAN_UUID = "3584d77c-2844-4f42-aa4e-e2b4d4f6e9fe";
+const LAN_UUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const ALLOWLIST = ["safeSearch", "family", "adblock", "doh", "unbound"];
 
 class FWMessage {
@@ -91,7 +87,7 @@ const hostState = {
   }],
 };
 
-// Pinned from the design's recorded 2026-06-10 live baseline (see DEVIATION note).
+// Invented values in the shape of a real init payload.
 function makeInitPayload() {
   return {
     model: "goldpro",
@@ -99,7 +95,7 @@ function makeInitPayload() {
     version: "1.982",
     branch: "release_6_0",
     runtimeFeatures: {
-      doh: true,                  // box-own DoH upstream — NOT client DoH blocking (I-1)
+      doh: true,                  // box-own DoH upstream, NOT client DoH blocking
       safe_search: false,
       bypass_prevention: false,
       family_protect: false,
@@ -450,9 +446,9 @@ test("GET /features serves {features, dynamicFeatures, systemPolicy} from the in
   resetStubs();
   const r = await req("GET", "/features");
   assert.equal(r.status, 200);
-  assert.equal(r.json.features.doh, true);                 // box-own DoH upstream (I-1: NOT client DoH block)
+  assert.equal(r.json.features.doh, true);                 // box-own DoH upstream (NOT client DoH block)
   assert.equal(r.json.features.safe_search, false);
-  assert.equal(r.json.features.bypass_prevention, false);  // doh_block stays BLOCKED-UNCONFIRMED
+  assert.equal(r.json.features.bypass_prevention, false);
   assert.deepEqual(r.json.dynamicFeatures, {});
   assert.deepEqual(r.json.systemPolicy, { qos: { state: false } });
   assert.equal(r.json.fresh, false);
@@ -560,9 +556,9 @@ test("cache: a rejected (400) write does NOT invalidate", async () => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// F. Hostile inputs (§8 sub-rule 4) — every row 400 BEFORE any SDK call
+// F. Hostile inputs — every row 400 BEFORE any SDK call
 // ═════════════════════════════════════════════════════════════════════════════
-test("/policy/system allowlist: app / dnsmasq / vpn / __proto__ all 400 pre-SDK (I-1: no bypass_prevention path)", async () => {
+test("/policy/system allowlist: app / dnsmasq / vpn / __proto__ all 400 pre-SDK (no bypass_prevention path)", async () => {
   resetStubs();
   await warmCache(); // warm so any send below would be a WRITE, not a cache read
   const baseline = sent.length;
@@ -647,7 +643,7 @@ test("/rules hostile rows: bad type, %/space/non-ASCII targets, bad MACs, bad ta
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// H. GET /hosts stale-cache + Initializing retry (2026-08-20 page storm)
+// H. GET /hosts stale-cache + Initializing retry
 // ═════════════════════════════════════════════════════════════════════════════
 const INIT_ERR = "Initializing Firewalla Device, please try later";
 
@@ -700,7 +696,7 @@ test("POST /host/:mac/rules: Initializing after retries stays HTTP 200, success 
   const r = await req("POST", "/host/AA:BB:CC:DD:EE:FF/rules", {
     body: { services: ["nonce-fail.example"], action: "block" },
   });
-  assert.equal(r.status, 200, "must not 500 — that opened the enforcement breaker every 22:30");
+  assert.equal(r.status, 200, "must not 500: that would open the enforcement breaker");
   assert.equal(r.json.success, false);
   assert.equal(r.json.retryable_errors, 1);
   assert.equal(r.json.results[0].retryable, true);

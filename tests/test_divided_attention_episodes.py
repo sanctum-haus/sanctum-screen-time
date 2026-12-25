@@ -1,14 +1,11 @@
 """Divided attention is counted and announced per EPISODE, not per tick.
 
-The scar (2026-12-11): the engine asked "are two entertainment groups active
-right now?" on every activity tick (about every 70 s), and every yes was sent
-to the parents as a new "event" and added 1 to the day's counter. The counter
-was printed in the text ("41th divided-attention event today"), so no two
-notes were alike and Force Flow's repeat suppression never matched. One child
-with a game and a chat open produced 662 parent notices in 26 days, 162 of
-them in one afternoon. They used up the pager's shared hourly phone budget in
-about 12 minutes, and for the rest of each hour other senders' warnings
-(swap, drift, the firewall alarm) fell to the dashboard.
+Why: a question on every activity tick (about every 70 s), "are two
+entertainment groups active right now?", would send every yes to the parents as
+a new "event" and add 1 to the day's counter. With the counter in the text, no
+two notes are alike, so Force Flow's repeat suppression never matches. The notes
+use up the pager's shared hourly phone budget, and the warnings of other senders
+(swap, drift, the firewall alarm) fall to the dashboard.
 
 The rule these tests pin:
 
@@ -115,8 +112,8 @@ class TestOneEpisodeOneEvent:
         assert events == 1
         assert episode is not None and episode.started == T0
 
-    def test_the_afternoon_that_sent_162_notices_now_sends_five(self):
-        # 2026-12-06 14:26 -> 18:31: 4 h 05 min of unbroken overlap.
+    def test_four_hours_of_overlap_send_five_notices(self):
+        # 4 h 05 min of unbroken overlap.
         notices, events, _ = _walk(_steady(0, 4 * 3600 + 5 * 60))
         assert len(notices) == 5          # the opening notice + 4 hourly reminders
         assert events == 1                # and it is ONE event
@@ -407,7 +404,7 @@ JORDAN_PHONE = "AA:BB:CC:DD:EE:01"
 def _seed(st, category, minutes, mac=JORDAN_PHONE, active_now=True):
     """`minutes` of activity for `category` today, the last of it right now.
 
-    The totals are seeded FORWARD from local midnight (see the scar in
+    The totals are seeded FORWARD from local midnight (see
     test_content_caps_shadow.py: seeding backwards from now puts rows in
     yesterday during the first hour of a day). One more row at the current
     minute makes the category "active in the last 5 minutes" at any time of day.

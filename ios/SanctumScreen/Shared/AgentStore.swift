@@ -118,7 +118,7 @@ private struct AgentState: Codable {
 /// Shared state store accessed by the main app and all four extensions.
 /// Never stores `agentToken` (lives exclusively in `KeychainStore.tokenAccount`).
 enum AgentStore {
-    static let defaultBaseURL = "https://haus.tailnet.ts.net:4077"
+    static let defaultBaseURL = "https://your-mac.your-tailnet.ts.net:4077"
     static let defaultDevice = "child-iphone"
 
     private static let stateAccount = "agent_state"

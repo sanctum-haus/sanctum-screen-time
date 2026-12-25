@@ -7,28 +7,18 @@
 #     packages:
 #       screen_time: !include packages/ha-screen-time.yaml
 #
-# Force Flow API: http://127.0.0.1:4077 — force-flow binds that loopback
-# address ONLY. A genuine on-box caller needs no token; every other caller does,
-# because off-box traffic arrives through a proxy (Tailscale Serve on :4077, the
-# pq-terminator on :4078) that stamps a forwarding header, and the engine reads
-# loopback-plus-forwarding-header as remote.
+# The address below is the computer that runs this program, as Home Assistant
+# sees it. When both run on the same computer, http://127.0.0.1:4077 is right,
+# and a call needs no token.
 #
-# STALE SINCE 2026-07-06 — these rest calls are NOT the live path. Home
-# Assistant moved off this Mac to the HA Green, where 127.0.0.1:4077 is the
-# Green itself and answers nothing. The live path is
-# ~/.sanctum/bin/ha-green-bridge.py (sanctum-config): it holds one outbound
-# websocket to the Green, fetches from force-flow on the Mac's own loopback,
-# and PUSHES the status, per-child credit-balance and homework-mode sensors
-# into HA, while turning HA's homework toggle back into a force-flow call. Verified healthy 2026-09-12 (a probe attribute
-# written into both sensors was corrected within one second).
+# When Home Assistant runs on another computer:
+#   1. Start this program with --host and an address that Home Assistant reaches.
+#   2. Put that address in place of 127.0.0.1 in each url below.
+#   3. Add the header `Authorization: Bearer <token>` to each call. The token is
+#      the setting SCREEN_CONTROL_TOKEN (see docs/ios-shortcuts.md).
 #
-# Two consequences: (1) a frozen `last_reported` on those sensors is NOT a
-# fault — HA suppresses identical writes, so an unchanged value never moves
-# the timestamp; (2) the tailnet bearer-token requirement added on 2026-09-12
-# does not affect HA, because the bridge calls genuine loopback — and neither
-# does the 09-13 Serve change, for the same reason. Keep this file as the shape
-# the bridge mirrors; do not "restore" it into HA, and when a sensor misbehaves
-# fix the bridge, never this template.
+# A `last_reported` that does not move is not a fault: Home Assistant drops a
+# write that changes nothing, so an unchanged value never moves the timestamp.
 # ============================================================
 
 # ── REST Commands (POST endpoints) ──────────────────────────

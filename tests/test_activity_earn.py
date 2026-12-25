@@ -147,5 +147,5 @@ async def test_steps_endpoint_armed_idempotent(patched_module, monkeypatch):
 
 async def test_steps_endpoint_rejects_non_child(patched_module):
     st = patched_module
-    resp = await st.handle_screen_activity_steps(_Req({"target": "dan", "steps": 9000}))
+    resp = await st.handle_screen_activity_steps(_Req({"target": "morgan", "steps": 9000}))
     assert resp.status == 400

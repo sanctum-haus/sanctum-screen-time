@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1a1a2e">
 <link rel="manifest" href="/pwa/manifest.json">
-<title>Screen Time — Haus Mercer</title>
+<title>Screen Time</title>
 <style>
   :root {
     --bg: #1a1a2e;
@@ -1226,13 +1226,8 @@
     <button class="tab-btn active" data-tab="timer" onclick="switchTab('timer')">Timer</button>
     <button class="tab-btn" data-tab="devices" onclick="switchTab('devices')">Devices</button>
     <button class="tab-btn" data-tab="schedule" onclick="switchTab('schedule')">Schedule</button>
-    <!-- Activity is a LINK, not a tab (council 2026-09-13, Decision 3, unanimous).
-         The tab it replaces never worked: it called /screen/activity?child=
-         where the handler requires ?member= (400), and even corrected it
-         expected a per-domain list that NO endpoint in this engine serves.
-         activity.html already renders the real contract — minutes per group
-         against the child's configured caps — so the nav points there instead
-         of duplicating it or growing per-domain surveillance to feed it. -->
+    <!-- Activity is a LINK, not a tab: activity.html already shows the minutes
+         per group against the caps of the child. -->
     <button class="tab-btn" data-tab="activity" onclick="location.href='activity.html'">Activity</button>
   </div>
 </div>
@@ -1280,7 +1275,7 @@
   <div class="session-start-check">&#x2713;</div>
 </div>
 
-<!-- SST-2: auth wall. The /screen/* control plane is token-gated; a LAN user
+<!-- Auth wall. The /screen/* control plane is token-gated; a LAN user
      (or a kid's phone) loads this page unauthenticated and every action 401s.
      Instead of a dead-end of silent failures, show a calm parent-facing wall
      with a one-time token paste. The token persists to localStorage and is
@@ -1289,8 +1284,8 @@
   <div style="max-width:360px;">
     <h2 style="margin:0 0 12px;">Configuration parent requise</h2>
     <p style="opacity:.85;line-height:1.5;margin:0 0 18px;">
-      Cette page doit être configurée par un parent. Collez le jeton d'accès
-      du Holocron pour activer les contrôles.
+      Cette page doit être configurée par un parent. Collez votre jeton
+      d'accès pour activer les contrôles.
     </p>
     <input id="authTokenInput" type="password" autocomplete="off"
       placeholder="Jeton d'accès"
@@ -1306,7 +1301,7 @@
 (function() {
   'use strict';
 
-  // --- Auth token (SST-2) ---
+  // --- Auth token ---
   // The /screen/* control plane requires a bearer token. A parent pastes it
   // once via the auth wall; it persists to localStorage and is injected on
   // every request. Loopback consumers (HomeAssistant on-box) are exempt
@@ -1316,9 +1311,7 @@
     try { return localStorage.getItem(AUTH_KEY) || ''; } catch (_) { return ''; }
   }
   // Centralized fetch: injects Authorization: Bearer when a token is present.
-  // ALL screen-time requests go through this so the header is applied uniformly
-  // (the bug class the Contracts-at-the-Boundary rule warns about: a per-call
-  // header that one call forgets).
+  // ALL screen-time requests go through this, so that no call forgets the header.
   function authedFetch(url, opts) {
     opts = opts || {};
     const headers = Object.assign({}, opts.headers || {});
@@ -1416,12 +1409,12 @@
     return body;
   }
 
-  // SST-5: map a thrown boundary error to a SPECIFIC, family-legible French
+  // Map a thrown boundary error to a SPECIFIC, family-legible French
   // message instead of collapsing auth/network/partial/server into "Erreur".
   function errToMsg(e) {
     if (!e) return 'Erreur inconnue';
     if (e.kind === 'auth') return 'Session expirée — reconnectez-vous';
-    if (e.kind === 'network') return 'Haus injoignable — vérifiez le réseau';
+    if (e.kind === 'network') return 'Serveur injoignable — vérifiez le réseau';
     if (e.kind === 'partial') {
       const n = (e.failures && e.failures.length) || 0;
       return n ? `${n} appareil(s) pas bloqué(s) — réessayez`
@@ -1435,7 +1428,7 @@
   const API = {
     async getStatus() {
       // getStatus keeps its own throw-on-!ok so the poll loop can branch on
-      // 401 vs network for the connection dot (SST-2).
+      // 401 vs network for the connection dot.
       const res = await authedFetch('/screen/status');
       if (!res.ok) { const e = new Error('http ' + res.status); e.status = res.status; e.kind = res.status === 401 || res.status === 403 ? 'auth' : 'server'; throw e; }
       return res.json();
@@ -1461,11 +1454,6 @@
     async redeemCredit(minutes) {
       return fetchJSON('/screen/credit/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'jordan', minutes }) });
     },
-    // These five went through a bare fetch() until 2026-09-13: no Authorization
-    // header and no res.ok check, so off-box every one of them resolved the 401
-    // BODY as if it were data. getHomeworkStatus() then read .jordan.active off
-    // {"error":"unauthorized"}, got undefined, and inverted the toggle — tapping
-    // "Mode devoirs" to STOP homework mode started it for another 120 minutes.
     // fetchJSON is the contract: it carries the header and throws on non-2xx.
     async getCredits() { return fetchJSON('/screen/credits?target=jordan'); },
     async getSchedule() { return fetchJSON('/screen/schedule?child=jordan'); },
@@ -1778,7 +1766,7 @@
     try {
       await API.blockTarget('shared');
       // Also block screens. Track per-screen failures so we never claim
-      // "tout est bloqué" when a screen silently failed to pause (SST-1/5).
+      // "tout est bloqué" when a screen silently failed to pause.
       let screenFails = 0;
       for (const s of (state.screens || [])) {
         try { await API.blockTarget(s.key); }
@@ -1890,8 +1878,8 @@
     } catch(e) {
       state.connected = false;
       const dot = document.getElementById('connectionDot');
-      // SST-2/5: distinguish "not authorized" (needs a parent token) from
-      // "offline" (haus unreachable). 401/403 raises the auth wall; a
+      // Distinguish "not authorized" (needs a parent token) from
+      // "offline" (the Mac does not answer). 401/403 raises the auth wall; a
       // network failure just shows the offline dot. The dot's title gives a
       // hover/screen-reader tell that matches the real cause.
       if (e && e.kind === 'auth') {
@@ -2066,7 +2054,7 @@
 
   // scheduleState starts at module defaults. Rendering them after a FAILED read
   // shows a parent a curfew that came from a JS literal, and Save would then
-  // POST those literals over Jordan's real schedule — so a failed read must
+  // POST those literals over the child's real schedule — so a failed read must
   // render an error, and must leave scheduleLoaded false.
   let scheduleLoaded = false;
 
@@ -2171,12 +2159,12 @@
       <button class="schedule-save-btn" onclick="saveSchedule()">Save Schedule</button>
       <div class="schedule-note" style="opacity:.65;font-size:.82em;text-align:center;margin-top:8px;line-height:1.4;">
         Cet écran modifie seulement l'horaire des jours d'école.<br>
-        Fin de semaine et congés se modifient depuis le Holocron.
+        Fin de semaine et congés se modifient dans devices.yaml.
       </div>
     `;
   }
 
-  // SST-4: weekend + holiday curfews are LOADED from the server (scheduleState
+  // Weekend + holiday curfews are LOADED from the server (scheduleState
   // .weekendCurfew / .holidayCurfew) but this editor can only SAVE the weekday
   // layer — saveSchedule() POSTs weekday only. Rendering them read-only stops
   // the UI from implying they're editable (or absent) here; the full editor +

@@ -1,8 +1,7 @@
-"""Baseline-rule fallback for Firewalla (Sanctum Family Pass T1.2).
+"""Baseline-rule fallback for Firewalla.
 
-Why this exists: if the dynamic Sanctum bridge crashes mid-pilot, baseline
-static rules must still enforce. This is the "household network keeps working"
-guarantee from the architecture review.
+Why this exists: if the bridge crashes, the static baseline rules must still
+enforce, and the network of the home must keep working.
 
 Layout per device with a category schedule:
   1. Allow rule for the device's category during the schedule window.
@@ -22,12 +21,12 @@ devices:
     category: gaming
 """
 
-# YAML quotes on the time strings — bare 16:00 parses as base-60.
+# YAML quotes on the time strings — bare 15:30 parses as base-60.
 SCHEDULE_FIXTURE = """
 schedules:
   gaming:
-    weekday_window: ["16:00", "20:00"]
-    weekend_window: ["10:00", "21:00"]
+    weekday_window: ["15:30", "20:00"]
+    weekend_window: ["09:00", "21:00"]
 """
 
 
@@ -54,8 +53,8 @@ def test_baseline_rules_emit_allow_with_schedule_window():
     allow = [r for r in rules if r["action"] == "allow"]
     assert allow, "must emit an allow-window rule"
     tw = allow[0]["time_window"]
-    assert tw["weekday"] == ["16:00", "20:00"]
-    assert tw["weekend"] == ["10:00", "21:00"]
+    assert tw["weekday"] == ["15:30", "20:00"]
+    assert tw["weekend"] == ["09:00", "21:00"]
 
 
 def test_baseline_skips_devices_with_no_category_schedule():
@@ -88,7 +87,7 @@ def test_empty_yaml_inputs_yield_empty_rules():
     assert generate_baseline_rules({"devices": []}, {"schedules": {}}) == []
 
 
-# --- T1.2-a: production family.<child>.schedule schema adapter ---------------
+# --- family.<child>.schedule schema adapter ----------------------------------
 
 FAMILY_FIXTURE = """
 family:

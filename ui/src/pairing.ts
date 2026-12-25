@@ -1,5 +1,5 @@
 /*
- * Phone pairing (plan Task 5 + spec §P2).
+ * Phone pairing.
  *
  * The Settings screen shows a QR embedding `https://<host>/app/#token=…`;
  * the phone scans it, the app opens, adopts the token from the fragment,

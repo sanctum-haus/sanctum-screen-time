@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-from pathlib import Path
 
 
 def test_flow_host_matches_oculus_needles(patched_module):
@@ -17,39 +15,21 @@ def test_flow_host_matches_oculus_needles(patched_module):
     assert not st._flow_host_matches("", pats)
 
 
-def test_meta_quest_enrolled_in_sandbox_config_shape(patched_module):
-    """Guard the devices.yaml shape the live registry uses."""
-    # Live project registry (not sandbox) — structural check only. On haus
-    # devices.yaml is a symlink into ~/.sanctum/screen-time-data; anywhere
-    # else (MBP, the deploy writer's scratch worktree) it does not exist.
-    import pytest
-    import yaml
-    root = Path(__file__).resolve().parents[1]
-    registry = root / "devices.yaml"
-    if not registry.exists():
-        pytest.skip("live devices.yaml is a haus-only symlink; structural check runs on the box")
-    cfg = yaml.safe_load(registry.read_text())
-    mq = cfg["screens"]["meta_quest"]
-    assert "F6:2A:B9:00:0A:10" in mq["macs"]
-    assert mq["flow_host_patterns"]
-    assert any("oculus" in p for p in mq["flow_host_patterns"])
-
-
 def test_adopt_mac_to_screen_from_flow(patched_module, monkeypatch, tmp_path):
     st = patched_module
     st._config = {
-        "family": {"jordan": {"role": "child"}, "dan": {"role": "parent"}},
+        "family": {"jordan": {"role": "child"}, "morgan": {"role": "parent"}},
         "screens": {
             "meta_quest": {
                 "name": "Meta Quest (Jordan)",
-                "macs": ["F6:2A:B9:00:0A:10"],
+                "macs": ["02:00:00:00:0A:17"],
                 "flow_host_patterns": ["oculus.com", "oculuscdn.com"],
-                "schedule": {"holiday": {"curfew": "23:00", "wake": "10:00"}},
+                "schedule": {"holiday": {"curfew": "22:00", "wake": "08:30"}},
             }
         },
         "shared_devices": {},
     }
-    st._known_macs = {"F6:2A:B9:00:0A:10"}
+    st._known_macs = {"02:00:00:00:0A:17"}
     st._discovered_devices = {}
     st._guest_devices = {}
     st._blocked_screens = set()
@@ -88,7 +68,7 @@ def test_adopt_mac_to_screen_from_flow(patched_module, monkeypatch, tmp_path):
     monkeypatch.setattr(st, "_target_curfew_active", lambda k: False)
     monkeypatch.setattr(st, "_persist_remove_guest", lambda m: None)
     monkeypatch.setattr(st, "_all_known_macs", lambda cfg: {
-        "F6:2A:B9:00:0A:10": "screens.meta_quest"
+        "02:00:00:00:0A:17": "screens.meta_quest"
     })
 
     n = asyncio.run(st._scan_flow_screen_identity(session=None))
@@ -150,9 +130,9 @@ def test_flow_host_matches_steam_and_nintendo(patched_module):
     assert not st._flow_host_matches("graph.facebook.com", ["nintendo.net", "steampowered.com"])
 
 
-# 2026-08-15: Mini en1 D0:11:E5:00:0A:10 was flow-adopted as Meta Quest
-# (oculus.com on the haus brain) and curfew paused the enforcement host.
-MINI_EN1 = "D0:11:E5:00:0A:10"
+# The Mac that runs the curfew can open oculus.com too. It must never be adopted
+# as a screen, or the curfew would pause it.
+MINI_EN1 = "00:00:00:00:0A:12"
 
 
 def _quest_cfg_with_infra(st):
@@ -161,15 +141,15 @@ def _quest_cfg_with_infra(st):
         "screens": {
             "meta_quest": {
                 "name": "Meta Quest (Jordan)",
-                "macs": ["F6:2A:B9:00:0A:10"],
+                "macs": ["02:00:00:00:0A:17"],
                 "flow_host_patterns": ["oculus.com", "oculuscdn.com"],
-                "schedule": {"holiday": {"curfew": "23:00", "wake": "10:00"}},
+                "schedule": {"holiday": {"curfew": "22:00", "wake": "08:30"}},
             }
         },
         "shared_devices": {},
         "infrastructure_prefixes": [MINI_EN1, "48:3F:DA"],
     }
-    st._known_macs = {"F6:2A:B9:00:0A:10"}
+    st._known_macs = {"02:00:00:00:0A:17"}
     st._discovered_devices = {}
     st._guest_devices = {}
     st._blocked_screens = set()
@@ -223,7 +203,7 @@ def test_flow_scan_does_not_adopt_mini_on_oculus_host(patched_module, monkeypatc
     monkeypatch.setattr(st, "_notify_parents", lambda *a, **k: asyncio.sleep(0))
     monkeypatch.setattr(st, "_target_curfew_active", lambda k: False)
     monkeypatch.setattr(st, "_all_known_macs", lambda cfg: {
-        "F6:2A:B9:00:0A:10": "screens.meta_quest"
+        "02:00:00:00:0A:17": "screens.meta_quest"
     })
 
     n = asyncio.run(st._scan_flow_screen_identity(session=None))

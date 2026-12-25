@@ -11,8 +11,7 @@ this pager is the only thing that notices. Two surfaces are pinned here:
                                its auth-gate exemption. Tested against a temp
                                heartbeat file (no mock of the file read).
 
-Run:  ~/Projects/sanctum-screen-time/.venv-test/bin/python -m pytest -q \
-          tests/test_liveness_pager.py
+Run:  python3 -m pytest -q tests/test_liveness_pager.py
 """
 import importlib.util
 import json
@@ -53,10 +52,8 @@ class TestDecide:
         assert d.alert is True
 
     def test_fresh_heartbeat_but_disarmed_alerts(self):
-        """THE 2026-08-09 scar: the loop ticked perfectly for 10.5 hours while
-        every block and unblock was a no-op (unreadable bridge token). Two wake
-        sweeps failed, 13 devices stayed blocked ~14h, that night's curfew
-        would not have fired — and this probe said OK the whole time."""
+        """The loop can tick perfectly while every block and unblock is a no-op
+        (unreadable bridge token). The probe must not say OK then."""
         d = _decide(pager.Probe(True, True, age_seconds=12.0, detail="ok",
                                 enforcement_ready=False))
         assert d.state == "DISARMED", "a fresh heartbeat is not proof of enforcement"
@@ -245,7 +242,7 @@ class TestHeartbeatReader:
             {"last_tick": datetime.now().isoformat(), "active_curfews": 1, "pid": 99}))
         view = st._read_heartbeat()
         # only liveness keys; no names/macs/schedules surface here.
-        # `enforcement_ready` (added 2026-08-09) is a bare bool — whether the
+        # `enforcement_ready` is a bare bool — whether the
         # enforcer can reach the Firewalla at all. It names no device, no
         # person and no schedule, so it is safe on this unauthenticated route,
         # and it is the one fact that distinguishes "running" from "able to

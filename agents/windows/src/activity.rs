@@ -1,4 +1,4 @@
-//! Session-activity heuristic (plan Task 4).
+//! Session-activity heuristic.
 //!
 //! Each 60s loop tick asks the platform for the time since the last user
 //! input (`GetLastInputInfo` on Windows; no source off-Windows, where the
@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-/// Plan Task 4: "`GetLastInputInfo` idle <60s ⇒ active".
+/// `GetLastInputInfo` idle <60s ⇒ active.
 pub const ACTIVE_IDLE_THRESHOLD: Duration = Duration::from_secs(60);
 
 /// Whether the current minute counts as active. `None` (no input source, or

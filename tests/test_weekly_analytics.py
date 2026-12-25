@@ -1,10 +1,10 @@
-"""Weekly digest per-app analytics — the box knows what the kids watched.
+"""Weekly digest per-app analytics.
 
 `_app_usage_lines` pulls the bridge's /host/:mac/app-usage (the box-native
 AppTimeUsage tracker) for every child's personal devices over the report
 window and renders FR one-liners for the Rapport hebdo: top-3 apps by
 minutes, aggregated across the kid's devices. The canned payloads below use
-the REAL live response shape captured from the Gold Pro on 2026-06-10
+the response shape of a Firewalla
 ({appTimeUsage: {app: {category, totalMins, uniqueMins, devices}}}).
 
 Degradation contract: bridge unreachable, missing field, junk minutes, or
@@ -53,14 +53,14 @@ def _run(bridge_responses, family=None):
 
 def test_aggregates_devices_and_formats_top3_french():
     lines = _run({
-        "AA:BB:CC:DD:EE:51": _usage({"youtube": 200, "fortnite": 45, "tiktok": 30, "spotify": 10}),
-        "AA:BB:CC:DD:EE:52": _usage({"youtube": 52}),
+        "AA:BB:CC:DD:EE:51": _usage({"youtube": 70, "fortnite": 45, "tiktok": 30, "spotify": 10}),
+        "AA:BB:CC:DD:EE:52": _usage({"youtube": 20}),
     })
     assert len(lines) == 1, lines
     line = lines[0]
     assert line.startswith("Jordan apps: "), line
-    # youtube 252 min across both devices → 4h12, top of the list
-    assert "Youtube 4h12" in line, line
+    # youtube 90 min across both devices → 1h30, top of the list
+    assert "Youtube 1h30" in line, line
     assert "Fortnite" in line and "Tiktok" in line
     assert "Spotify" not in line, f"top-3 only: {line}"
 

@@ -1,11 +1,10 @@
-"""The engine heartbeat stays 0600 (W2-S05) and still lets a secondary node's screen gate open it.
+"""The engine heartbeat stays 0600 and still lets a secondary node's screen gate open it.
 
 The gate opens heartbeat.json as _sanctumgate (O_RDONLY|O_NOFOLLOW, then fstat for its mtime and owner; it
-never reads the content). A plain 0600 file refuses that open: on 2026-12-10 the K1 pA probe printed
-GATE-PATHS-BAD heartbeat=denied and the gate's health carried heartbeat.mtime_age_s null. The engine now
+never reads the content). A plain 0600 file refuses that open, and the gate then sees no heartbeat. The engine
 adds one read-only ACL entry for each reader account that exists on the host, on the temp file before the
 atomic replace, so the published file always has it. The mode bits stay 0600, so nobody else gains access,
-and a host without the account (haus) runs no chmod at all.
+and a host without the account runs no chmod at all.
 """
 from __future__ import annotations
 

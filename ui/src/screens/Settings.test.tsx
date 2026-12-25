@@ -1,5 +1,5 @@
 /*
- * Settings screen behavior tests (Task 5 gate).
+ * Settings screen behavior tests.
  *
  * Same in-test engine pattern as Home/Device tests: demo/fixtures.ts
  * (typed against src/types.ts) serves the GET endpoints honestly.
@@ -243,7 +243,7 @@ describe('pairing (pure)', () => {
 describe('mirror helpers (pure)', () => {
   it('label + tone follow the rung state and the stale flag', () => {
     const base = {
-      target: 'FA:CE:DE:CA:CA:99',
+      target: '02:00:00:00:00:99',
       name: 'X',
       network: 'ok',
       agent: 'missing',
@@ -275,16 +275,16 @@ describe('rendering from fixtures', () => {
     expect(pairing.querySelector('svg')).toBeNull();
 
     // Mirror status list per device — stale flag + Parents' Guide link.
-    const sam = await screen.findByTestId('mirror-FA:CE:DE:CA:CA:02');
+    const sam = await screen.findByTestId('mirror-02:00:00:00:00:02');
     expect(sam.textContent).toContain('Tablette de Sam');
     expect(sam.textContent).toContain("Périmé — l'horaire a changé");
     expect(
       within(sam).getByRole('link', { name: 'Guide de configuration' }).getAttribute('href'),
     ).toBe(MIRROR_GUIDE_URL);
-    const alex = screen.getByTestId('mirror-FA:CE:DE:CA:CA:01');
+    const alex = screen.getByTestId('mirror-02:00:00:00:00:01');
     expect(alex.textContent).toContain('À jour');
     expect(within(alex).queryByRole('link')).toBeNull();
-    const tv = screen.getByTestId('mirror-FA:CE:DE:CA:CA:03');
+    const tv = screen.getByTestId('mirror-02:00:00:00:00:03');
     expect(tv.textContent).toContain('Pas configuré');
     expect(within(tv).getByRole('link', { name: 'Guide de configuration' })).toBeTruthy();
 
@@ -350,7 +350,7 @@ describe('honest connection status (the honesty gate)', () => {
     expect(screen.queryByText('Connecté au serveur')).toBeNull();
 
     // Sections that DID load still render their truth.
-    await screen.findByTestId('mirror-FA:CE:DE:CA:CA:01');
+    await screen.findByTestId('mirror-02:00:00:00:00:01');
     expect(screen.getByTestId('settings-audit').textContent).toContain('Maman a mis en pause');
 
     // Retry recovers once the server answers again.

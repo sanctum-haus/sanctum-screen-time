@@ -1,5 +1,5 @@
 /*
- * Home — the mom screen (plan Task 3).
+ * Home: the screen for the parents.
  *
  * One KidCard per child from /screen/status (NO hardcoded family), THE
  * full-width Pause button (--bad only while armed) opening the PauseSheet,
@@ -144,7 +144,7 @@ export function Home() {
     );
     setPauseBusy(false);
     if (ok) setSheetOpen(false);
-    // On failure the sheet stays open — mom sees the banner and can retry.
+    // On failure the sheet stays open: the parent sees the banner and can try again.
   }
 
   async function quickAction(kid: string, action: QuickActionId): Promise<void> {

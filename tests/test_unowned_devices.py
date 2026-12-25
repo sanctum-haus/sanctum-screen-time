@@ -1,7 +1,7 @@
 """Phones, tablets and computers that are on nobody's list.
 
-Their name alone took them out of the stranger rule, so they had the Wi-Fi all
-night and no parent knew. Now a parent gets one silent message. The pause is a
+Their name alone takes them out of the stranger rule, so a parent gets one silent
+message when such a device is on the Wi-Fi during the curfew. The pause is a
 setting, because a parent's own new phone also says only "iPhone".
 
 Every test goes through _check_new_devices, the call that the engine makes on
@@ -30,8 +30,8 @@ class House:
         st._config = {
             "family": {
                 "jordan": {"role": "child", "personal_devices": []},
-                "dan": {"role": "parent", "personal_devices": [
-                    {"name": "Dan's MacBook", "also_known_as": ["Studio laptop"],
+                "morgan": {"role": "parent", "personal_devices": [
+                    {"name": "Morgan's MacBook", "also_known_as": ["Studio laptop"],
                      "mac": "02:BB:00:00:00:01"}]},
             },
             "screens": {},
@@ -305,7 +305,7 @@ async def test_these_are_left_alone(house, which, pausing):
 async def test_a_family_phone_recognised_in_time_gives_no_message(house):
     """A new phone of a parent can say only "iPhone" for its first minutes."""
     await house.tick(host())
-    house.st._config["family"]["dan"]["personal_devices"].append({"name": "Dan's iPhone", "mac": PHONE})
+    house.st._config["family"]["morgan"]["personal_devices"].append({"name": "Morgan's iPhone", "mac": PHONE})
     for _ in range(4):
         await house.tick(host(), after=WAIT)
     assert (house.messages, house.blocked) == ([], [])
@@ -341,7 +341,7 @@ async def test_only_a_plain_true_turns_the_pause_on(house, value):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["Dan's MacBook", "Studio laptop"])
+@pytest.mark.parametrize("name", ["Morgan's MacBook", "Studio laptop"])
 async def test_a_family_name_or_a_known_alias_is_reported_and_not_paused(pausing, name):
     wired = "00:AA:00:00:00:33"  # a hardware address, so it is not enrolled by name alone
     await pausing.tick(host(mac=wired, name=name))

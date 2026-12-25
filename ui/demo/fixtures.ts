@@ -3,11 +3,10 @@
  *
  * SINGLE SOURCE OF TRUTH: every payload here is typed against ../src/types.ts
  * (the engine contract). If the app types move, this file stops compiling —
- * no drift by construction (plan Task 2).
+ * no drift by construction.
  *
- * Placeholder family per docs no-leak rules (spec §P6): parent `neo`,
- * kids `Alex` (13) and `Sam` (10), MACs FA:CE:DE:CA:CA:01.. — zero real
- * family data can ever appear in docs screenshots.
+ * An invented family: the parents `papa` and `maman`, the kids `Alex` (13)
+ * and `Sam` (10), MACs 02:00:00:00:00:01.. and up.
  *
  * Runtime: Node 26 type-stripping — erasable TS syntax only (no enums,
  * no namespaces, no parameter properties). server.mjs imports this file
@@ -72,12 +71,12 @@ function minutesUntil(now: Date, hm: string | null): number {
 // ── The fixture family ──────────────────────────────────────────
 
 export const DEMO_MACS = {
-  alexPhone: 'FA:CE:DE:CA:CA:01',
-  samTablet: 'FA:CE:DE:CA:CA:02',
-  salonTv: 'FA:CE:DE:CA:CA:03',
-  consoleSwitch: 'FA:CE:DE:CA:CA:04',
-  consolePc: 'FA:CE:DE:CA:CA:05',
-  familyPc: 'FA:CE:DE:CA:CA:06',
+  alexPhone: '02:00:00:00:00:01',
+  samTablet: '02:00:00:00:00:02',
+  salonTv: '02:00:00:00:00:03',
+  consoleSwitch: '02:00:00:00:00:04',
+  consolePc: '02:00:00:00:00:05',
+  familyPc: '02:00:00:00:00:06',
 } as const;
 
 export interface DemoState {
@@ -205,7 +204,7 @@ export function makeDemoState(now: Date): DemoState {
 
   const recentlyDiscovered: DiscoveredDevice[] = [
     {
-      mac: 'FA:CE:DE:CA:CA:07',
+      mac: '02:00:00:00:00:07',
       name: 'appareil-inconnu',
       category: 'unknown',
       last_seen: isoLocal(addMinutes(now, -12)),
@@ -487,7 +486,7 @@ interface PausePayload {
 /**
  * POST /screen/pause — {"target":"all"|<kid>|<screen>|"shared",
  *                       "minutes":60 | "until_wake":true}
- * Duration is REQUIRED (spec Task 3): minutes ≥ 1, or until_wake for
+ * Duration is REQUIRED: minutes ≥ 1, or until_wake for
  * «Jusqu'au réveil» (hold expires_at = null).
  */
 export function applyPause(state: DemoState, actor: string, now: Date, payload: PausePayload): Reply {
@@ -920,7 +919,7 @@ interface SlowlanePayload {
   duration_minutes?: unknown;
 }
 
-/** Slow-lane targets are members or screens (engine v4 Task 11) — never 'all'/'shared'. */
+/** Slow-lane targets are members or screens, never 'all'/'shared'. */
 function slowlaneTarget(
   state: DemoState,
   target: string,

@@ -1,5 +1,5 @@
 /*
- * Activity screen behavior tests (Task 4 gate).
+ * Activity screen behavior tests.
  *
  * Gates:
  *  - one card per kid from the /screen/status roster (nothing hardcoded)

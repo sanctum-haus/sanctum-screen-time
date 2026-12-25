@@ -1,7 +1,6 @@
 /*
  * App shell — 5 screens, bottom tab bar on phone / sidebar on wide
- * (plan File Structure). Home (Task 3), Device/Schedule/Activity (Task 4),
- * Settings (Task 5).
+ * Home, Device, Schedule, Activity, Settings.
  */
 
 import { useState } from 'react';

@@ -1,4 +1,4 @@
-"""Bedtime wind-down — throttle before the curfew guillotine.
+"""Bedtime wind-down: a slower network before the curfew.
 
 A child with ``wind_down_minutes: N`` gets their network-enforced personal
 devices rate-limited (default 1 Mbit down) for the N minutes before their
@@ -12,7 +12,7 @@ Contracts pinned:
      expire ≈ curfew + slack, applied exactly once per (day, curfew) window.
   2. Outside the window / curfew already active / feature unset: no calls.
   3. Window exited without curfew landing (override extended the night):
-     the throttle is LIFTED (unthrottle), not left to strangle the evening.
+     the throttle is LIFTED (unthrottle), not left on for the evening.
   4. QoS capability gate: no box QoS engine → feature silently inert.
 
 Runs standalone AND under pytest.
@@ -53,7 +53,33 @@ class _Bridge:
         return self.qos_ready
 
 
+# An evening. With the real clock, 1 test failed when somebody ran it shortly before the wake hour.
+NOW = datetime(2026, 9, 12, 20, 0)
+
+
+class _FrozenNow(datetime):
+    """_winddown_tick reads datetime.now() from the module globals, so swapping
+    the name in the module is enough to freeze the engine's clock."""
+    _frozen = None
+
+    @classmethod
+    def now(cls, tz=None):  # noqa: D102 - mirrors datetime.now
+        return cls._frozen
+
+
+def _at(stamp, fn):
+    orig = st.datetime
+    _FrozenNow._frozen = stamp
+    st.datetime = _FrozenNow
+    try:
+        return fn()
+    finally:
+        st.datetime = orig
+
+
 def _run_tick(info, bridge, member="jordan"):
+    if st.datetime is not _FrozenNow:
+        return _at(NOW, lambda: _run_tick(info, bridge, member))
     macs = st._personal_enforce_macs(info)
     curfew, wake, _ = st._get_effective_schedule(info)
     curfew_on = st._is_curfew_active(curfew, wake)
@@ -72,7 +98,7 @@ def _reset():
 
 def test_inside_window_throttles_each_mac_once():
     _reset()
-    curfew = datetime.now() + timedelta(minutes=15)   # 15 min out, window 30
+    curfew = NOW + timedelta(minutes=15)   # 15 min out, window 30
     info = _kid(curfew, wind_down=30)
     bridge = _Bridge()
     _run_tick(info, bridge)
@@ -92,7 +118,7 @@ def test_inside_window_throttles_each_mac_once():
 
 def test_custom_mbit_respected():
     _reset()
-    info = _kid(datetime.now() + timedelta(minutes=10), wind_down=30, mbit=2.5)
+    info = _kid(NOW + timedelta(minutes=10), wind_down=30, mbit=2.5)
     bridge = _Bridge()
     _run_tick(info, bridge)
     assert bridge.posts and bridge.posts[0][1]["mbit"] == 2.5
@@ -100,7 +126,7 @@ def test_custom_mbit_respected():
 
 def test_before_window_no_calls():
     _reset()
-    info = _kid(datetime.now() + timedelta(minutes=120), wind_down=30)
+    info = _kid(NOW + timedelta(minutes=120), wind_down=30)
     bridge = _Bridge()
     _run_tick(info, bridge)
     assert bridge.posts == []
@@ -109,7 +135,7 @@ def test_before_window_no_calls():
 def test_curfew_active_no_throttle():
     _reset()
     # Curfew started 10 minutes ago → hard block owns the device.
-    info = _kid(datetime.now() - timedelta(minutes=10), wind_down=30)
+    info = _kid(NOW - timedelta(minutes=10), wind_down=30)
     bridge = _Bridge()
     _run_tick(info, bridge)
     assert all(not p[0].endswith("/throttle") for p in bridge.posts), bridge.posts
@@ -117,7 +143,7 @@ def test_curfew_active_no_throttle():
 
 def test_feature_unset_is_inert():
     _reset()
-    info = _kid(datetime.now() + timedelta(minutes=15), wind_down=0)
+    info = _kid(NOW + timedelta(minutes=15), wind_down=0)
     bridge = _Bridge()
     _run_tick(info, bridge)
     assert bridge.posts == []
@@ -125,7 +151,7 @@ def test_feature_unset_is_inert():
 
 def test_qos_unavailable_is_inert():
     _reset()
-    info = _kid(datetime.now() + timedelta(minutes=15), wind_down=30)
+    info = _kid(NOW + timedelta(minutes=15), wind_down=30)
     bridge = _Bridge(qos_ready=False)
     _run_tick(info, bridge)
     assert bridge.posts == []
@@ -135,11 +161,11 @@ def test_window_exit_without_curfew_lifts_throttle():
     _reset()
     bridge = _Bridge()
     # Apply inside the window…
-    info = _kid(datetime.now() + timedelta(minutes=15), wind_down=30)
+    info = _kid(NOW + timedelta(minutes=15), wind_down=30)
     _run_tick(info, bridge)
     assert any(p[0].endswith("/throttle") for p in bridge.posts)
     # …then the parent grants an override: effective curfew jumps 2h out.
-    info_ext = _kid(datetime.now() + timedelta(minutes=135), wind_down=30)
+    info_ext = _kid(NOW + timedelta(minutes=135), wind_down=30)
     _run_tick(info_ext, bridge)
     unthrottles = [p for p in bridge.posts if p[0].endswith("/unthrottle")]
     assert len(unthrottles) == 2, f"both MACs must be lifted: {bridge.posts}"
@@ -162,8 +188,8 @@ if __name__ == "__main__":
     print(f"{len(fns)} tests passed")
 
 
-# ── Kid-facing courtesy notice (2026-06-11): the system warns the person it
-#    affects, not just the warden. Sent once per window, only when the child
+# ── Kid-facing courtesy notice: the system warns the person it
+#    affects, not just the parents. Sent once per window, only when the child
 #    has an opt-in notify_signal in devices.yaml. ─────────────────────────────
 
 def test_winddown_apply_sends_kid_notice_when_configured():
@@ -174,7 +200,7 @@ def test_winddown_apply_sends_kid_notice_when_configured():
         sent.append((recipient, message))
         return True
 
-    curfew = datetime.now() + timedelta(minutes=15)
+    curfew = NOW + timedelta(minutes=15)
     info = _kid(curfew, wind_down=30)
     info["notify_signal"] = "+15555550123"
     bridge = _Bridge()
@@ -185,7 +211,7 @@ def test_winddown_apply_sends_kid_notice_when_configured():
         assert len(sent) == 1, f"exactly one notice per window: {sent}"
         recipient, message = sent[0]
         assert recipient == "+15555550123"
-        assert "ralentit" in message.lower(), message       # FR voice
+        assert "ralentit" in message.lower(), message
         assert curfew.strftime("%H:%M") in message, message  # names the curfew
         # Second tick, same window → no second notice.
         _run_tick(info, bridge)
@@ -202,7 +228,7 @@ def test_winddown_apply_without_notify_signal_sends_nothing():
         sent.append((recipient, message))
         return True
 
-    info = _kid(datetime.now() + timedelta(minutes=15), wind_down=30)
+    info = _kid(NOW + timedelta(minutes=15), wind_down=30)
     bridge = _Bridge()
     orig = st._send_signal_to
     st._send_signal_to = fake_signal
@@ -220,7 +246,7 @@ def test_winddown_notice_failure_never_blocks_the_throttle():
     async def exploding_signal(recipient, message):
         raise RuntimeError("signal-cli down")
 
-    info = _kid(datetime.now() + timedelta(minutes=15), wind_down=30)
+    info = _kid(NOW + timedelta(minutes=15), wind_down=30)
     info["notify_signal"] = "+15555550123"
     bridge = _Bridge()
     orig = st._send_signal_to
@@ -234,7 +260,7 @@ def test_winddown_notice_failure_never_blocks_the_throttle():
 
 
 def test_winddown_notice_prefers_imessage_over_signal():
-    """Apple-native family: notify_imessage wins when both are configured."""
+    """notify_imessage wins when both are configured."""
     _reset()
     imessages, signals = [], []
 
@@ -246,7 +272,7 @@ def test_winddown_notice_prefers_imessage_over_signal():
         signals.append((recipient, message))
         return True
 
-    curfew = datetime.now() + timedelta(minutes=15)
+    curfew = NOW + timedelta(minutes=15)
     info = _kid(curfew, wind_down=30)
     info["notify_imessage"] = "+15555550199"
     info["notify_signal"] = "+15555550123"
@@ -276,33 +302,9 @@ def test_imessage_applescript_is_argv_safe():
     assert "tricky" not in script, "user data must never appear in the script body"
 
 
-# ── the midnight boundary (2026-09-12) ────────────────────────────────────
-# The tests above build their curfew from datetime.now(), so between roughly
-# 23:30 and midnight they wrote a POST-MIDNIGHT curfew — and went red, because
-# _winddown_tick only ever looked at today's clock time. That was a real engine
-# bug (no wind-down before midnight, and an expire timestamp in the past), not
-# test flakiness. These two pin it with a frozen clock so the behaviour is
-# checked at every hour of the day, not only near midnight.
-
-class _FrozenNow(datetime):
-    """_winddown_tick reads datetime.now() from the module globals, so swapping
-    the name in the module is enough to freeze the engine's clock."""
-    _frozen = None
-
-    @classmethod
-    def now(cls, tz=None):  # noqa: D102 - mirrors datetime.now
-        return cls._frozen
-
-
-def _at(stamp, fn):
-    orig = st.datetime
-    _FrozenNow._frozen = stamp
-    st.datetime = _FrozenNow
-    try:
-        return fn()
-    finally:
-        st.datetime = orig
-
+# ── the midnight boundary ─────────────────────────────────────────────────
+# A curfew after midnight must start its wind-down before midnight, with an end
+# that is not in the past.
 
 def test_post_midnight_curfew_winds_down_before_midnight():
     _reset()

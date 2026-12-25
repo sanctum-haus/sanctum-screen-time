@@ -1,15 +1,11 @@
 """The auth lockout throttles GUESSING — not clients, and never a valid token.
 
-Council 2026-09-13, Decision 2. The lockout was: 6 failed auths in 60 s from one
-caller ⇒ 300 s during which even a CORRECT token was refused, and a request with
-no Authorization header counted as a failure exactly like a wrong one.
+6 failed auths in 60 s from one caller start a lockout of 300 s. If it refused a
+CORRECT token too, or counted a request without an Authorization header, a page
+that sends no token would lock the parent's own phone, and its iOS Shortcuts,
+out of enforcement control for 5 minutes.
 
-That cost a real outage rather than a theoretical one: nine call sites in the
-parent PWA sent no token, so ordinary tab-switching would have locked the
-parent's own phone — and its iOS Shortcuts — out of enforcement control for five
-minutes, on the one device that has to work under pressure.
-
-Two changes, and the evidence that made them safe:
+So the guard follows 2 rules:
   * a request presenting NO credential does not feed the limiter. To guess you
     must offer a value, and anything offered still counts. Verified first that
     the token is read ONLY from the Authorization header (no query-param or

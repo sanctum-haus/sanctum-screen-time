@@ -1,5 +1,5 @@
 /*
- * Schedule screen behavior tests (Task 4 gate).
+ * Schedule screen behavior tests.
  *
  * Gates:
  *  - the standing week per kid (semaine, vendredi, samedi, dimanche,

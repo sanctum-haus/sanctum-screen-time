@@ -1,5 +1,5 @@
 /*
- * Honest-transport contract tests (Task 1 gate):
+ * Honest-transport contract tests:
  *   401 → auth · 502 → server · {failures:[...]} → partial · fetch reject → network
  *   + token from localStorage['sanctum.screen.token']
  *   + X-Sanctum-Actor: app header on every request
@@ -70,8 +70,8 @@ describe('error classification', () => {
 
   it('classifies engine partial (502 + failures[]) as partial and surfaces failures', async () => {
     const failures = [
-      { mac: 'FA:CE:DE:CA:CA:01', ok: false, error: 'bridge timeout' },
-      { mac: 'FA:CE:DE:CA:CA:02', ok: false, error: 'policy stuck' },
+      { mac: '02:00:00:00:00:01', ok: false, error: 'bridge timeout' },
+      { mac: '02:00:00:00:00:02', ok: false, error: 'policy stuck' },
     ];
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ status: 'block_partial', target: 'shared', failures }, 502),
@@ -83,7 +83,7 @@ describe('error classification', () => {
   });
 
   it('classifies a 200 carrying failures[] as partial — never success', async () => {
-    const failures = [{ mac: 'FA:CE:DE:CA:CA:01', ok: false, error: 'unreachable' }];
+    const failures = [{ mac: '02:00:00:00:00:01', ok: false, error: 'unreachable' }];
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok', failures }, 200));
     const err = await classify(apiPost('/screen/unblock', { target: 'tv' }));
     expect(err.kind).toBe('partial');

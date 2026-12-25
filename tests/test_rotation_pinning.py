@@ -3,8 +3,7 @@
 The phonebook's `_screens` section (DHCP-hostname pins written by columbo)
 must extend every screen's enforce-set: static devices.yaml MACs are the
 floor, the current pin plus recent prev-MACs are the rotation-following
-ceiling (2026-07-18: consoles' enrolled MACs were absent from the box's
-entire post-April history — static-only console enforcement was a no-op).
+ceiling (with static MACs only, a console that changes its MAC is not enforced).
 """
 from __future__ import annotations
 
@@ -102,14 +101,14 @@ def test_is_known_mac_sees_screen_pins_live(phonebook, patched_module):
 
 def test_is_known_mac_sees_member_pins(phonebook, patched_module):
     st = patched_module
-    phonebook({"jordan_iphone": {"mac": "f8:10:93:00:0a:10", "last_confirmed": time.time()}})
-    assert st._is_known_mac("F8:10:93:00:0A:10")
+    phonebook({"jordan_iphone": {"mac": "00:00:00:00:0a:10", "last_confirmed": time.time()}})
+    assert st._is_known_mac("00:00:00:00:0A:10")
 
 
-# ── Review-hardening regressions (2026-07-18 panel) ─────────────────────
+# ── Hardening ───────────────────────────────────────────────────────────
 
 def test_phonebook_load_keeps_last_known_good(phonebook, patched_module, monkeypatch, tmp_path):
-    """Finding 0/23: a read failure must serve stale pins, not {}."""
+    """A read failure must serve stale pins, not {}."""
     st = patched_module
     phonebook(_screens_book())
     assert st._phonebook_screen_macs("xbox_one") == {XBOX_ROTATED}
@@ -126,15 +125,15 @@ def test_phonebook_load_keeps_last_known_good(phonebook, patched_module, monkeyp
 
 
 def test_is_known_mac_respects_member_horizon(phonebook, patched_module):
-    """Finding 2: an ancient member pin must not whitelist forever."""
+    """An ancient member pin must not whitelist forever."""
     st = patched_module
-    phonebook({"jordan_iphone": {"mac": "f8:10:93:00:0a:10",
+    phonebook({"jordan_iphone": {"mac": "00:00:00:00:0a:10",
                                  "last_confirmed": time.time() - 40 * 86400}})
-    assert not st._is_known_mac("F8:10:93:00:0A:10")
+    assert not st._is_known_mac("00:00:00:00:0A:10")
 
 
 def test_ledger_records_and_clears(patched_module):
-    """Findings 1/9/12: every engine pause lands in the ledger; a verified
+    """Every engine pause lands in the ledger; a verified
     unpause clears it."""
     st = patched_module
     st._init_db()
@@ -188,13 +187,13 @@ async def test_ledger_sweep_keeps_claimed_mac(phonebook, patched_module, monkeyp
 
 
 def test_hostname_matches_screen(patched_module, monkeypatch):
-    """Finding 5: console-pattern hostnames defer to columbo, not shared_devices."""
+    """Console-pattern hostnames defer to columbo, not shared_devices."""
     st = patched_module
     monkeypatch.setattr(st, "_cfg", lambda k, d=None: (
         {"xbox_one": {"hostname_patterns": ["xboxone"]}} if k == "screens" else
         ({} if d is None else d)))
     assert st._hostname_matches_screen("XboxOne") == "xbox_one"
-    assert st._hostname_matches_screen("PS5-FE3A2A") is None
+    assert st._hostname_matches_screen("PS5-000A10") is None
     assert st._hostname_matches_screen("") is None
 
 
@@ -223,7 +222,7 @@ def test_nudge_columbo_noop_without_script(patched_module, monkeypatch, tmp_path
     assert st._nudge_columbo("test") is False
 
 
-# ── Curfew-start guest sweep (pre-parked evasion hole, 2026-07-18) ──────
+# ── Curfew-start guest sweep (devices that joined before the curfew) ──────
 
 @pytest.fixture
 def sweep_env(patched_module, monkeypatch):

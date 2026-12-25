@@ -8,7 +8,7 @@ SanctumScreen as an authorized `.child` device agent:
   3. Receives HMAC-authenticated visible APNs alerts (`mutable-content: 1`) in
      SanctumPush (UNNotificationServiceExtension) for instant ad-hoc blocks
      on LTE, always storing an explicit end time on-device (fail-safe expiry
-     invariant: never an indefinite lockout if haus goes dark).
+     invariant: never an indefinite lockout if the Mac goes dark).
   4. Reports closed-loop ground truth (`shielded`, `authorization`, `push_id`)
      to POST /screen/agent/beat so GET /screen/apple never fakes green
      (closed-loop canary invariant).
@@ -219,7 +219,7 @@ def canonical_push_message(
     ts: int,
     reason: str | None,
 ) -> bytes:
-    """Canonical signing string shared identically by haus and SanctumPush (Swift)."""
+    """Canonical signing string shared identically by this program and SanctumPush (Swift)."""
     return f"{push_id}|{action}|{expires_at or ''}|{int(ts)}|{reason or ''}".encode("utf-8")
 
 

@@ -90,7 +90,7 @@ def test_playstation_grant_calls_add_time_only_after_a_fresh_cap():
         class identity:
             account_id = "child-1"
             display_name = "Jordan Mercer"
-            online_id = "prone-peach4"
+            online_id = "example-player"
 
     class Playtime:
         today_limit_seconds = 14400
@@ -412,7 +412,7 @@ def test_nintendo_without_a_console_is_a_skip():
 
 def test_child_override_lists_consoles_and_a_tv_does_not():
     screens = {
-        "ps5": {"name": "PS5-FE3A2A (Jordan)"},
+        "ps5": {"name": "PS5-0A0B0C (Jordan)"},
         "xbox_one": {"name": "Xbox One (shared)"},
         "nintendo_switch_1": {"name": "Nintendo Switch 1"},
         "nintendo_switch_2": {"name": "Nintendo Switch 2"},
@@ -453,7 +453,7 @@ class _FakeJsonReq:
 async def test_override_for_jordan_opens_console_screens(patched_module, monkeypatch):
     st = patched_module
     st._config.setdefault("screens", {})
-    st._config["screens"]["ps5"] = {"name": "PS5-FE3A2A (Jordan)"}
+    st._config["screens"]["ps5"] = {"name": "PS5-0A0B0C (Jordan)"}
     st._config["screens"]["xbox_one"] = {"name": "Xbox One (shared)"}
     st._config["screens"]["first_floor_appletv"] = {"name": "Den Room Apple TV"}
     st._config["family"]["jordan"]["role"] = "child"
@@ -486,23 +486,23 @@ def _friday_window():
         "configured": True,
         "error": None,
         "reason": "outside_window",
-        "window_start_minutes": 960,
-        "window_end_minutes": 1380,
+        "window_start_minutes": 930,
+        "window_end_minutes": 1350,
     }
 
 
-def test_playable_hours_open_until_11_and_return_at_4():
+def test_playable_hours_open_early_and_return_at_the_usual_start():
     now = datetime(2026, 11, 27, 14, 23)
-    until = datetime(2026, 11, 27, 23, 0)
+    until = datetime(2026, 11, 27, 22, 30)
     plan = psn_family.plan_today_window(_friday_window(), now, until)
     assert now.weekday() == 4
     assert plan["status"] == "grant"
     assert plan["weekday"] == 4
     assert plan["window_start_minutes"] == 14 * 60 + 15
-    assert plan["window_end_minutes"] == 23 * 60
-    assert plan["original_start"] == 960
-    assert plan["original_end"] == 1380
-    assert plan["restore_at"] == "2026-11-27T16:00:00"
+    assert plan["window_end_minutes"] == 22 * 60 + 30
+    assert plan["original_start"] == 930
+    assert plan["original_end"] == 1350
+    assert plan["restore_at"] == "2026-11-27T15:30:00"
 
 
 def test_short_playable_hours_return_when_the_request_ends():
@@ -510,13 +510,13 @@ def test_short_playable_hours_return_when_the_request_ends():
     until = datetime(2026, 11, 27, 15, 0)
     plan = psn_family.plan_today_window(_friday_window(), now, until)
     assert plan["window_start_minutes"] == 14 * 60 + 15
-    assert plan["window_end_minutes"] == 23 * 60
+    assert plan["window_end_minutes"] == 22 * 60 + 30
     assert plan["restore_at"] == "2026-11-27T15:00:00"
 
 
 def test_playable_hours_already_covering_the_request_are_left_alone():
     now = datetime(2026, 11, 27, 18, 0)
-    until = datetime(2026, 11, 27, 23, 0)
+    until = datetime(2026, 11, 27, 22, 30)
     plan = psn_family.plan_today_window(_friday_window(), now, until)
     assert plan == {
         "service": "playstation",
@@ -529,31 +529,31 @@ def test_playable_hours_already_covering_the_request_are_left_alone():
 
 def test_a_later_end_is_put_back_when_that_end_arrives():
     now = datetime(2026, 11, 27, 22, 0)
-    until = datetime(2026, 11, 27, 23, 45)
+    until = datetime(2026, 11, 27, 23, 15)
     plan = psn_family.plan_today_window(_friday_window(), now, until)
-    assert plan["window_start_minutes"] == 960
-    assert plan["window_end_minutes"] == 23 * 60 + 45
-    assert plan["restore_at"] == "2026-11-27T23:45:00"
+    assert plan["window_start_minutes"] == 930
+    assert plan["window_end_minutes"] == 23 * 60 + 15
+    assert plan["restore_at"] == "2026-11-27T23:15:00"
 
 
 def test_a_second_open_keeps_the_standing_friday_hours():
     now = datetime(2026, 11, 27, 14, 40)
-    until = datetime(2026, 11, 27, 23, 30)
+    until = datetime(2026, 11, 27, 23, 0)
     status = _friday_window()
     status["window_start_minutes"] = 14 * 60 + 15
     plan = psn_family.plan_today_window(
         status,
         now,
         until,
-        original={"original_start": 960, "original_end": 1380},
+        original={"original_start": 930, "original_end": 1350},
     )
-    assert plan["original_start"] == 960
-    assert plan["original_end"] == 1380
+    assert plan["original_start"] == 930
+    assert plan["original_end"] == 1350
     assert plan["window_start_minutes"] == 14 * 60 + 15
-    assert plan["window_end_minutes"] == 23 * 60 + 30
-    assert plan["restore_at"] == "2026-11-27T23:30:00"
+    assert plan["window_end_minutes"] == 23 * 60
+    assert plan["restore_at"] == "2026-11-27T23:00:00"
     note = console_grant.parent_note([plan | {"status": "granted"}])
-    assert note == "PlayStation hours 14:15–23:30, usual hours return at 23:30"
+    assert note == "PlayStation hours 14:15–23:00, usual hours return at 23:00"
 
 
 def test_window_write_binds_the_real_schedule_method(monkeypatch):
@@ -582,10 +582,10 @@ def test_window_write_binds_the_real_schedule_method(monkeypatch):
 
     client = Client()
     ok = asyncio.run(
-        psn_family._write_one_day_window(client, Member(), 4, 855, 1380)
+        psn_family._write_one_day_window(client, Member(), 4, 855, 1350)
     )
     assert ok is True
-    assert seen["schedule"] == [{"window_start_minutes": 855, "window_end_minutes": 1380}]
+    assert seen["schedule"] == [{"window_start_minutes": 855, "window_end_minutes": 1350}]
     with pytest.raises(psn_family.PsnFamilyWriteDisabled):
         asyncio.run(client.set_playtime_schedule("child-1", []))
 
@@ -603,10 +603,10 @@ def test_today_window_writes_friday_only_and_the_weekday_comes_back(tmp_path, mo
         class identity:
             account_id = "child-1"
             display_name = "Jordan Mercer"
-            online_id = "prone-peach4"
+            online_id = "example-player"
 
     days = [Day(0, 1440) for _ in range(7)]
-    days[4] = Day(960, 1380)
+    days[4] = Day(930, 1350)
 
     class Playtime:
         weekly_schedule = days
@@ -644,34 +644,34 @@ def test_today_window_writes_friday_only_and_the_weekday_comes_back(tmp_path, mo
         return Client(), None
 
     now = datetime(2026, 11, 27, 14, 23)
-    until = datetime(2026, 11, 27, 23, 0)
+    until = datetime(2026, 11, 27, 22, 30)
     row = asyncio.run(psn_family.grant_today_window(until, opener=opener, now=now))
     assert row["status"] == "grant"
-    assert writes == [(4, 14 * 60 + 15, 23 * 60), "closed"]
+    assert writes == [(4, 14 * 60 + 15, 22 * 60 + 30), "closed"]
     saved = json.loads(restore_path.read_text())
     assert saved["weekday"] == 4
-    assert saved["original_start"] == 960
-    assert saved["original_end"] == 1380
-    assert saved["restore_at"] == "2026-11-27T16:00:00"
+    assert saved["original_start"] == 930
+    assert saved["original_end"] == 1350
+    assert saved["restore_at"] == "2026-11-27T15:30:00"
 
     waiting = asyncio.run(
-        psn_family.restore_if_due(datetime(2026, 11, 27, 15, 59), opener=opener)
+        psn_family.restore_if_due(datetime(2026, 11, 27, 15, 29), opener=opener)
     )
     assert waiting["status"] == "waiting"
-    assert writes == [(4, 14 * 60 + 15, 23 * 60), "closed"]
+    assert writes == [(4, 14 * 60 + 15, 22 * 60 + 30), "closed"]
 
     restored = asyncio.run(
-        psn_family.restore_if_due(datetime(2026, 11, 27, 16, 0), opener=opener)
+        psn_family.restore_if_due(datetime(2026, 11, 27, 15, 30), opener=opener)
     )
     assert restored["status"] == "restored"
     assert writes == [
-        (4, 14 * 60 + 15, 23 * 60),
+        (4, 14 * 60 + 15, 22 * 60 + 30),
         "closed",
-        (4, 960, 1380),
+        (4, 930, 1350),
         "closed",
     ]
     assert not restore_path.exists()
-    assert playtime.weekly_schedule[4].window_start_minutes == 960
+    assert playtime.weekly_schedule[4].window_start_minutes == 930
     assert playtime.weekly_schedule[0].window_start_minutes == 0
 
 
@@ -679,7 +679,7 @@ def test_today_window_writes_friday_only_and_the_weekday_comes_back(tmp_path, mo
 async def test_den_override_does_not_touch_consoles(patched_module, monkeypatch):
     st = patched_module
     st._config.setdefault("screens", {})
-    st._config["screens"]["ps5"] = {"name": "PS5-FE3A2A (Jordan)"}
+    st._config["screens"]["ps5"] = {"name": "PS5-0A0B0C (Jordan)"}
     st._config["screens"]["first_floor_appletv"] = {"name": "Den Room Apple TV"}
 
     async def quiet(*_a, **_k):

@@ -1,8 +1,7 @@
-"""Four fixes from the 2026-09-22 audit (Jordan's MacBook Air enrolment).
+"""Four rules for the Parachute and for the types in the YAML file.
 
-1. The Parachute was dead: force-flow runs as `sanctum`, the SSH key was
-   0600 dan, and every cloud-down fallback failed "Permission denied"
-   (23,205 failures, 0 successes). It now prefers a service-readable key in
+1. force-flow runs as its own service user, so a key that only the operator can
+   read makes every cloud-down fallback fail. It prefers a service-readable key in
    ~/.sanctum/secrets and probes itself once at boot, so "disarmed" is a log
    line and a heartbeat field instead of a silent miss.
 2. YAML 1.1 turns an UNQUOTED 21:30 into the int 1290 — _parse_time accepts it.

@@ -1,5 +1,5 @@
 /*
- * SlowlaneSheet — confirm sheet for the slow-lane action (spec §P5):
+ * SlowlaneSheet — confirm sheet for the slow-lane action:
  * speed (Mbit/s) × duration. Duration is REQUIRED — nothing indefinite
  * exists in v4; confirm stays disabled until one is chosen.
  */

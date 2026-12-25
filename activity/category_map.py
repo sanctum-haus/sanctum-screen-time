@@ -68,7 +68,7 @@ CATEGORY_MAP: dict[str, tuple[str, ...]] = {
     "duolingo": ("duolingo.com", "duolingo.cn", "duedge.net"),
     "google_classroom": ("classroom.google.com",),
     "khan_academy": ("khanacademy.org", "kastatic.org", "kasandbox.org"),
-    "school_portal": ("mozaikportail.ca", "monems.ca"),
+    "school_portal": ("powerschool.com", "schoology.com", "instructure.com"),
     "wikipedia": ("wikipedia.org", "wikimedia.org", "wikidata.org",
                   "wiktionary.org"),
 

@@ -1,11 +1,8 @@
-"""Repo-root test guard — tests must NEVER page the haus.
+"""Repo-root test guard: tests must NEVER send a real alert to a family.
 
-Discovered 2026-06-09 22:12: a full-suite run on the Mini posted REAL
-notifications to the live Force Flow /notify (screen_time.FORCE_FLOW_URL
-defaults to the production loopback) — "Credit: Jordan" ×98/day in
-notifications.db was historical test noise, and a test-fired
-"Screen-time enforcement DOWN" CRITICAL bypassed quiet hours straight to
-the parent's phone + Sonos.
+On a Mac that runs Force Flow, a full run of the suite would post REAL
+notifications to the live /notify (screen_time.FORCE_FLOW_URL defaults to the
+production loopback), and a critical one would page a parent at night.
 
 Default every test to an unroutable notify endpoint (connection refused in
 <1ms, _notify_parents already swallows it). Tests that assert notification
@@ -13,6 +10,7 @@ behavior capture `_notify_parents` directly (the _capture_notify pattern) —
 none should ever need the live daemon.
 """
 import asyncio
+import importlib
 import json
 import os
 import re
@@ -127,11 +125,11 @@ asyncio.create_subprocess_shell = _guarded_async_subproc_shell
 # ── tests must never write into the repository they run from ─────────────
 # A git hook exports GIT_DIR (and its relatives) to everything it starts, and
 # git obeys them before it looks at the working directory. `make prepush` runs
-# this suite from the pre-push hook. On 2026-12-11 that sent the tests' own
+# this suite from the pre-push hook. That would send the tests' own
 # `git init` / `git add` / `git commit`, meant for a throwaway repository in
-# tmp_path, into the REAL clone: core.bare became true (every command in the
-# main checkout then failed with "must be run in a work tree") and a commit
-# "one" by "t <t@t>" landed on the branch being pushed.
+# tmp_path, into the REAL clone: core.bare becomes true (every command in the
+# main checkout then fails with "must be run in a work tree") and a commit
+# "one" by "t <t@t>" lands on the branch being pushed.
 #
 # So the variables that tell git WHERE the repository is are dropped here, at
 # import, before any test module loads. This is the list `git rev-parse
@@ -164,16 +162,13 @@ def _no_live_notifications(monkeypatch):
 def _no_live_enforcement(monkeypatch):
     """Tests must never reach the REAL Firewalla.
 
-    This already happened. On 2026-08-08 15:23 a test run created genuine
-    MAC-block policies on the box for its own fixture addresses
-    (AA:BB:CC:DD:EE:01 / :02) — they were still sitting in the live policy
-    list a day later, found during an unrelated incident. `_bridge_post`
-    reads module-level BRIDGE_URL, which pointed at 127.0.0.1:1984 in tests
-    exactly as it does in production, so any test that exercised an
-    enforcement path without patching the bridge quietly acted on the haus.
+    `_bridge_post` reads module-level BRIDGE_URL, which points at
+    127.0.0.1:1984 in tests exactly as it does in production. On a Mac that
+    runs this program, a test that takes an enforcement path without patching
+    the bridge would create real MAC-block policies on the box.
 
-    Same class as the live-/notify leak above and the live-phonebook leak
-    below: the test suite inherited production's coordinates. Pin every
+    The same is true for /notify above and for the phonebook
+    below: the test suite inherits production's coordinates. Pin every
     outbound actuator to somewhere that cannot answer, so a forgotten
     monkeypatch fails the test instead of blocking a device.
 
@@ -189,9 +184,23 @@ def _no_live_enforcement(monkeypatch):
     monkeypatch.setattr(st, "BRIDGE_URL", "http://127.0.0.1:1", raising=False)
     # The sovereign Parachute shells out over SSH to the box. TEST-NET-1
     # (RFC 5737) is guaranteed unroutable, so a stray call cannot reach a
-    # real Firewalla even on a haus LAN.
+    # real Firewalla, also not on a home network.
     monkeypatch.setattr(st, "FWBLOCK_BOX_IP", "192.0.2.1", raising=False)  # ip-allow: RFC 5737 TEST-NET-1, deliberately unroutable test sink
     monkeypatch.setattr(st, "_bridge_token", "test-token-not-real", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_sign_in(monkeypatch, tmp_path):
+    """Tests must never read the REAL sign-in files of Nintendo, Xbox and PlayStation.
+
+    On a Mac that runs this program they lie in the home folder, and only the
+    network guard would stop a test that signs in with them."""
+    for name in ("nintendo_parental", "xbox_family", "psn_family"):
+        try:
+            module = importlib.import_module(name)
+        except ImportError:
+            continue
+        monkeypatch.setattr(module, "TOKEN_PATH", tmp_path / "sign-in" / f"{name}.json")
 
 
 @pytest.fixture(autouse=True)
@@ -199,13 +208,10 @@ def _no_live_phonebook(monkeypatch, tmp_path):
     """Tests must never read the REAL columbo phonebook.
 
     `_personal_enforce_macs` unions live pins from
-    ~/.sanctum/state/phonebook.json into a member's enforce set, so on the
-    haus box the suite was silently reading machine state. It looked
-    hermetic only because phone pinning had never once worked — the book had
-    no member keys to leak. The moment columbo started pinning correctly
-    (2026-08-09), eight fixture-based tests began failing on a MAC that isn't
-    in any fixture. Same class as the live-/notify leak above: pin the path
-    to an empty per-test book and reset the module cache."""
+    ~/.sanctum/state/phonebook.json into a member's enforce set, so on a
+    Mac that runs Columbo the suite would read machine state, and a test would
+    fail on a MAC that isn't in any fixture. Same class as the live-/notify leak
+    above: pin the path to an empty per-test book and reset the module cache."""
     try:
         import screen_time as st
     except ImportError:

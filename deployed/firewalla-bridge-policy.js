@@ -11,15 +11,12 @@ function normalizePid(value) {
   return null;
 }
 
-// ── Release ownership (2026-12-09) ──────────────────────────────────────────
-// The same rule as the hub's bridge (sanctum-rs services/sanctum-firewalla/src/
-// policy.rs, PR #53). A release (/unrules, /unpause) used to delete every DNS block
-// and every whole-device block on the device: rules made by hand in the Firewalla
-// app and rules made from an alarm went with screen-time's. The pause rule's string
-// tag "screen-time-pause" never reached the box (Policy.js deletes a tag that is not
-// a non-empty array), so the old tag test matched any mac block.
+// ── Release ownership ───────────────────────────────────────────────────────
+// A release (/unrules, /unpause) must not delete the rules that a person made by
+// hand in the Firewalla app or from an alarm. A string tag cannot mark a rule:
+// Policy.js deletes a tag that is not a non-empty array.
 //
-// Now every rule this bridge creates carries OWNER_FIELD = OWNER_SCREEN_TIME (the box
+// So every rule this bridge creates carries OWNER_FIELD = OWNER_SCREEN_TIME (the box
 // keeps unknown fields), and a release deletes:
 //   - a stamped rule still scoped to exactly this device, no group added by hand;
 //   - an unstamped rule (made before the stamp) only with exactly the fields this
@@ -33,8 +30,7 @@ const OWNER_SCREEN_TIME = "screen-time";
 const UNSTAMPED_CUTOFF_DEFAULT = 1797483600;
 
 // Fields the box adds to a rule by itself: bookkeeping, hit statistics, and the
-// defaults it fills in (dnsmasq_only: false on a rule that does not set it; every one
-// of the hub box's 38 live device blocks carried it on 2026-12-09).
+// defaults it fills in (dnsmasq_only: false on a rule that does not set it).
 const BOX_ADDED_FIELDS = new Set([
   "dnsmasq_only", "timestamp", "activatedTime", "lastActivatedTime", "updatedTime", "statsResetTs",
   "hitCount", "lastHitTs", "lastHitFlow", "idleTs", "seq", "disabled", "trust", "upnp",
@@ -209,14 +205,14 @@ function reenabledRuleUnchanged(p, mac, what) {
     && scopeMacs(p).some((s) => s.toUpperCase() === m);
 }
 
-// Rules the box switched on for screen-time (2026-12-10). Asked for a rule that already
+// Rules the box switched on for screen-time. Asked for a rule that already
 // exists but is DISABLED, the box enables that rule and answers with it plus
 // `updated: true` (PolicyManager2.checkAndSave, "duplicated_and_updated"); the stamp is
 // not compared, so a rule made by hand in the app and switched off is a twin of
 // screen-time's. A release kept such a rule (no stamp) and left it ENABLED, so the domain
 // or the whole device stayed blocked after the curfew. The bridge remembers each such pid
-// in `file` ({pid: {mac, what, at}}, the field name the Rust bridge uses in its
-// state.json), so a restart between the curfew and the release loses nothing. `file`
+// in `file` ({pid: {mac, what, at}}), so a restart between the curfew and the
+// release loses nothing. `file`
 // null keeps the ledger in memory only.
 function createReenabledLedger(file, fsImpl = require("fs"), pathImpl = require("path")) {
   let rules = {};
@@ -267,8 +263,7 @@ function createReenabledLedger(file, fsImpl = require("fs"), pathImpl = require(
 // before. The operator's goes back to disabled, as it was before the curfew, and leaves
 // sel.kept. One entry per remembered rule, {pid, what, action}: `disabled`,
 // `already-disabled`, `released`, `gone`, `changed`, or `error` (with `message`; still
-// remembered, so the next release tries again). Same contract as the Rust bridge's
-// restore_reenabled.
+// remembered, so the next release tries again).
 async function restoreReenabled({ sendCmd, ledger, policies, mac, kind, sel }) {
   const out = [];
   if (!ledger) return out;
@@ -345,8 +340,8 @@ async function cleanupScreenTimePauseRules({ sendCmd, policies, mac, cutoff, led
 // The box's policy:create rejects a duplicate {type,target,action} with
 // "Policy already exists". That is IDEMPOTENT SUCCESS for an enforcer
 // re-asserting an active curfew — never a reason to SSH-fallback or 500.
-// (2026-06-09 storm: every tick re-created the active mac-block, "failed",
-// then burned a dead SSH key on the fallback.)
+// (Every tick creates the active mac-block again; that is no failure and needs
+// no fallback.)
 function isAlreadyExistsError(err) {
   const msg = err && err.message ? String(err.message) : "";
   return /already exists/i.test(msg);
@@ -357,8 +352,7 @@ function isAlreadyExistsError(err) {
 // epoch. An epoch (~1.78e9) never expires naturally, and with
 // autoDeleteWhenExpires it overflows PM2's setTimeout (epoch*1000 ms >
 // 2^31-1) so Node fires the delete timer IMMEDIATELY — the rule vanishes at
-// creation (root-caused 2026-06-10; also the true origin of the corpse
-// pile). The bridge API keeps accepting absolute epochs from callers and
+// creation. The bridge API keeps accepting absolute epochs from callers and
 // converts here. Values <= 1e9 are passed through as durations.
 function expireEpochToDuration(expireAt) {
   const n = Number(expireAt);
@@ -378,7 +372,7 @@ function policyList(raw) {
 function blockedMacSet(raw) {
   const s = new Set();
   for (const p of policyList(raw)) {
-    // A disabled block holds nothing (2026-12-10: the box does not enforce it).
+    // A disabled block holds nothing: the box does not enforce it.
     if (p && p.type === "mac" && p.action === "block" && p.target && !isDisabled(p)) {
       s.add(String(p.target).toUpperCase());
     }
@@ -390,7 +384,7 @@ function blockedMacSet(raw) {
 // parent's hand-made QoS rule on the same device must never be swept by
 // unthrottle. The marker rides in `app_name`: Firewalla's Policy.js DELETES
 // non-array `tag` fields (tag = group-targeting semantics), while app_name is
-// inert persisted metadata (verified on live category-qos rules 2026-06-10).
+// inert persisted metadata.
 // Fail-safe: a markerless qos rule is left to its own expire.
 const WINDDOWN_TAG = "screen-time-winddown";
 
@@ -417,9 +411,8 @@ function listWinddownQosPids(policies, mac) {
 }
 
 // Batch policy deletion via the box's policy:batch verb — one encipher
-// message per chunk instead of one per pid. Built 2026-06-11 after the
-// 07:00 wake stampede (~33 sequential policy:delete round-trips per screen)
-// overwhelmed the box API every morning. A failing chunk surrenders its pids
+// message per chunk instead of one per pid: at wake time, 1 message for each rule
+// of each screen is too much for the box. A failing chunk surrenders its pids
 // to `failedPids` for the caller's per-pid/SSH fallback; other chunks proceed.
 async function batchDeletePolicyIds(sendCmd, pids, { chunk = 25 } = {}) {
   const out = { deleted: 0, invalid: 0, failedPids: [] };
@@ -438,7 +431,7 @@ async function batchDeletePolicyIds(sendCmd, pids, { chunk = 25 } = {}) {
   return out;
 }
 
-// ─── Tag/group management helpers (2026-07-14) ──────────────────────────────
+// ─── Tag/group management helpers ───────────────────────────────────────────
 // Pure logic behind POST /tags, POST /host/:mac/tags. Extracted so the exact
 // code the bridge runs is unit-testable (see test_firewalla_bridge_policy.js).
 

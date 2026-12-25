@@ -140,7 +140,7 @@ def test_named_child_is_selected():
 
 def test_ps5_screen_carries_the_read(tmp_path):
     assert psn_family.screen_tracks_psn("ps5", {})
-    assert psn_family.screen_tracks_psn("other", {"name": "PS5-FE3A2A (Jordan)"})
+    assert psn_family.screen_tracks_psn("other", {"name": "PS5-0A0B0C (Jordan)"})
     assert not psn_family.screen_tracks_psn("xbox_one", {"name": "Xbox One (shared)"})
     world = tmp_path / "open"
     world.write_text("x")
@@ -188,32 +188,32 @@ def test_plan_holiday_window_widens_weekday_and_skips_after_curfew():
         "configured": True,
         "error": None,
         "reason": "outside_window",
-        "window_start_minutes": 16 * 60,
-        "window_end_minutes": 21 * 60 + 30,
+        "window_start_minutes": 15 * 60,
+        "window_end_minutes": 20 * 60 + 30,
     }
-    # Monday Dec 21 (Congé de Noël), 10:59 -> widens 16:00-21:30 to 10:00-22:30
+    # A holiday Monday, 10:59 -> widens 15:00-20:30 to 08:30-22:15
     plan = psn_family.plan_holiday_window(
-        status, datetime(2026, 12, 21, 10, 59), 10 * 60, 22 * 60 + 30
+        status, datetime(2020, 12, 21, 10, 59), 8 * 60 + 30, 22 * 60 + 15
     )
     assert plan["status"] == "holiday"
     assert plan["weekday"] == 0
-    assert plan["window_start_minutes"] == 600
-    assert plan["window_end_minutes"] == 1350
-    assert plan["original_start"] == 960
-    assert plan["original_end"] == 1290
-    assert plan["restore_at"] == "2026-12-21T22:30:00"
+    assert plan["window_start_minutes"] == 510
+    assert plan["window_end_minutes"] == 1335
+    assert plan["original_start"] == 900
+    assert plan["original_end"] == 1230
+    assert plan["restore_at"] == "2020-12-21T22:15:00"
 
-    # Idempotent when Sony already holds 10:00-22:30
-    already = dict(status, window_start_minutes=600, window_end_minutes=1350)
+    # Idempotent when Sony already holds the holiday hours
+    already = dict(status, window_start_minutes=510, window_end_minutes=1335)
     skip_open = psn_family.plan_holiday_window(
-        already, datetime(2026, 12, 21, 12, 0), 600, 1350
+        already, datetime(2020, 12, 21, 12, 0), 510, 1335
     )
     assert skip_open["status"] == "skipped"
     assert skip_open["reason"] == "already_open"
 
-    # Never re-opens after curfew restore at 22:30
+    # Never re-opens after the curfew
     skip_past = psn_family.plan_holiday_window(
-        status, datetime(2026, 12, 21, 22, 35), 600, 1350
+        status, datetime(2020, 12, 21, 22, 35), 510, 1335
     )
     assert skip_past["status"] == "skipped"
     assert skip_past["reason"] == "past_window"
@@ -235,12 +235,12 @@ def test_sync_holiday_window_write_restore_and_respects_parent_lock(tmp_path, mo
     class Playtime:
         def __init__(self):
             self.utc_offset_minutes = -300
-            self.weekly_schedule = [Day(960, 1290) for _ in range(7)]
+            self.weekly_schedule = [Day(900, 1230) for _ in range(7)]
 
     class Identity:
         account_id = "child-1"
         display_name = "Jordan Mercer"
-        online_id = "prone-peach4"
+        online_id = "example-player"
 
     class Member:
         identity = Identity()
@@ -270,39 +270,39 @@ def test_sync_holiday_window_write_restore_and_respects_parent_lock(tmp_path, mo
     async def opener():
         return Client(), None
 
-    # 1. Holiday morning widens Monday 16:00-21:30 -> 10:00-22:30
-    now = datetime(2026, 12, 21, 10, 59)
-    res = asyncio.run(psn_family.sync_holiday_window(600, 1350, opener=opener, now=now))
+    # 1. A holiday morning widens the hours of Monday
+    now = datetime(2020, 12, 21, 10, 59)
+    res = asyncio.run(psn_family.sync_holiday_window(510, 1335, opener=opener, now=now))
     assert res["status"] == "holiday"
-    assert writes == [(0, 600, 1350)]
+    assert writes == [(0, 510, 1335)]
     saved = json.loads(restore_path.read_text())
     assert saved["kind"] == "holiday"
-    assert saved["original_start"] == 960
-    assert saved["original_end"] == 1290
-    assert saved["restore_at"] == "2026-12-21T22:30:00"
+    assert saved["original_start"] == 900
+    assert saved["original_end"] == 1230
+    assert saved["restore_at"] == "2020-12-21T22:15:00"
 
-    # 2. Parent lock preserves original_start=960/end=1290 and blocks holiday re-open
+    # 2. A parent lock keeps the original hours and blocks the holiday re-open
     lock_res = asyncio.run(
-        psn_family.lock_today_window(datetime(2026, 12, 22, 10, 0), opener=opener, now=datetime(2026, 12, 21, 14, 20))
+        psn_family.lock_today_window(datetime(2020, 12, 22, 10, 0), opener=opener, now=datetime(2020, 12, 21, 14, 20))
     )
     assert lock_res["status"] == "locked"
-    assert lock_res["original_start"] == 960
-    assert lock_res["original_end"] == 1290
+    assert lock_res["original_start"] == 900
+    assert lock_res["original_end"] == 1230
     locked_skip = asyncio.run(
-        psn_family.sync_holiday_window(600, 1350, opener=opener, now=datetime(2026, 12, 21, 14, 30))
+        psn_family.sync_holiday_window(510, 1335, opener=opener, now=datetime(2020, 12, 21, 14, 30))
     )
     assert locked_skip["status"] == "skipped"
     assert locked_skip["reason"] == "locked"
 
-    # 3. After parent lock releases, holiday alignment restores cleanly at 22:30
-    asyncio.run(psn_family.restore_now(opener=opener, now=datetime(2026, 12, 21, 15, 0), only_kind="lock"))
-    res2 = asyncio.run(psn_family.sync_holiday_window(600, 1350, opener=opener, now=datetime(2026, 12, 21, 15, 5)))
+    # 3. After the parent lock ends, the holiday hours hold until 22:15 and then go back
+    asyncio.run(psn_family.restore_now(opener=opener, now=datetime(2020, 12, 21, 15, 0), only_kind="lock"))
+    res2 = asyncio.run(psn_family.sync_holiday_window(510, 1335, opener=opener, now=datetime(2020, 12, 21, 15, 5)))
     assert res2["status"] == "holiday"
-    restored = asyncio.run(psn_family.restore_if_due(now=datetime(2026, 12, 21, 22, 30), opener=opener))
+    restored = asyncio.run(psn_family.restore_if_due(now=datetime(2020, 12, 21, 22, 15), opener=opener))
     assert restored["status"] == "restored"
     assert not restore_path.exists()
-    assert playtime.weekly_schedule[0].window_start_minutes == 960
-    assert playtime.weekly_schedule[0].window_end_minutes == 1290
+    assert playtime.weekly_schedule[0].window_start_minutes == 900
+    assert playtime.weekly_schedule[0].window_end_minutes == 1230
 
 
 def test_screen_time_psn_holiday_window_matrix(tmp_path, monkeypatch):
@@ -321,34 +321,34 @@ def test_screen_time_psn_holiday_window_matrix(tmp_path, monkeypatch):
         "family": {"jordan": {"role": "child"}},
         "screens": {
             "ps5": {
-                "name": "PS5-FE3A2A (Jordan)",
+                "name": "PS5-0A0B0C (Jordan)",
                 "schedule": {
-                    "weekday": {"curfew": "21:30", "wake": "16:00"},
-                    "weekend": {"curfew": "22:30", "wake": "10:00"},
-                    "holiday": {"curfew": "22:30", "wake": "10:00"},
-                    "friday": {"curfew": "22:30", "wake": "16:00"},
-                    "saturday": {"curfew": "22:30", "wake": "10:00"},
-                    "sunday": {"curfew": "21:30", "wake": "10:00"},
+                    "weekday": {"curfew": "20:30", "wake": "15:00"},
+                    "weekend": {"curfew": "22:15", "wake": "08:30"},
+                    "holiday": {"curfew": "22:15", "wake": "08:30"},
+                    "friday": {"curfew": "22:15", "wake": "15:00"},
+                    "saturday": {"curfew": "22:15", "wake": "08:30"},
+                    "sunday": {"curfew": "20:30", "wake": "08:30"},
                 },
             }
         },
     })
     monkeypatch.setattr(st, "_holidays", {
         "holidays": [
-            {"name": "Congé de Noël", "start": "2026-12-21", "end": "2027-01-03"},
-            {"name": "Journée pédagogique", "start": "2026-10-05", "end": "2026-10-05"},
+            {"name": "Congé de Noël", "start": "2020-12-21", "end": "2021-01-01"},
+            {"name": "Journée pédagogique", "start": "2026-11-09", "end": "2026-11-09"},
         ],
         "custom": [],
     })
 
-    # Congé de Noël Monday: 10:00 - 22:30 + 4h weekend limit
-    assert st._psn_holiday_window(datetime(2026, 12, 21, 10, 59)) == (600, 1350, True)
-    # Standalone Monday PD day (school Tuesday): 10:00 - 21:30 + 4h weekend limit
-    assert st._psn_holiday_window(datetime(2026, 10, 5, 11, 0)) == (600, 1290, True)
-    # Sunday night before holiday starts Monday: 10:00 - 22:30 (Sunday already 4h)
-    assert st._psn_holiday_window(datetime(2026, 12, 20, 19, 0)) == (600, 1350, False)
+    # The first Monday of the holidays: holiday hours and the weekend limit
+    assert st._psn_holiday_window(datetime(2020, 12, 21, 10, 59)) == (510, 1335, True)
+    # 1 free Monday with school on Tuesday: an early start, the weekday curfew
+    assert st._psn_holiday_window(datetime(2026, 11, 9, 11, 0)) == (510, 1230, True)
+    # The Sunday before the holidays: holiday hours, Sunday has its own limit
+    assert st._psn_holiday_window(datetime(2020, 12, 20, 19, 0)) == (510, 1335, False)
     # Monday Jan 4 school resumes: None
-    assert st._psn_holiday_window(datetime(2027, 1, 4, 10, 30)) is None
+    assert st._psn_holiday_window(datetime(2021, 1, 4, 10, 30)) is None
     # Active manual hold on ps5: None (fail-closed)
     conn = sqlite3.connect(str(db_path))
     holds.put_hold(
@@ -357,16 +357,16 @@ def test_screen_time_psn_holiday_window_matrix(tmp_path, monkeypatch):
             target="ps5",
             kind="manual",
             reason="parent",
-            created_by="dan",
-            created_at="2026-12-21T10:00:00",
-            expires_at="2026-12-21T18:00:00",
+            created_by="morgan",
+            created_at="2020-12-28T10:00:00",
+            expires_at="2020-12-28T18:00:00",
         ),
     )
     conn.close()
-    assert st._psn_holiday_window(datetime(2026, 12, 21, 10, 59)) is None
+    assert st._psn_holiday_window(datetime(2020, 12, 28, 10, 59)) is None
 
 
-def test_sync_holiday_window_applies_weekend_4h_limit_and_restores_2h(tmp_path, monkeypatch):
+def test_sync_holiday_window_applies_the_weekend_limit_and_restores_it(tmp_path, monkeypatch):
     import asyncio
     import json
     from datetime import datetime
@@ -383,21 +383,21 @@ def test_sync_holiday_window_applies_weekend_4h_limit_and_restores_2h(tmp_path, 
     class Playtime:
         def __init__(self):
             self.utc_offset_minutes = -300
-            # Mon-Fri: 16:00-21:30 2h (7200s); Sat-Sun: 10:00-23:00/21:30 4h (14400s)
+            # Mon-Fri: 1 h 30 (5400 s); Sat-Sun: 3 h (10800 s)
             self.weekly_schedule = [
-                Day(960, 1290, 7200),
-                Day(960, 1290, 7200),
-                Day(960, 1290, 7200),
-                Day(960, 1290, 7200),
-                Day(960, 1380, 7200),
-                Day(600, 1380, 14400),
-                Day(600, 1290, 14400),
+                Day(900, 1230, 5400),
+                Day(900, 1230, 5400),
+                Day(900, 1230, 5400),
+                Day(900, 1230, 5400),
+                Day(900, 1320, 5400),
+                Day(510, 1320, 10800),
+                Day(510, 1230, 10800),
             ]
 
     class Identity:
         account_id = "child-1"
         display_name = "Jordan Mercer"
-        online_id = "prone-peach4"
+        online_id = "example-player"
 
     class Member:
         identity = Identity()
@@ -430,41 +430,41 @@ def test_sync_holiday_window_applies_weekend_4h_limit_and_restores_2h(tmp_path, 
     async def opener():
         return Client(), None
 
-    # 1. Holiday Monday upgrades BOTH window (10:00-22:30) and daily limit (2h -> 4h)
-    now = datetime(2026, 12, 21, 11, 15)
+    # 1. A holiday Monday widens the hours and raises the daily limit
+    now = datetime(2020, 12, 21, 11, 15)
     res = asyncio.run(
-        psn_family.sync_holiday_window(600, 1350, use_weekend_limit=True, opener=opener, now=now)
+        psn_family.sync_holiday_window(510, 1335, use_weekend_limit=True, opener=opener, now=now)
     )
     assert res["status"] == "holiday"
-    assert res["window_start_minutes"] == 600
-    assert res["window_end_minutes"] == 1350
-    assert res["duration_seconds"] == 14400
-    assert res["original_limit_seconds"] == 7200
-    assert writes[-1] == (0, 600, 1350, 14400)
+    assert res["window_start_minutes"] == 510
+    assert res["window_end_minutes"] == 1335
+    assert res["duration_seconds"] == 10800
+    assert res["original_limit_seconds"] == 5400
+    assert writes[-1] == (0, 510, 1335, 10800)
     saved = json.loads(restore_path.read_text())
-    assert saved["original_limit_seconds"] == 7200
-    assert saved["target_limit_seconds"] == 14400
+    assert saved["original_limit_seconds"] == 5400
+    assert saved["target_limit_seconds"] == 10800
 
-    # 2. Repeat poll is idempotent (already 10:00-22:30 + 4h)
+    # 2. A repeated poll changes nothing
     skip = asyncio.run(
-        psn_family.sync_holiday_window(600, 1350, use_weekend_limit=True, opener=opener, now=datetime(2026, 12, 21, 12, 0))
+        psn_family.sync_holiday_window(510, 1335, use_weekend_limit=True, opener=opener, now=datetime(2020, 12, 21, 12, 0))
     )
     assert skip["status"] == "skipped"
     assert skip["reason"] == "already_open"
 
-    # 3. Parent lock during 4h holiday keeps original_limit_seconds=7200
+    # 3. A parent lock on a holiday keeps the original limit
     lock_res = asyncio.run(
-        psn_family.lock_today_window(datetime(2026, 12, 22, 10, 0), opener=opener, now=datetime(2026, 12, 21, 14, 0))
+        psn_family.lock_today_window(datetime(2020, 12, 22, 10, 0), opener=opener, now=datetime(2020, 12, 21, 14, 0))
     )
     assert lock_res["status"] == "locked"
-    assert json.loads(restore_path.read_text())["original_limit_seconds"] == 7200
+    assert json.loads(restore_path.read_text())["original_limit_seconds"] == 5400
 
-    # 4. At curfew/restore, Monday restores BOTH 16:00-21:30 AND 2h (7200s)
+    # 4. At the restore, Monday gets its own hours and its own limit back
     restored = asyncio.run(
-        psn_family.restore_if_due(now=datetime(2026, 12, 22, 0, 10), opener=opener)
+        psn_family.restore_if_due(now=datetime(2020, 12, 22, 0, 10), opener=opener)
     )
     assert restored["status"] == "restored"
     assert not restore_path.exists()
-    assert playtime.weekly_schedule[0].window_start_minutes == 960
-    assert playtime.weekly_schedule[0].window_end_minutes == 1290
-    assert playtime.weekly_schedule[0].duration_seconds == 7200
+    assert playtime.weekly_schedule[0].window_start_minutes == 900
+    assert playtime.weekly_schedule[0].window_end_minutes == 1230
+    assert playtime.weekly_schedule[0].duration_seconds == 5400

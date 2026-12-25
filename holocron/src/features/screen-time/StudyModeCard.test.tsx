@@ -42,7 +42,7 @@ function mkChild(overrides: Partial<ScreenChild> = {}): ScreenChild {
 function mkStatus(): ScreenStatus {
   return {
     children: [mkChild()],
-    shared_devices: ['ps5_fe3a2a'],
+    shared_devices: ['ps5_a1b2c3'],
     shared_blocked: false,
     screens: [
       { key: 'gaming_pc', name: 'Gaming PC', curfew: '21:30', blocked: false, device_count: 1 },

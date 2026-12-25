@@ -3,7 +3,7 @@
 # Entries with kind: "exam" open afternoon wake without extending bedtime.
 holidays:
   - name: "Winter Break"
-    start: "2026-12-21"
+    start: "2026-12-23"
     end: "2027-01-05"
   - name: "Spring Break"
     start: "2027-03-01"

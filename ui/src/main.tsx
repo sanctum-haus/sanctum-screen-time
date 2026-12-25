@@ -5,7 +5,7 @@ import './app.css';
 import { App } from './App';
 import { adoptTokenFromHash } from './pairing';
 
-// Phone pairing (plan Task 5): a QR-opened URL carries #token=… — adopt it
+// Phone pairing: a QR-opened URL carries #token=… — adopt it
 // into storage and scrub it from the address bar before first render.
 adoptTokenFromHash();
 

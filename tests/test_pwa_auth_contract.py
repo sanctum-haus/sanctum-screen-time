@@ -4,22 +4,13 @@ The PWA is served unauthenticated (it is just a page); only /screen/* is
 guarded. So the page loads fine off-box and then its data calls fail — which is
 the worst shape of failure, because a parent sees a rendered dashboard.
 
-Scar (2026-09-13): nine call sites in pwa/ used a bare `fetch()` instead of the
-page's own `authedFetch`/`fetchJSON`, and five of those also skipped the
-`res.ok` check. The moment the tailnet forward became identity-carrying and
-/screen/* started demanding a token, those five resolved the **401 body** as if
-it were data:
+A bare `fetch()` in place of the page's own `authedFetch`/`fetchJSON` sends no
+token, and without a check of `res.ok` the page takes the **401 body** for data:
 
-  * `getHomeworkStatus()` read `.jordan.active` off `{"error":"unauthorized"}`,
-    got `undefined`, and took the else branch — so tapping "Mode devoirs" to
-    STOP homework mode started it for another 120 minutes.
-  * `getSchedule()` failed, `data.schedules` was undefined, and the Schedule tab
-    drew the module's hardcoded 21:30 default as though it were Jordan's real
-    curfew.
-
-index.html:1319-1322 already carried a comment saying ALL requests go through
-the wrapper "(the bug class the Contracts-at-the-Boundary rule warns about: a
-per-call header that one call forgets)". A comment is not a gate. This is.
+  * `getHomeworkStatus()` would read `undefined` and take the else branch, so a
+    tap on "Mode devoirs" to STOP homework mode would start it again.
+  * `getSchedule()` would fail, and the Schedule tab would draw the module's
+    21:30 default as though it were the real curfew.
 """
 import re
 from pathlib import Path

@@ -1,6 +1,6 @@
 /*
- * BudgetBar — daily screen budget for one kid (plan Task 3: budget bar
- * if configured). Fill color is STATUS, never decoration: accent while
+ * BudgetBar: daily screen budget for one kid (only if a budget
+ * is configured). Fill color is STATUS, never decoration: accent while
  * healthy, --warn past warn_at_pct, --bad when exhausted.
  */
 

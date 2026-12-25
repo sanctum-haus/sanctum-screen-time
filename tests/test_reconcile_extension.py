@@ -1,4 +1,4 @@
-"""Tests for the v4 Reconciler Extension (Task 6, rate-capped).
+"""Tests for the v4 Reconciler Extension (rate-capped).
 
 _reconcile_non_screens() extends the tri-state desired-vs-observed
 reconciliation from screens-only to shared devices + child enforce-MACs:
@@ -144,7 +144,7 @@ async def test_shared_fail_closed_after_grace(patched_module, monkeypatch):
 
 async def test_shared_fail_closed_partial_keeps_retrying(patched_module, monkeypatch):
     """A partial fail-closed pause must NOT set escalated=True — the next
-    pass retries the failed MAC(s) (2026-05-30 lesson, same as screens)."""
+    pass retries the failed MAC(s), same as screens."""
     st = patched_module
     _block_shared(st)
     st._config["shared_devices"]["test_console2"] = {
@@ -222,8 +222,7 @@ async def test_expired_hold_skipped_while_sibling_target_reenforced(patched_modu
 
 async def test_unobservable_macs_skip_never_drift(patched_module, monkeypatch):
     """A MAC absent from the /hosts snapshot observes None → skip, never
-    'allowed'. Sleeping devices drop out of the box inventory during curfew
-    (the 2026-06-09 storm class)."""
+    'allowed'. Sleeping devices drop out of the box inventory during curfew."""
     st = patched_module
     _block_shared(st)
     _fake_hosts(st, monkeypatch, {})  # console absent from snapshot
@@ -286,8 +285,8 @@ async def test_no_intent_skips_hosts_snapshot(patched_module, monkeypatch):
 
 async def test_reenforce_backoff_between_passes(patched_module, monkeypatch):
     """A target that refuses to converge is not hammered every pass —
-    exponential backoff (60s floor), same doctrine as the screens
-    reconciler's 2026-06-09 fix."""
+    exponential backoff (60s floor), same as the screens
+    reconciler."""
     st = patched_module
     _block_shared(st)
     _fake_hosts(st, monkeypatch, {SHARED_MAC: False})

@@ -1,11 +1,10 @@
-"""The suite never writes the live tree (2026-12-13).
+"""The suite never writes the live tree.
 
 tests/conftest.py rebinds _DRIFT_STATE_PATH to the sandbox and wraps
 _atomic_write_text so that a destination inside the real ~/.sanctum is refused
-before a byte is written. Before that, the reconciler tests wrote the live
-~/.sanctum/force-flow/drift_state.json as dan (mode 0600), and the daemon, which
-runs as sanctum, failed to read it at its next start (Errno 13, 8 times from
-2026-11-30 to 2026-12-11). These tests pin both halves of the fix.
+before a byte is written. A test that wrote the live drift_state.json as another
+user would stop the program from reading it at its next start. These tests pin
+both halves.
 """
 import os
 from pathlib import Path

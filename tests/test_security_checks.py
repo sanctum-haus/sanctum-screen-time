@@ -1,4 +1,4 @@
-"""Regression suite for Carbon-grade security audit (W2-S03, W2-S04, W2-S05, W2-S07)."""
+"""Security checks: who may call the program, and which files it trusts."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def load_pager_module():
 
 @pytest.fixture
 def st(patched_module, monkeypatch):
-    monkeypatch.setenv("SCREEN_CONTROL_TOKEN", "parent-secret-w2")
+    monkeypatch.setenv("SCREEN_CONTROL_TOKEN", "parent-secret")
     patched_module._auth_fail_log.clear()
     patched_module._auth_lockouts.clear()
     return patched_module
@@ -50,11 +50,11 @@ async def client(st, aiohttp_client):
     return await aiohttp_client(app)
 
 
-# ── W2-S03: Cross-Origin Loopback CSRF + DNS-Rebinding + Parent-Unlock Hardening ──
+# ── Cross-Origin Loopback CSRF + DNS-Rebinding + Parent-Unlock Hardening ──
 
 
 @pytest.mark.asyncio
-async def test_w2_s03_cross_origin_browser_csrf_blocked_on_loopback(client, st):
+async def test_cross_origin_browser_csrf_blocked_on_loopback(client, st):
     """A malicious website visited on the host Mac cannot POST to 127.0.0.1:4077."""
     for bad_headers in [
         {"Origin": "https://evil.example"},
@@ -73,7 +73,7 @@ async def test_w2_s03_cross_origin_browser_csrf_blocked_on_loopback(client, st):
 
 
 @pytest.mark.asyncio
-async def test_w2_s03_dns_rebinding_host_header_blocked_on_loopback(client):
+async def test_dns_rebinding_host_header_blocked_on_loopback(client):
     """DNS-rebinding (Host: evil.com hitting 127.0.0.1) is rejected for both GET and POST."""
     r_get = await client.get("/screen/status", headers={"Host": "rebind.attacker.com:4077"})
     assert r_get.status == 403
@@ -89,7 +89,7 @@ async def test_w2_s03_dns_rebinding_host_header_blocked_on_loopback(client):
 
 
 @pytest.mark.asyncio
-async def test_w2_s03_trusted_local_origins_and_bearer_token_still_allowed(client, st, tmp_path, monkeypatch):
+async def test_trusted_local_origins_and_bearer_token_still_allowed(client, st, tmp_path, monkeypatch):
     """Holocron/Vite loopback origins, Electron file://, and Bearer-token callers still pass."""
     p = tmp_path / "policy.json"
     p.write_text(json.dumps({"enabled": False}))
@@ -101,13 +101,13 @@ async def test_w2_s03_trusted_local_origins_and_bearer_token_still_allowed(clien
         {"Origin": "http://localhost:3333"},
         {"Origin": "file://"},
         {"Origin": "app://holocron"},
-        {"Origin": "https://remote.example", "Authorization": "Bearer parent-secret-w2"},
+        {"Origin": "https://remote.example", "Authorization": "Bearer parent-secret"},
     ]:
         r = await client.get("/screen/status", headers=ok_headers)
         assert r.status == 200, f"expected 200 for {ok_headers}"
 
 
-def test_w2_s03_parent_unlock_policy_fails_closed_on_corruption_or_symlink_or_world_writable(tmp_path, monkeypatch):
+def test_parent_unlock_policy_fails_closed_on_corruption_or_symlink_or_world_writable(tmp_path, monkeypatch):
     """Missing policy file = disabled (False); existing corrupt/symlink/0666 policy = fail-CLOSED (True)."""
     missing = tmp_path / "absent.json"
     monkeypatch.setattr(st_raw, "_PARENT_UNLOCK_POLICY", missing)
@@ -132,7 +132,7 @@ def test_w2_s03_parent_unlock_policy_fails_closed_on_corruption_or_symlink_or_wo
     assert st_raw._parent_unlock_enabled() is True
 
 
-def test_w2_s03_parent_unlock_state_rejects_inf_far_future_world_writable_and_symlink(tmp_path, monkeypatch):
+def test_parent_unlock_state_rejects_inf_far_future_world_writable_and_symlink(tmp_path, monkeypatch):
     """unlocked_until=inf / year-2099 / symlink / world-writable state cannot grant eternal unlock."""
     valid = tmp_path / "valid.json"
     valid.write_text(json.dumps({"unlocked_until": time.time() + 600}))
@@ -166,21 +166,21 @@ def test_w2_s03_parent_unlock_state_rejects_inf_far_future_world_writable_and_sy
     assert st_raw._parent_unlock_session_open() is False
 
 
-# ── W2-S04: PWA XSS & Auth Wrapper Enforcement ──
+# ── PWA XSS & Auth Wrapper Enforcement ──
 
 
-def test_w2_s04_pwa_escape_html_escapes_quotes_and_no_bare_fetch_remains():
+def test_pwa_escape_html_escapes_quotes_and_no_bare_fetch_remains():
     pwa_index = (Path(__file__).resolve().parent.parent / "pwa" / "index.html").read_text(encoding="utf-8")
     assert "&quot;" in pwa_index and "&#39;" in pwa_index, "escapeHtml must escape quotes for attribute contexts"
     assert "fetch(`/host/" not in pwa_index, "toggleDevice must not use unauthenticated bare fetch()"
     assert "data-screen-key=" in pwa_index, "screen key must use data attribute instead of inline JS string interpolation"
 
 
-# ── W2-S05: MAC Validation on /screen/assign + /screen/guest/*, 0600 DB/State, & Symlink Refusal ──
+# ── MAC Validation on /screen/assign + /screen/guest/*, 0600 DB/State, & Symlink Refusal ──
 
 
 @pytest.mark.asyncio
-async def test_w2_s05_assign_and_guest_endpoints_validate_mac(client, st):
+async def test_assign_and_guest_endpoints_validate_mac(client, st):
     for bad_mac in ["not-a-mac", "AA:BB:CC", "AA:BB:CC:DD:EE:GG", "11:22:33:00:0A:10;rm"]:
         r1 = await client.post(
             "/screen/assign",
@@ -207,7 +207,7 @@ async def test_w2_s05_assign_and_guest_endpoints_validate_mac(client, st):
     assert body["mac"] == "AA:BB:CC:DD:EE:99"
 
 
-def test_w2_s05_console_secret_loaders_refuse_symlinks(tmp_path, monkeypatch):
+def test_console_secret_loaders_refuse_symlinks(tmp_path, monkeypatch):
     """Symlinked token/session files in state dir must be refused and never read."""
     real_secret = tmp_path / "real_secret.json"
     real_secret.write_text(json.dumps({
@@ -241,7 +241,7 @@ def test_w2_s05_console_secret_loaders_refuse_symlinks(tmp_path, monkeypatch):
     assert xbox_family._pending_session() == (cand_link, None)
 
 
-def test_w2_s05_db_heartbeat_yaml_log_and_pager_state_enforce_0600_and_refuse_symlinks(st, tmp_path, monkeypatch):
+def test_db_heartbeat_yaml_log_and_pager_state_enforce_0600_and_refuse_symlinks(st, tmp_path, monkeypatch):
     # DB_PATH created 0600 and refuses symlinks
     db_mode = os.stat(st.DB_PATH).st_mode & 0o777
     assert db_mode == 0o600
@@ -274,11 +274,11 @@ def test_w2_s05_db_heartbeat_yaml_log_and_pager_state_enforce_0600_and_refuse_sy
     assert pager.load_state(str(pager_real)) == {"last_alert_ts": 123.0}
 
 
-# ── W2-S07: Subprocess Lifecycle & _cancel_loop Cleanup ──
+# ── Subprocess Lifecycle & _cancel_loop Cleanup ──
 
 
 @pytest.mark.asyncio
-async def test_w2_s07_cancel_loop_cancels_parachute_selftest_and_reaps_subprocess(st, monkeypatch):
+async def test_cancel_loop_cancels_parachute_selftest_and_reaps_subprocess(st, monkeypatch):
     """_cancel_loop awaits parachute_selftest_task and _fwblock_ssh kills/waits child on cancel."""
     killed = {"called": False, "waited": False}
 

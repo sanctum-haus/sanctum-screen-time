@@ -27,7 +27,7 @@ CONSOLE_WIFI = "2C:54:91:00:0A:12"
 CONSOLE_ETH = "2C:54:91:00:0A:10"     # silent twin, no hostname, two below
 TV_MAC = "90:48:6C:00:0A:10"
 PRINTER_MAC = "AA:BB:CC:00:0B:00"
-STRANGER = "F6:2A:B9:00:0A:10"        # private MAC, genuinely unknown
+STRANGER = "02:00:00:00:0A:17"        # private MAC, genuinely unknown
 
 
 def _host(mac, name="", vendor="", online=True, ip="192.0.2.50"):
@@ -45,9 +45,9 @@ def haus(patched_module, monkeypatch):
             "macs": [CONSOLE_WIFI],
             "hostname_patterns": ["xboxone"],
             "schedule": {
-                "weekday": {"curfew": "21:30", "wake": "10:00"},
-                "weekend": {"curfew": "22:30", "wake": "10:00"},
-                "holiday": {"curfew": "23:00", "wake": "10:00"},
+                "weekday": {"curfew": "20:30", "wake": "09:00"},
+                "weekend": {"curfew": "22:00", "wake": "09:00"},
+                "holiday": {"curfew": "22:15", "wake": "09:00"},
             },
         },
     }
@@ -154,8 +154,8 @@ class TestSharedDeviceLifecycle:
 
     async def test_nameless_family_tv_is_not_guest_quarantined_during_curfew(self, haus):
         """An unrecognised device seen during curfew is MAC-paused as a
-        presumed friend's phone. A family TV that advertises no name used to
-        land there — blocked, with a critical alert to a parent, every night."""
+        presumed guest's phone. A family TV that advertises no name must not
+        land there."""
         st = haus
         block_mac, _ab, ctx = _mocks(st)
         with patch.object(st, "_is_any_child_curfew_active", return_value=True):
@@ -169,7 +169,7 @@ class TestSharedDeviceLifecycle:
         block_mac, _ab, ctx = _mocks(st)
         with patch.object(st, "_is_any_child_curfew_active", return_value=True):
             await _join(st, ctx,
-                        [_host(PRINTER_MAC, "Brother MFC-L8900CDW",
+                        [_host(PRINTER_MAC, "Brother MFC-1234",
                                "CLOUD NETWORK TECHNOLOGY")])
         assert PRINTER_MAC not in _all_blocked(block_mac)
         assert PRINTER_MAC not in st._guest_devices

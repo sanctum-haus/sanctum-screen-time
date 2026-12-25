@@ -1,4 +1,4 @@
-//! Enforcement boundary (plan Task 4).
+//! Enforcement boundary.
 //!
 //! [`Enforcer`] is the platform seam: the loop decides via the pure policy
 //! state machine ([`crate::policy::decide`]) and enforces ONLY through this

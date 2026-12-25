@@ -1,5 +1,5 @@
 /*
- * Devices screen behavior tests (Task 4 gate).
+ * Devices screen behavior tests.
  *
  * Same in-test engine pattern as Home.test: demo/fixtures.ts (typed
  * against src/types.ts) serves GET /screen/status + /screen/coverage and
@@ -183,10 +183,10 @@ describe('rendering from status + coverage', () => {
       'Ordi de la famille',
     );
     // Kids' devices (coverage rows with an owner) — badges only.
-    expect(screen.getByTestId(`kid-device-FA:CE:DE:CA:CA:01`).textContent).toContain(
+    expect(screen.getByTestId(`kid-device-02:00:00:00:00:01`).textContent).toContain(
       "Téléphone d'Alex",
     );
-    expect(screen.getByTestId(`kid-device-FA:CE:DE:CA:CA:02`).textContent).toContain(
+    expect(screen.getByTestId(`kid-device-02:00:00:00:00:02`).textContent).toContain(
       'Tablette de Sam',
     );
   });
@@ -205,7 +205,7 @@ describe('rendering from status + coverage', () => {
 
   it('the stale-mirror fixture reads «miroir ⚠︎ périmé»', async () => {
     await renderDevices();
-    const samTablet = screen.getByTestId('kid-device-FA:CE:DE:CA:CA:02');
+    const samTablet = screen.getByTestId('kid-device-02:00:00:00:00:02');
     expect(samTablet.textContent).toContain('miroir ⚠︎ périmé');
     const tv = screen.getByTestId('device-salon_tv');
     expect(tv.textContent).toContain('réseau ✓');

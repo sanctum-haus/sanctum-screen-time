@@ -29,8 +29,7 @@ def _seed_flow_minutes(st, category, minutes, mac=JORDAN_PHONE):
         # put most buckets in YESTERDAY during the first hour of a new day, so
         # the daily aggregation (activity/aggregator.py: minute_bucket >= local
         # midnight, no upper bound) saw almost nothing and this suite went red
-        # every night between 00:00 and ~01:00 — which blocks the deploy gate
-        # that runs it. Found 2026-09-13 00:05 by exactly that refusal.
+        # every night between 00:00 and ~01:00.
         base = int(datetime.now().replace(hour=0, minute=0, second=0,
                                           microsecond=0).timestamp() // 60)
         rows = [(base + i, mac, category, 60, 0, 0, "firewalla-flow")

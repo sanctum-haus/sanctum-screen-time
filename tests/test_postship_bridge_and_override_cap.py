@@ -1,11 +1,11 @@
-"""Tests for the 2026-07-17 post-ship fixes.
+"""Tests for the limit of an override and for the retry of a bridge call.
 
 1. _restore_overrides clamps foreign/v3 rows that exceed override_max_minutes
-   (the 12h migrated override that kept a console un-curfewed).
+   (a migrated 12h override).
 2. _bridge_request retries transient connect-class failures once before
    scoring the circuit breaker (EADDRNOTAVAIL / TimeoutError burst flaps).
 3. Unblock never plants a multi-hour re-enforce skip that can suppress the
-   next curfew (2026-07-24 Den Room Apple TV E2E).
+   next curfew.
 """
 from __future__ import annotations
 
@@ -79,10 +79,10 @@ def test_restore_still_prunes_expired(patched_module):
     assert _db_expiry("stale_target") is None
 
 
-# ── 1b. Unblock must not skip the next curfew (2026-07-24) ───────────────
+# ── 1b. Unblock must not skip the next curfew ────────────────────────────
 
 def test_apply_unblock_override_outside_curfew_plants_nothing(patched_module, monkeypatch):
-    """Pre-curfew E2E unblock (the 22:13 Den ATV path) must not invent a
+    """A pre-curfew unblock must not invent a
     multi-hour override that suppresses 23:00."""
     st = patched_module
     st._init_db()
@@ -249,8 +249,7 @@ async def test_non_transient_failure_not_retried(bridge_env):
 
 
 # ── 3. Wake guard: a MAC held by another target must not be unpaused ─────
-# Regression for 2026-07-18 09:00: shared wake unpaused the PS5 MAC while
-# the ps5 screen curfew ran until 10:00 (reconciler re-blocked ~32s later).
+# The shared wake must not unpause a console while its own curfew still runs.
 
 PS5_MAC = "2C:9E:00:00:0A:10"
 
@@ -302,9 +301,8 @@ def test_mac_held_elsewhere_fails_closed_on_db_error(patched_module, monkeypatch
 
 
 # ── 4. Orphaned schedule-hold sweep (reaper) ─────────────────────────────
-# Regression for 2026-07-18: the v3-migrated curfew hold on `jordan` (a
-# member with no macpause devices) was unreachable by every wake branch —
-# status showed him blocked forever with curfew_active False.
+# A curfew hold on a member with no macpause devices is not reachable by any
+# wake branch, so the status would show the member blocked forever.
 
 
 @pytest.mark.asyncio

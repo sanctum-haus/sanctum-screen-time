@@ -2,8 +2,7 @@
 <!--
   Off-box liveness pager for sanctum-screen-time.
 
-  RUN THIS ON A HOST THAT IS *NOT* THE MINI (a second always-on Mac). A pager
-  that dies with the host it watches is useless.
+  Run this on a second Mac that is always on, not on the Mac that it watches.
 
   Edit the two paths + (optionally) NOTIFY_URL before loading, then:
     cp com.sanctum.screen-liveness-pager.plist.example \
@@ -27,10 +26,10 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>SCREEN_LIVENESS_URL</key>
-        <string>http://haus.haus.tailnet.ts.net:4077/screen/liveness</string> <!-- ip-allow: stable MagicDNS anchor; edit per deployment -->
-        <!-- For full powered-off-Mini coverage, point this at an OFF-MINI sink. -->
+        <string>http://REPLACE-WITH-YOUR-MAC:4077/screen/liveness</string>
+        <!-- An alert that must arrive while that Mac is off needs another address here. -->
         <key>NOTIFY_URL</key>
-        <string>http://haus.haus.tailnet.ts.net:4077/notify</string> <!-- ip-allow: stable MagicDNS anchor; edit per deployment -->
+        <string>http://REPLACE-WITH-YOUR-MAC:4077/notify</string>
         <key>STALE_AFTER_SECONDS</key>
         <string>600</string>
     </dict>

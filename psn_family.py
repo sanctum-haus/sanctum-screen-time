@@ -867,7 +867,7 @@ def _limit_on(playtime, weekday: int) -> int | None:
 
 
 def _weekend_limit_seconds(playtime) -> int | None:
-    """Return Sony PSN's own Saturday/Sunday daily cap in seconds (e.g. 14400 = 4h)."""
+    """Return Sony PSN's own Saturday/Sunday daily cap in seconds (10800 = 3 h)."""
     vals = []
     for wd in (5, 6):
         lim = _limit_on(playtime, wd)
@@ -1274,10 +1274,10 @@ def plan_holiday_window(
     """Decide a one-day PlayStation holiday-window (and weekend daily cap) alignment.
 
     Sony PSN Family only holds a static Mon-Sun weekly schedule, so school
-    holidays on weekdays inherit the school-day start (e.g. 16:00), end
-    (e.g. 21:30), and daily cap (e.g. 2h). This widens today's playable hours
-    to cover [want_start, want_end) (e.g. 10:00-22:30) and, when requested,
-    raises today's daily limit to Sony's weekend cap (e.g. 4h), then schedules
+    holidays on weekdays inherit the school-day start, end, and daily cap.
+    This widens today's playable hours to cover [want_start, want_end)
+    (for example 08:30-22:15) and, when requested,
+    raises today's daily limit to Sony's weekend cap, then schedules
     automatic restore of the standing weekday hours and limit at ``want_end``
     (or 00:05 next day if midnight). Never widens after ``want_end`` has passed.
     """

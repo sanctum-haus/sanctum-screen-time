@@ -1,11 +1,10 @@
-"""Block-verify truth semantics — fixes for the 2026-06-09 escalation storm.
+"""Block-verify truth semantics.
 
-Root cause (live, confirmed on the box): the kids' devices SLEEP during curfew,
-so Firewalla's host inventory drops them and the bridge's GET /host/:mac
-returned 404 — which `_host_blocked` read as "not blocked". Meanwhile the
-mac-block policy WAS active on the box (the pause POST's own closed-loop verify
-said `verified:true`). Result: false BLOCK DRIFT → re-create ("Policy already
-exists") → dead-SSH fallback noise → BLOCK ESCALATION, every tick, all night.
+Devices SLEEP during a curfew, so Firewalla's host inventory drops them and the
+bridge's GET /host/:mac answers 404, which must not read as "not blocked": the
+mac-block policy IS active on the box (the pause POST's own closed-loop verify
+says `verified:true`). Else each tick gives a false BLOCK DRIFT, a re-create
+("Policy already exists") and a BLOCK ESCALATION, all night.
 
 The contract this file pins down:
   1. `_block_mac`/`_unblock_mac` TRUST the POST's closed-loop `verified:true`
@@ -17,12 +16,11 @@ The contract this file pins down:
      ongoing convergence).
   4. "Screen-time enforcement DOWN" criticals get a re-alert cooldown: a
      flapping bridge fires ONE critical, then demotes to warn until the
-     cooldown lapses (the 2026-06-08 storm paged 39 criticals in a day).
+     cooldown lapses.
 
 Runs standalone (`python3 test_block_verify_semantics.py`) AND under pytest.
-Per the "Contracts at the Boundary" doctrine the stub bridge reproduces the
-REAL bridge's observed responses (404 body shape, verified field) — not a
-convenient fiction.
+The stub bridge reproduces the REAL bridge's observed responses (404 body
+shape, verified field), not a convenient fiction.
 """
 import asyncio
 import os
@@ -152,7 +150,7 @@ def _reset_module(token_file=None, url=None):
 # ── 1. POST verified:true is trusted — no GET re-verify, no retry ────────────
 
 def test_block_trusts_post_verified_and_skips_get_reverify():
-    """The live storm: device asleep (GET /host 404) but pause POST verified
+    """A device asleep (GET /host 404), but the pause POST verified
     the mac-block against the box policy list. _block_mac must succeed on the
     POST alone — one POST, zero GET re-verifies, no drift retry."""
     async def scenario():
@@ -164,7 +162,7 @@ def test_block_trusts_post_verified_and_skips_get_reverify():
                 res = await st._block_mac(s, "48:F1:EB:00:0A:10", reason="test")
             assert res is not None, (
                 "verified:true POST must be a terminal success — got None "
-                "(the 2026-06-09 every-tick escalation storm)")
+                "(each tick would escalate again)")
             assert state["pauses"] == 1, (
                 f"expected exactly 1 pause POST (no drift retry), got {state['pauses']}")
             assert state["host_gets"] == 0, (

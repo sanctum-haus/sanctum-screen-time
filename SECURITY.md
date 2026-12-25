@@ -18,5 +18,5 @@ The [security page of the organisation](https://github.com/sanctum-haus/.github/
 ## Good to know
 
 - The program listens only on your own computer, until you change `--host`.
-- A call from another computer needs the token. After 6 wrong tries in 1 minute, that computer waits 5 minutes.
+- A call from another computer needs the token. After 6 wrong tries in 1 minute, each wrong try from that computer gets the answer `429` for 5 minutes. The right token still works.
 - Keep `devices.yaml`, `holidays.yaml` and the token out of git. `.gitignore` already leaves them out.

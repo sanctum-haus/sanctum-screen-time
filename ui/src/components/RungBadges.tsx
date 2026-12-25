@@ -1,5 +1,5 @@
 /*
- * RungBadges — enforcement-ladder coverage for one device (plan Task 4):
+ * RungBadges — enforcement-ladder coverage for one device:
  * réseau ✓ / miroir ✓|⚠︎ périmé / agent ✓|—. Colors are STATUS, never
  * decoration: ok --ok, stale --warn, missing/unknown --unknown.
  */

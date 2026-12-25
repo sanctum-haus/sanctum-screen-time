@@ -1,5 +1,5 @@
 /*
- * Demo server contract tests (Task 2 gate) — tests the REAL boundary:
+ * Demo server contract tests. They test the REAL boundary:
  * spawns `node demo/server.mjs` as a subprocess (env parsing included)
  * and speaks HTTP to it, exactly like vite dev/preview, Playwright smoke,
  * and the docs screenshot pipeline will.
@@ -8,7 +8,7 @@
  *  - payload shapes match src/types.ts (compile-time via fixtures.ts +
  *    runtime spot checks here)
  *  - deterministic clock: DEMO_NOW pin → byte-identical responses
- *  - placeholder family only: Alex + Sam, MACs FA:CE:DE:CA:CA:xx
+ *  - placeholder family only: Alex + Sam, MACs 02:00:00:00:00:xx
  *  - mutations flip state honestly (pause → hold visible in status)
  *  - ?inject=502|partial|slow behave per spec and NEVER mutate state
  */
@@ -149,7 +149,7 @@ describe('GET /screen/status — fixture family', () => {
     const macs = raw.match(/\b[0-9A-F]{2}(:[0-9A-F]{2}){5}\b/g) ?? [];
     expect(macs.length).toBeGreaterThan(0);
     for (const mac of macs) {
-      expect(mac).toMatch(/^FA:CE:DE:CA:CA:\d{2}$/);
+      expect(mac).toMatch(/^02:00:00:00:00:\d{2}$/);
     }
   });
 });
@@ -163,7 +163,7 @@ describe('GET /screen/coverage', () => {
     expect(body.devices.length).toBe(6);
     const rungs = new Set(['ok', 'stale', 'missing', 'unknown']);
     for (const d of body.devices) {
-      expect(d.target).toMatch(/^FA:CE:DE:CA:CA:\d{2}$/);
+      expect(d.target).toMatch(/^02:00:00:00:00:\d{2}$/);
       expect(rungs.has(d.network)).toBe(true);
       expect(rungs.has(d.mirror)).toBe(true);
       expect(rungs.has(d.agent)).toBe(true);
@@ -392,7 +392,7 @@ describe('transport hygiene', () => {
   });
 });
 
-describe('GET /screen/schedule — the 4-layer read (Task 4)', () => {
+describe('GET /screen/schedule — the 4-layer read', () => {
   it('serves the 4 layers per kid with the effective weekend layer', async () => {
     const res = await get('/screen/schedule');
     expect(res.status).toBe(200);

@@ -10,7 +10,7 @@ Two contracts proven here:
      real once-per-day block guard.
 
 These run the REAL _poll_activity_once / _activity_on_hard_stop through the real
-sqlite + real connector (Contracts sub-rule 3: don't mock cheap boundaries). The
+sqlite + real connector (a cheap boundary is not mocked). The
 ONLY mock is _block_services itself — it is the assertion target ("was actuation
 called?"), and it is the one boundary that would hit the live Firewalla.
 """

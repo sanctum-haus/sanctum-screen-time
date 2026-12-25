@@ -46,15 +46,15 @@ test("normalizePid rejects empty and malformed values", () => {
   assert.equal(normalizePid(0), null);
 });
 
-// ── release ownership (2026-12-09): the same rule as the hub's bridge ─────────
+// ── release ownership ─────────────────────────────────────────────────────────
 // Records are shaped as the box stores them: Policy.js drops a string `tag` and adds
 // `timestamp`, so the old fixtures (tag: "screen-time-pause", no timestamp) never
 // existed on a box.
 
-const M = "3C:8C:F8:00:0A:10";
+const M = "00:00:00:00:0A:14";
 const BEFORE = "1790000000.25";   // 2026-09-21: before the cutoff
 const AFTER = 1797500000;         // 2026-12-17 04:33 EST: after it
-// As the box stores a pause (a live one, 2026-12-09): it adds dnsmasq_only=false,
+// As the box stores a pause: it adds dnsmasq_only=false,
 // activatedTime and hit statistics.
 const pauseLegacy = (pid, extra = {}) => ({ type: "mac", target: M, action: "block", direction: "bidirection", pid, timestamp: BEFORE, activatedTime: BEFORE, lastActivatedTime: BEFORE, dnsmasq_only: false, hitCount: "3", lastHitTs: "1", lastHitFlow: "{}", trust: "true", upnp: "false", ...extra });
 const pauseStamped = (pid, extra = {}) => ({ ...pauseLegacy(pid), sanctum_owner: "screen-time", timestamp: AFTER, ...extra });
@@ -87,8 +87,8 @@ test("cleanupScreenTimePauseRules keeps deleting valid policies past malformed o
   const result = await cleanupScreenTimePauseRules({
     mac: M,
     policies: [pauseStamped(""), pauseStamped("21"), pauseLegacy(22), pauseLegacy(23, { timestamp: AFTER })],
-    // The box's netbot.js reads value.policyID (string) — sending {pid} was
-    // the 2026-06-07 "invalid policy" bug. Assert the REAL consumer contract.
+    // The box's netbot.js reads value.policyID (string); it answers {pid} with
+    // "invalid policy". Assert the REAL consumer contract.
     sendCmd: async (_item, value) => {
       deleted.push(value.policyID);
     },
@@ -173,24 +173,8 @@ test("unstampedCutoff reads SANCTUM_FW_UNSTAMPED_CUTOFF, else the default", () =
   assert.equal(unstampedCutoff({ SANCTUM_FW_UNSTAMPED_CUTOFF: "soon" }), UNSTAMPED_CUTOFF_DEFAULT);
 });
 
-test("same stamp and cutoff as the hub's bridge (sanctum-rs policy.rs)", (t) => {
-  const fs = require("node:fs");
-  const os = require("node:os");
-  const path = require("node:path");
-  const src = path.join(os.homedir(), "Projects/sanctum-rs/services/sanctum-firewalla/src/policy.rs");
-  if (!fs.existsSync(src) || !fs.readFileSync(src, "utf8").includes("UNSTAMPED_CUTOFF_DEFAULT")) {
-    t.skip("the hub bridge source with the stamp is not on this machine");
-    return;
-  }
-  const text = fs.readFileSync(src, "utf8");
-  assert.ok(text.includes(`pub const OWNER_FIELD: &str = "${OWNER_FIELD}";`));
-  assert.ok(text.includes(`pub const OWNER_SCREEN_TIME: &str = "${OWNER_SCREEN_TIME}";`));
-  const rustCutoff = String(UNSTAMPED_CUTOFF_DEFAULT).replace(/\B(?=(\d{3})+(?!\d))/g, "_");
-  assert.ok(text.includes(`pub const UNSTAMPED_CUTOFF_DEFAULT: i64 = ${rustCutoff};`));
-});
-
-// ── policy:create idempotency (2026-06-09 storm: "Policy already exists" was
-//    treated as a hard failure → dead-SSH fallback noise / 500'd /rules) ─────
+// ── policy:create idempotency: "Policy already exists" is no hard failure, so
+//    no SSH fallback and no 500 from /rules ─────
 
 test("isAlreadyExistsError matches the box's create-conflict in its real shapes", () => {
   assert.equal(isAlreadyExistsError(new Error("Policy already exists")), true);
@@ -224,21 +208,21 @@ test("listWinddownQosPids matches only our tagged qos rules for the MAC", () => 
     [
       // ours, this MAC → matched (app_name is the marker that PERSISTS on
       // the box — Policy.js deletes non-array `tag` fields)
-      { type: "mac", target: "3C:8C:F8:00:0A:10", action: "qos", app_name: "screen-time-winddown", pid: "31" },
+      { type: "mac", target: "00:00:00:00:0A:14", action: "qos", app_name: "screen-time-winddown", pid: "31" },
       // ours, other MAC → not this device's
       { type: "mac", target: "AA:BB:CC:DD:EE:99", action: "qos", app_name: "screen-time-winddown", pid: "32" },
       // PARENT-made qos rule on the same MAC — must never be cleaned by us
-      { type: "mac", target: "3C:8C:F8:00:0A:10", action: "qos", rateLimit: 5, pid: "33" },
+      { type: "mac", target: "00:00:00:00:0A:14", action: "qos", rateLimit: 5, pid: "33" },
       // our pause rule (different feature) → untouched by unthrottle
-      { type: "mac", target: "3C:8C:F8:00:0A:10", action: "block", tag: "screen-time-pause", pid: "34" },
+      { type: "mac", target: "00:00:00:00:0A:14", action: "block", tag: "screen-time-pause", pid: "34" },
       // malformed pid → skipped, reported
-      { type: "mac", target: "3C:8C:F8:00:0A:10", action: "qos", app_name: "screen-time-winddown", pid: "" },
+      { type: "mac", target: "00:00:00:00:0A:14", action: "qos", app_name: "screen-time-winddown", pid: "" },
     ],
-    "3C:8C:F8:00:0A:10"
+    "00:00:00:00:0A:14"
   );
   assert.deepEqual(result.deletions, [31]);
   assert.deepEqual(result.skipped, [
-    { pid: "", target: "3C:8C:F8:00:0A:10", tag: "screen-time-winddown" },
+    { pid: "", target: "00:00:00:00:0A:14", tag: "screen-time-winddown" },
   ]);
 });
 
@@ -246,8 +230,8 @@ test("listWinddownQosPids ignores rules whose app_name marker is missing", () =>
   // If the box ever strips app_name too, we must FAIL SAFE: better to leave a
   // throttle to its expire than to sweep a parent's hand-made rule.
   const result = listWinddownQosPids(
-    [{ type: "mac", target: "3C:8C:F8:00:0A:10", action: "qos", rateLimit: 1, pid: "40" }],
-    "3C:8C:F8:00:0A:10"
+    [{ type: "mac", target: "00:00:00:00:0A:14", action: "qos", rateLimit: 1, pid: "40" }],
+    "00:00:00:00:0A:14"
   );
   assert.deepEqual(result.deletions, []);
 });
@@ -256,7 +240,7 @@ test("listWinddownQosPids ignores rules whose app_name marker is missing", () =>
 //    Sending an absolute epoch (what every Sanctum caller does) never expires
 //    naturally AND — with autoDeleteWhenExpires — overflows PM2's setTimeout
 //    (epoch*1000 ≫ 2^31-1 ms) so Node fires the delete IMMEDIATELY: rules
-//    vanished at creation (2026-06-10). The bridge owns the conversion. ──────
+//    vanish at creation. The bridge owns the conversion. ─────────────────────
 
 test("expireEpochToDuration converts a future epoch to remaining seconds", () => {
   const nowS = Math.floor(Date.now() / 1000);
@@ -291,9 +275,8 @@ test("blockedMacSet derives active mac-blocks from the policy list alone", () =>
   assert.equal(s.size, 1);
 });
 
-// ── batch deletes: the 07:00 wake stampede fix (2026-06-11). Wake cleanup
-//    deleted ~33 rules per screen as SEQUENTIAL policy:delete round-trips —
-//    the burst overwhelmed the box API every morning (one critical/day).
+// ── batch deletes: the end of a curfew deletes ~33 rules per screen. As
+//    SEQUENTIAL policy:delete round-trips they overwhelm the box API.
 //    policy:batch does a chunk per encipher message. ─────────────────────────
 
 test("batchDeletePolicyIds chunks and aggregates via policy:batch", async () => {
@@ -382,7 +365,7 @@ test("mergeHostTags is additive by default — unions with existing, dedupes, so
 });
 
 test("mergeHostTags replace=true sets the exact set (drops prior memberships)", () => {
-  // the Mercer-Asus fix: was in junk group 23, replace -> exactly [28]
+  // a device in a wrong group (23): replace -> exactly [28]
   assert.deepEqual(mergeHostTags([23], [28], true), [28]);
 });
 
@@ -393,7 +376,7 @@ test("mergeHostTags coerces/filters junk in either list and stays stable", () =>
 });
 
 
-// ── 2026-12-10: what a curfew switched on, a release switches back off ─────────
+// ── What a curfew switched on, a release switches back off ─────────────────────
 
 test("a disabled device block holds nothing", () => {
   const raw = { policies: [

@@ -1,7 +1,7 @@
 """Integration tests for FirewallaBridgeConnector — byte-delta baseline.
 
 The connector is mocked against a synthetic /hosts response that mimics
-the shape the bridge returns post-Phase 2 flowsummary additions.
+the shape that the bridge returns.
 """
 
 from __future__ import annotations

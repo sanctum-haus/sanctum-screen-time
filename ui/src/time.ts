@@ -1,5 +1,5 @@
 /*
- * Time helpers — engine parity + Intl display (spec §P2: `Intl` everywhere).
+ * Time helpers — engine parity + Intl display (`Intl` everywhere).
  *
  * The engine emits `datetime.now().isoformat()` — LOCAL time, no offset.
  * These helpers keep that convention for optimistic values and format

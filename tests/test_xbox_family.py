@@ -172,8 +172,8 @@ def test_schedule_day_is_read():
         "enabled": True,
         "dailyRestrictions": {
             "saturday": {
-                "allowance": 4 * 60 * 60 * 1000,
-                "allottedIntervals": [{"begin": "10:00:00", "end": "23:00:00"}],
+                "allowance": 3 * 60 * 60 * 1000,
+                "allottedIntervals": [{"begin": "09:30:00", "end": "22:00:00"}],
             }
         },
     }
@@ -182,7 +182,7 @@ def test_schedule_day_is_read():
     assert row["blocked"] is False
     assert row["reason"] == "within_limit"
     assert row["name"] == "Jordan Mercer"
-    assert row["remaining_seconds"] == 150 * 60
+    assert row["remaining_seconds"] == 90 * 60
 
 
 def test_write_methods_are_refused():

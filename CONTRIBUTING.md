@@ -15,7 +15,7 @@ The tests need no router and no network. Please add 1 for each change.
 
 This program is about families. So a check stops each pull request that holds:
 
-- a real device address. Use `02:00:00:XX:XX:XX` or `FA:CE:DE:CA:CA:XX`
+- a real device address. Use `02:00:00:XX:XX:XX`
 - a real network address. Use `192.0.2.X`
 - a real name, a home folder, a database file, or a key
 

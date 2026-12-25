@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sync-to-docs.sh — copy the deterministic docs screenshots (Task 8 pipeline
+# sync-to-docs.sh: copy the deterministic docs screenshots (pipeline
 # output in out/) into the sanctum-docs Parents' Guide images tree.
 #
 # Usage:
@@ -15,7 +15,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_DIR="$SCRIPT_DIR/out"
-DEST_DIR="${SANCTUM_DOCS_SHOTS_DIR:-$SCRIPT_DIR/../../../sanctum-docs/src/content/docs/parents-guide/images/shots}"
+DEST_DIR="${SANCTUM_DOCS_SHOTS_DIR:?set SANCTUM_DOCS_SHOTS_DIR to the folder for the pictures}"
 
 if [ ! -d "$SRC_DIR" ]; then
   echo "ERROR: source dir not found: $SRC_DIR" >&2

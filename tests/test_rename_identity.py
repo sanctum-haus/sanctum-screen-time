@@ -27,9 +27,9 @@ def den_screen(patched_module):
                 "also_known_as": ["First Floor Apple TV"],
                 "macs": [DEN_MAC],
                 "schedule": {
-                    "weekday": {"curfew": "23:00", "wake": "10:00"},
-                    "weekend": {"curfew": "23:00", "wake": "10:00"},
-                    "holiday": {"curfew": "23:00", "wake": "10:00"},
+                    "weekday": {"curfew": "22:00", "wake": "08:30"},
+                    "weekend": {"curfew": "22:00", "wake": "08:30"},
+                    "holiday": {"curfew": "22:00", "wake": "08:30"},
                 },
                 "mode": "services",
             },
@@ -93,7 +93,7 @@ def test_owner_match_uses_also_known_as_on_rename(patched_module):
                 "personal_devices": [
                     {
                         "name": "Jordan's iPhone",
-                        "also_known_as": ["Jordan Phone", "Al's iPhone"],
+                        "also_known_as": ["Jordan Phone", "JJ's iPhone"],
                         "mac": "AA:BB:CC:DD:EE:01",
                     }
                 ],
@@ -102,7 +102,7 @@ def test_owner_match_uses_also_known_as_on_rename(patched_module):
         "screens": {},
         "shared_devices": {},
     }
-    owner, mac = st._find_owner_by_hostname("Al's iPhone")
+    owner, mac = st._find_owner_by_hostname("JJ's iPhone")
     assert owner == "jordan"
     assert (mac or "").upper() == "AA:BB:CC:DD:EE:01"
 

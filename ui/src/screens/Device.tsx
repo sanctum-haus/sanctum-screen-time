@@ -1,5 +1,5 @@
 /*
- * Devices — per-screen rows (plan Task 4): HoldBadge («Bloqué manuellement
+ * Devices — per-screen rows: HoldBadge («Bloqué manuellement
  * par papa · expire à 10 h 00»), RungBadges per underlying device
  * (réseau / miroir / agent), block/unblock, and the slow-lane action
  * (POST /screen/slowlane {target, mbit, duration_minutes}, DELETE to lift).

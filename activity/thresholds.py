@@ -162,9 +162,9 @@ def divided_attention_decision(
     notice for a NEW episode read?
 
     This answers for one instant. It is true on every tick for as long as the
-    overlap lasts, so it must not be dispatched or counted directly: until
-    2026-12-11 it was, and one afternoon of overlap became 162 parent notices
-    and 162 "events". Whether a tick opens an episode, continues one or is
+    overlap lasts, so it must not be dispatched or counted directly: one long
+    overlap would become a notice and an "event" on every tick.
+    Whether a tick opens an episode, continues one or is
     due a reminder is decided by divided_attention_step, which is what the
     engine calls.
 
@@ -247,8 +247,7 @@ def divided_attention_step(
       0 = none), measured from the last notice;
     * it ends once the overlap has been absent for ``episode_gap_minutes``
       (default 15). A shorter pause changes nothing, and does not restart the
-      reminder clock. The gap comes from the ledger: in 26 days of real use,
-      25 pauses lasted 5 to 15 minutes and only 4 lasted 15 to 30.
+      reminder clock. Most pauses in real use are shorter than that.
 
     Pure: the caller passes the clock and the stored episode, and keeps what
     comes back. When the notice in ``decision`` could not be handed over, the

@@ -1,4 +1,4 @@
-"""Holocron-facing screen routes (2026-06-11): compat, app-usage, wind-down.
+"""Holocron-facing screen routes: compat, app-usage, wind-down.
 
 The Holocron panel must never hold the Firewalla bridge token — these
 force-flow routes proxy/assess server-side and the panel consumes plain
@@ -11,7 +11,7 @@ loopback JSON (the existing screen_auth_guard covers them like every other
                             wind_down_minutes / wind_down_mbit (0 = off,
                             keys removed)
 
-Bridge canned payloads use the REAL live shapes captured 2026-06-10/11.
+The canned answers have the same shape as the answers of the bridge.
 """
 import json
 from pathlib import Path

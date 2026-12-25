@@ -69,7 +69,7 @@ def test_multi_lease_keeps_current_stable(env):
 
 
 def test_dhcpv6_iaid_line_skipped(env):
-    env.leases("1784390000 00:03:00:00:0a:10:91:5c:b9:cb 192.0.2.147 XboxOne *\n")
+    env.leases("1784390000 00:03:00:00:0a:10:02:00:00:31 192.0.2.147 XboxOne *\n")
     book = {}
     assert pb.screen_pass(book) == []
 

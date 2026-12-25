@@ -1,4 +1,4 @@
-"""v4 Agent API (Task 8) — pairing, register, policy, beat.
+"""v4 Agent API: pairing, register, policy, beat.
 
 The device-agent surface the Rust agent consumes EXACTLY:
   POST /screen/agent/pairing  (parent)      {device} -> {pairing_code, expires_in: 600}

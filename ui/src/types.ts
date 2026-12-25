@@ -30,7 +30,7 @@ export interface Budget {
 }
 
 /**
- * Active slow-lane throttle on a target (spec §P5 / engine v4 Task 11).
+ * Active slow-lane throttle on a target.
  * Exposed in /screen/status while active; the box-side TTL is authoritative.
  */
 export interface Slowlane {

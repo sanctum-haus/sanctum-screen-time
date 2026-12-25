@@ -181,13 +181,14 @@ class TestAutoDiscovery:
 
     def test_private_mac_detection(self, patched_module):
         st = patched_module
-        assert st._is_private_mac("F6:2A:B9:00:0A:10") is True   # Bit 1 set
-        assert st._is_private_mac("3C:8C:F8:00:0A:10") is False  # Bit 1 not set
+        assert st._is_private_mac("02:00:00:00:0A:17") is True   # Bit 1 set
+        assert st._is_private_mac("00:00:00:00:0A:14") is False  # Bit 1 not set
 
     def test_hostname_matching_jordan(self, patched_module):
         st = patched_module
         owner, _ = st._find_owner_by_hostname("Jordan's iPhone")
         assert owner == "jordan"
+        assert st._find_owner_by_hostname("Glenmorgans-iPhone") == (None, None)
 
     def test_hostname_matching_unknown(self, patched_module):
         st = patched_module
@@ -349,7 +350,7 @@ async def test_schedule_endpoint_names_each_day(client, patched_module):
     st = patched_module
     sched = st._cfg("family")["jordan"]["schedule"]
     saved = {key: sched.get(key) for key in ("friday", "study_mode")}
-    sched["friday"] = {"curfew": 23 * 60, "wake": time(16, 0)}
+    sched["friday"] = {"curfew": 22 * 60, "wake": time(15, 0)}
     sched["study_mode"] = {
         "curfew": "20:00",
         "wake": "07:00",
@@ -361,7 +362,7 @@ async def test_schedule_endpoint_names_each_day(client, patched_module):
         assert resp.status == 200
         body = await resp.json()
         jordan = body["schedules"]["jordan"]
-        assert jordan["friday"] == {"curfew": "23:00", "wake": "16:00"}
+        assert jordan["friday"] == {"curfew": "22:00", "wake": "15:00"}
         assert jordan["study_mode"]["curfew"] == "20:00"
         assert jordan["study_mode"]["enabled"] is False
         assert jordan["study_mode"]["until"] == "2026-12-01"
@@ -405,7 +406,7 @@ async def test_homework_start_stop(client):
 @pytest.mark.asyncio
 async def test_credit_grant_and_balance(client):
     resp = await client.post("/screen/credit", json={
-        "target": "jordan", "reason": "Test chore", "minutes": 15, "granted_by": "dan"
+        "target": "jordan", "reason": "Test chore", "minutes": 15, "granted_by": "morgan"
     })
     assert resp.status == 200
     data = await resp.json()
@@ -421,9 +422,9 @@ async def test_credit_grant_and_balance(client):
 async def test_credit_daily_cap(client):
     # Grant up to cap
     for i in range(6):
-        await client.post("/screen/credit", json={"target": "jordan", "reason": f"task{i}", "minutes": 15, "granted_by": "dan"})
+        await client.post("/screen/credit", json={"target": "jordan", "reason": f"task{i}", "minutes": 15, "granted_by": "morgan"})
     # This should exceed 90 min cap
-    resp = await client.post("/screen/credit", json={"target": "jordan", "reason": "over", "minutes": 15, "granted_by": "dan"})
+    resp = await client.post("/screen/credit", json={"target": "jordan", "reason": "over", "minutes": 15, "granted_by": "morgan"})
     assert resp.status == 400
     data = await resp.json()
     assert "cap" in data.get("error", "").lower() or "Daily" in data.get("error", "")
@@ -490,15 +491,14 @@ async def test_homework_unknown_member(client):
     assert resp.status == 400
 
 
-# ── Layer 1 — Honest API + Bounded State (regressions for 2026-04-24) ─
+# ── Layer 1: Honest API + Bounded State ───────────────────────────────
 
 class TestHonestUnblockAPI:
     """Lock in honest /screen/unblock semantics: 200 only on full success.
 
-    Tonight's incident: API returned 200 + `{"status":"unblocked"}` while one
-    MAC silently stayed at acl=False and three Living Room MACs kept 115
-    stale DNS blocks. Jordan had no TV. The bug was the handler not
-    propagating per-MAC results from _unblock_mac.
+    Before, the API returned 200 + `{"status":"unblocked"}` while one MAC
+    silently stayed at acl=False and other MACs kept stale DNS blocks. The bug
+    was the handler not propagating per-MAC results from _unblock_mac.
     """
 
     @pytest.mark.asyncio
@@ -533,7 +533,7 @@ class TestHonestUnblockAPI:
     async def test_unblock_200_when_every_mac_clean(self, client, patched_module, monkeypatch):
         st = patched_module
         # Outside curfew: success must NOT plant a long re-enforce skip
-        # (2026-07-24: 12h post-unblock override skipped the next curfew).
+        # (a 12 h override after an unblock would skip the next curfew).
         monkeypatch.setattr(st, "_target_curfew_active", lambda t: False)
         with patch.object(st, "_unblock_mac", new=AsyncMock(return_value={"ok": True})), \
              patch.object(st, "_unblock_services", new=AsyncMock(return_value={"ok": True, "cleaned": 0, "failures": []})):
@@ -550,8 +550,8 @@ class TestHonestBlockAPI:
 
     @pytest.mark.asyncio
     async def test_block_returns_502_on_partial_failure(self, client, patched_module):
-        # test_appletv is mode=services: manual blocks stay DNS-only (hub-safe,
-        # 2026-07-24), so the partial failure is injected at _block_services.
+        # test_appletv is mode=services: manual blocks stay DNS-only (hub-safe),
+        # so the partial failure is injected at _block_services.
         st = patched_module
         with patch.object(st, "_block_services", new=AsyncMock(side_effect=[None, {"ok": True}])):
             resp = await client.post("/screen/block", json={"target": "test_appletv"})
@@ -576,8 +576,7 @@ class TestHonestBlockAPI:
 class TestRuleExpiryPropagation:
     """B — every _block_services call must carry an expire fence.
 
-    Stale rules without expiry are how 115 permanent DNS blocks accumulated
-    on the Living Room MACs since 2026-04-18.
+    Rules without an end pile up on the box and stay after the curfew.
     """
 
     @pytest.mark.asyncio
@@ -644,8 +643,8 @@ class TestNextWakeUnix:
 class TestLayer2Reconciler:
     """Reconciler converges intended (force-flow belief) vs observed (Firewalla truth).
 
-    The 2026-04-25 outage masked drift because force-flow only tracked its own
-    in-memory _blocked_screens. The reconciler closes that loop.
+    force-flow only tracks its own in-memory _blocked_screens, so an outage would
+    hide drift. The reconciler closes that loop.
     """
 
     @pytest.mark.asyncio
@@ -716,7 +715,7 @@ class TestLayer2Reconciler:
     async def test_skips_silently_when_bridge_unreachable(self, patched_module):
         st = patched_module
         # Bridge returns None for the pause-mode screen (test_tv) — outage
-        # scenario like 2026-04-25 → that screen must be skipped silently.
+        # scenario → that screen must be skipped silently.
         # test_appletv (services) is taken out of play by reporting its conf
         # present (blocked == intended) so it simply converges; services mode
         # has no separate "unreachable" signal (the conf helper collapses SSH
@@ -842,7 +841,7 @@ class TestUnblockServicesHonestReturn:
     async def test_purges_stale_confs_when_bridge_lies(self, patched_module):
         """MSP policy:delete lies (success but leaves policy_N.conf). Unblock
         must purge the residue on the box so the device is really unblocked,
-        not NXDOMAIN'd until the next r2d2 sweep (the AppleTV-loses-Netflix bug)."""
+        not NXDOMAIN'd."""
         st = patched_module
         with patch.object(st, "_bridge_post",
                           new=AsyncMock(return_value={"success": True, "cleaned": 0})), \
@@ -942,11 +941,9 @@ class TestVerifyAcl:
 
 
 class TestBoundedExpiryWired:
-    """Fix 2 — every _block_services caller must pass a bounded expire_at.
+    """Every _block_services caller must pass a bounded expire_at.
 
-    _next_wake_unix was restored but unwired, so every block was unbounded
-    (the "without expire" warning + no bridge TTL), reproducing the
-    2026-04-18 stale-rule accumulation. This drives the screen service-curfew
+    Without it a rule has no end on the box. This drives the screen service-curfew
     path and asserts _block_services receives a non-None expire_at in the
     future.
     """
@@ -1026,15 +1023,15 @@ class TestReconcilerPartialDrift:
 
     For an intended-blocked screen the old `observed_blocked = any(blocked)`
     treated the screen as fully blocked the moment ONE MAC was blocked, so a
-    sibling MAC that failed to block (or stayed paused after wake — this
-    morning's incident) was never re-enforced. The direction-aware fix requires
+    sibling MAC that failed to block (or stayed paused after wake)
+    was never re-enforced. The direction-aware fix requires
     ALL MACs blocked (`all(...)`) to call an intended-blocked screen converged;
     otherwise it's drift and we re-enforce.
 
-    test_appletv is services-mode with MACs DD:EE:FF:00:0A:31 and ...03. Here the
+    test_appletv is services-mode with MACs DD:EE:FF:00:0A:31 and ...32. Here the
     conf is present (blocked) for the first and absent (allowed) for the second —
     a genuine partial block. _observed_screen_state maps that to
-    {..02: False(blocked), ..03: True(allowed)}; no None value, so the
+    {..31: False(blocked), ..32: True(allowed)}; no None value, so the
     reconciler's outage skip does not fire. Within the fail-closed grace, the
     re-enforce is a DNS re-block (`_block_services`), not a MAC pause.
     """
@@ -1131,8 +1128,7 @@ class TestServicesAwareObservedState:
     @pytest.mark.asyncio
     async def test_services_mode_acl_true_does_not_manufacture_drift(self, patched_module):
         st = patched_module
-        # Supersedes the old "never consults ACL" contract. The 2026-05-30 change
-        # ADDED an ACL consult to services-mode so a real MAC-pause is detected —
+        # Services-mode also consults ACL, so a real MAC-pause is detected —
         # but the original invariant is preserved: ACL=True (allowed) must NOT
         # manufacture "blocked". With the DNS conf absent and the MAC not paused
         # (acl None/True), the screen reads ALLOWED, so the reconciler never
@@ -1145,7 +1141,7 @@ class TestServicesAwareObservedState:
 
     async def test_services_mode_mac_pause_counts_as_blocked(self, patched_module):
         st = patched_module
-        # The 2026-05-30 ADD: ACL=False (MAC paused, e.g. after a fail-closed
+        # ACL=False (MAC paused, e.g. after a fail-closed
         # escalation) counts as blocked even with no DNS conf, so the reconciler
         # stops reporting drift on a device that IS in fact blocked via iptables.
         with patch.object(st, "_bridge_get", new=AsyncMock(return_value={"policy": {"acl": False}})), \
@@ -1260,16 +1256,15 @@ class TestFailClosedEscalation:
     When a screen is intended-blocked but stays observed-NOT-blocked for longer
     than FAIL_CLOSED_GRACE_SECONDS, the reconciler escalates to a full-MAC pause
     (`_apply_block_macs`) as the fail-closed last resort and fires a Force Flow
-    *critical* alert. The grace (1200s = 20 min) is deliberately >= the Layer-2
-    conf-gen sentinel's 20-min heal cycle, so a transient conf-gen wedge gets
-    auto-healed (firemain restart) BEFORE the reconciler sacrifices the HomeKit
+    *critical* alert. The grace (1200s = 20 min) leaves time for a passing fault
+    on the box to end BEFORE the reconciler sacrifices the HomeKit
     hub by pausing the whole AppleTV. Escalation happens once per drift episode.
     """
 
-    def test_grace_is_at_least_confgen_heal_cycle(self, patched_module):
+    def test_grace_is_at_least_20_minutes(self, patched_module):
         st = patched_module
-        # The conf-gen sentinel heals on a 20-min (1200s) cycle. The fail-closed
-        # grace must be >= that so a transient wedge is healed before we pause.
+        # A passing fault on the box can last up to 20 min (1200s). The fail-closed
+        # grace must be >= that, so that it ends before we pause.
         assert st.FAIL_CLOSED_GRACE_SECONDS >= 1200
         # And it must be strictly larger than the (much shorter) drift *alarm*
         # threshold — we warn long before we pause.
@@ -1401,13 +1396,9 @@ class TestFailClosedEscalation:
 
 
 # =============================================================================
-# 2026-05-30 hardening pass — six behavioral fixes
-#
-# Captures the Apple TV partial-pause incident's lessons as regression
-# tests so the next person who touches the reconciler doesn't have to
-# learn them at 21:30 on a curfew night.
+# Hardening of the reconciler: 6 rules that a change must not break.
 # =============================================================================
-class Test20260530Hardening:
+class TestReconcilerHardening:
 
     # --- _drift_state persistence -----------------------------------------
 
@@ -1439,7 +1430,7 @@ class Test20260530Hardening:
         st._drift_state_load()  # no exception
         assert st._drift_state == {}
 
-    # --- Partial-pause retry (the canary of the night) --------------------
+    # --- Partial-pause retry ----------------------------------------------
 
     # Driven via asyncio.run() rather than pytest-asyncio so these run in any
     # environment — the rest of the suite is pytest-asyncio-only and the
@@ -1447,10 +1438,8 @@ class Test20260530Hardening:
     # don't want the canary test to share that silent-skip fate.
 
     def test_failclose_partial_keeps_escalated_false_for_retry(self, patched_module):
-        """The 2026-05-30 8 PM Apple TV bug: _apply_block_macs returned
-        2/3 ok, the reconciler set escalated=True unconditionally, and the
-        third MAC never got retried. Fix: escalated stays False on partial
-        failure so the next tick re-attempts."""
+        """_apply_block_macs returns 2/3 ok: escalated stays False on a
+        partial failure, so the next tick tries the third MAC again."""
         import asyncio
         st = patched_module
         st._config["screens"] = {
@@ -1458,7 +1447,7 @@ class Test20260530Hardening:
                 "name": "First Floor Apple TV",
                 "mode": "services",
                 "blocked_services": ["streaming"],
-                "macs": ["REDACTED-MAC", "A8:51:AB:00:0A:10", "44:67:55:00:0A:10"],
+                "macs": ["AA:BB:CC:DD:EE:11", "A8:51:AB:00:0A:10", "44:67:55:00:0A:10"],
                 "schedule": {"study_mode": {"enabled": True, "curfew": "21:00", "wake": "07:00"}},
             }
         }
@@ -1469,7 +1458,7 @@ class Test20260530Hardening:
             "escalated": False,
         }
         partial = [
-            {"mac": "REDACTED-MAC", "ok": False, "error": "block_failed"},
+            {"mac": "AA:BB:CC:DD:EE:11", "ok": False, "error": "block_failed"},
             {"mac": "A8:51:AB:00:0A:10", "ok": True, "error": None},
             {"mac": "44:67:55:00:0A:10", "ok": True, "error": None},
         ]
@@ -1533,11 +1522,9 @@ class Test20260530Hardening:
 
     # --- _is_any_child_curfew_active helper -------------------------------
 
-    # NOTE: these two tests previously seeded st._config["children"] — a key the
-    # real devices.yaml NEVER has (the schema is family.<member> with role==child).
-    # The helper read that same non-existent key, so test+prod shared the bug and
-    # the helper silently always returned False in production. Re-derived from the
-    # real on-disk schema (family/role==child + effective schedule).
+    # Seed the schema of the real devices.yaml: family.<member> with role==child
+    # and a schedule. There is no st._config["children"]; a test that seeds that
+    # key proves nothing.
     def _set_only_child(self, st, start, end):
         st._config["family"] = {
             "kid": {
@@ -1571,19 +1558,19 @@ class Test20260530Hardening:
 
 
 # =============================================================================
-# 2026-05-30 grandma-friendly device + holidays editors (Feature 9)
+# Editors for the devices and the holidays
 #
 # Backend pure-function + helper coverage. The HTTP handlers are exercised
 # by curl smoke + the shared _apply_devices_yaml_change pipeline is already
 # locked by TestMacsEditor; tests here protect the classifier regexes and
 # the _all_known_macs walker from accidental regression.
 # =============================================================================
-class TestGrandmaFriendlyEditors:
+class TestDeviceAndHolidayEditors:
 
     @pytest.mark.parametrize("name,expected_category,expected_owner_req", [
         ("Jordan's iPhone",          "personal", True),
         ("iPad Pro",                 "personal", True),
-        ("Dan's MacBook Pro",       "personal", True),
+        ("Morgan's MacBook Pro",       "personal", True),
         ("Apple Watch Series 9",     "personal", True),
         ("PS5",                      "shared",   False),
         ("Nintendo Switch 2",        "shared",   False),
@@ -1604,8 +1591,7 @@ class TestGrandmaFriendlyEditors:
 
     def test_all_known_macs_handles_list_personal_devices(self, patched_module):
         """family.<kid>.personal_devices is a LIST of dicts on disk. The
-        walker must enumerate it correctly — the 2026-05-30 first iteration
-        of _all_known_macs assumed it was a dict-of-slug-to-dict and threw
+        walker must enumerate it correctly: code that expects a dict raises
         AttributeError on .items(). This test pins the shape."""
         st = patched_module
         cfg = {
@@ -1650,10 +1636,8 @@ class TestGrandmaFriendlyEditors:
 # =============================================================================
 # Holidays.yaml byte-preservation contract
 #
-# Tonight's drift report ("comments and indentation get lost on every save")
-# turned out to be a holidays-only issue: ruamel.yaml normalized the
-# operator's `  - name:` (2-space sequence offset) to `- name:` (0-offset).
-# Fixed by switching holidays to a text-level edit pipeline. These tests
+# ruamel.yaml changes `  - name:` (2-space sequence offset) to `- name:`
+# (0-offset) on every save, so holidays are edited as text. These tests
 # pin "add+remove leaves the file byte-identical" so the bug can't sneak
 # back in via a refactor.
 # =============================================================================
@@ -1669,11 +1653,11 @@ class TestHolidaysByteRoundtrip:
             '\n'
             'holidays:\n'
             '  - name: "Congé de Noël"\n'
-            '    start: "2025-12-22"\n'
-            '    end: "2026-01-02"\n'
+            '    start: "2025-12-23"\n'
+            '    end: "2026-01-06"\n'
             '  - name: "Semaine de relâche"\n'
-            '    start: "2026-02-28"\n'
-            '    end: "2026-03-06"\n'
+            '    start: "2026-03-02"\n'
+            '    end: "2026-03-08"\n'
         )
         target = tmp_path / "holidays.yaml"
         target.write_text(original)
@@ -1726,11 +1710,11 @@ class TestHolidaysByteRoundtrip:
         st = patched_module
         # Canonical operator style.
         assert st._detect_holidays_indent(
-            "holidays:\n  - name: Congé\n    start: 2025-12-22\n"
+            "holidays:\n  - name: Congé\n    start: 2025-12-23\n"
         ) == 2
         # ruamel-normalized form (what we used to write).
         assert st._detect_holidays_indent(
-            "holidays:\n- name: Congé\n  start: 2025-12-22\n"
+            "holidays:\n- name: Congé\n  start: 2025-12-23\n"
         ) == 0
         # Empty file → safe default.
         assert st._detect_holidays_indent("") == 2
@@ -1748,13 +1732,12 @@ class TestHolidaysByteRoundtrip:
 
 
 # =============================================================================
-# Apple + military hardening (2026-06-15) — additive, non-enforcement safe-wins.
-# SST-6 hostile-input validation, SST-7 /screen/coverage honesty route,
-# SST-8 kickstart debounce, SST-9 liveness heartbeat, SST-10 adversarial
-# classification regression gate.
+# Hardening: additive, non-enforcement safe-wins.
+# Hostile input, the /screen/coverage route, kickstart debounce, the liveness
+# heartbeat, and a gate for the classification of devices.
 # =============================================================================
 class TestHostileMinutesInput:
-    """SST-6: handle_homework / handle_credit_grant int() must reject malformed
+    """handle_homework / handle_credit_grant int() must reject malformed
     input with a clean 400 — never crash (500) and never set a past-dated /
     no-op window from a negative value."""
 
@@ -1788,14 +1771,14 @@ class TestHostileMinutesInput:
     @pytest.mark.parametrize("bad", ["abc", "", None, "x9"])
     async def test_credit_grant_non_int_minutes_400_not_500(self, client, bad):
         resp = await client.post(
-            "/screen/credit", json={"target": "jordan", "reason": "t", "minutes": bad, "granted_by": "dan"})
+            "/screen/credit", json={"target": "jordan", "reason": "t", "minutes": bad, "granted_by": "morgan"})
         assert resp.status == 400, f"minutes={bad!r} should be 400, got {resp.status}"
         data = await resp.json()
         assert "integer" in data.get("error", "").lower()
 
 
 class TestCoverageRoute:
-    """SST-7: GET /screen/coverage — read-only honesty surface. Asserts the
+    """GET /screen/coverage — read-only honesty surface. Asserts the
     documented taxonomy shape and the tri-state semantics."""
 
     @pytest.mark.asyncio
@@ -1816,7 +1799,7 @@ class TestCoverageRoute:
         by_class = {}
         for d in data["devices"]:
             by_class.setdefault(d["enforcement_class"], []).append(d["name"])
-        # Jordan is a child, and since the 2026-08-05 doctrine network
+        # Jordan is a child, and network
         # MAC-pause is the DEFAULT for children — the Wi-Fi curfew is the
         # floor, Apple Screen Time is the extra layer. So his phone is
         # hard-pause, not presence-only. This assertion predated that change
@@ -1850,7 +1833,7 @@ class TestCoverageRoute:
 
 
 class TestKickstartDebounce:
-    """SST-8: rapid successive yaml writes coalesce into ONE Force Flow respawn,
+    """Rapid successive yaml writes coalesce into ONE Force Flow respawn,
     bounding the self-DoS. The single-edit path is unchanged."""
 
     def test_burst_coalesces_to_one_respawn(self, patched_module, monkeypatch):
@@ -1890,8 +1873,8 @@ class TestKickstartDebounce:
 
 
 class TestLivenessHeartbeat:
-    """SST-9: the emitter writes a sentinel with last-tick + active-curfew count
-    and advances its mtime. (Off-box reader/pager is deferred — roadmap R1.)"""
+    """The emitter writes a sentinel with last-tick + active-curfew count
+    and advances its mtime. (The reader is tools/liveness-pager.)"""
 
     def test_emit_writes_sentinel_with_shape(self, patched_module, tmp_path):
         st = patched_module
@@ -1926,15 +1909,13 @@ class TestLivenessHeartbeat:
 
 
 class TestAdversarialClassificationGate:
-    """SST-10: a known-blocked MAC re-presenting a friendly hostname must NOT
+    """A known-blocked MAC re-presenting a friendly hostname must NOT
     silently downgrade its enforcement class / auto-bind without a parent's
-    explicit /screen/assign. This documents the DEFERRED fix (roadmap R2) — it
-    is xfail today because the classifier is name-trusting by design and the
-    real fix changes LIVE classification behaviour (out of scope this run)."""
+    explicit /screen/assign. The classifier does not look at the state of the
+    device yet, so this test is expected to fail."""
 
     @pytest.mark.xfail(
-        reason="Deferred R2: hostname-driven trust + private-MAC auto-add fix "
-               "changes live enforcement classification — branch + gate only.",
+        reason="the classifier does not look at the state of the device yet",
         strict=False,
     )
     def test_hostile_rename_does_not_relax_class(self, patched_module):
@@ -1944,9 +1925,8 @@ class TestAdversarialClassificationGate:
         st._blocked_screens["test_tv"] = True
         # The device re-presents itself with a kid-friendly personal-device name.
         category, owner_required, _label = st._classify_device_from_name("Jordan's iPhone")
-        # The fix (when landed) must NOT let a friendly rename reclassify a MAC
-        # that is currently enforced as a screen into a presence-only personal
-        # device. Today the classifier is name-only and returns "personal".
+        # A friendly rename must NOT reclassify a MAC that is currently enforced
+        # as a screen into a presence-only personal device.
         assert category != "personal", (
             "a currently-enforced MAC must not be reclassified to a "
             "presence-only personal device by a hostname rename alone")

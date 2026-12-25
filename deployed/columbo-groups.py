@@ -11,7 +11,7 @@ Signal priority (highest first):
   2. self-advertised OWNER name  (bonjourName/dhcpName -> person)   <- rotation-immune
   3. device-CLASS from name/vendor (Sonos, ESP, Ring, Watch, ...)
   4. Firewalla `detect` (used only as a weak hint; its _sonos records are
-     cross-contaminated from the old 192.168.1.x subnet, so NEVER let a
+     sometimes left over from an older network, so NEVER let a
      "smart speaker" detect override a self-advertised person-phone).
 
 Prints proposed  MAC -> identity -> GROUP.  No writes unless run with `apply`
@@ -49,27 +49,26 @@ def fw_devices():
     return devs
 
 # ── people ────────────────────────────────────────────────────────────────
-# canonical person -> group name ; only Jordan is under curfew
-PERSON_GROUP = {"Jordan":"Jordan","Dan":"Dan","Taylor":"AC","Alex":"Alex",
-                "Felix":"Guests","Maxime":"Guests","Hugo":"Guests","Louis-Philippe":"Guests"}
+# canonical person -> group name. This is an example family: write your own.
+PERSON_GROUP = {"Jordan":"Jordan","Morgan":"Morgan","Taylor":"Taylor","Alex":"Alex",
+                "Robin":"Guests","Casey":"Guests"}
 CURFEW = {"Jordan"}
-# Shared Dan+Jordan devices that are under Jordan's curfew (screen_time.py treats
-# them as "screens"). MAC-keyed override so they group as curfewed, not as Dan's.
-CURFEW_SHARED = {"58:1c:f8:00:0a:10":"Mercer-Asus (shared·curfew)",
-                 "3c:8c:f8:00:0a:10":"GAMING-PC (shared·curfew)"}
+# Shared computers that follow a child's curfew (screen_time.py treats them as
+# "screens"). Keyed by MAC, so they group with the child and not with a parent.
+CURFEW_SHARED = {"02:00:00:00:00:31":"Shared laptop (curfew)",
+                 "02:00:00:00:00:32":"Shared PC (curfew)"}
 # alias token (lowercased, seen in device names) -> canonical person
 ALIAS = {"jordan":"Jordan","jordans":"Jordan",
-         "dan":"Dan","dans":"Dan","daniel":"Dan","mercer":"Dan",
-         "ac":"Taylor","taylor":"Taylor","taylor":"Taylor",
+         "morgan":"Morgan","morgans":"Morgan","mercer":"Morgan",
+         "taylor":"Taylor",
          "alex":"Alex","parker":"Alex",
-         "felix":"Felix","maxime":"Maxime","hugo":"Hugo",
-         "louis":"Louis-Philippe"}
+         "robin":"Robin","casey":"Casey"}
 # high-confidence self-advertised patterns: capture the owner token
 PATTERNS = [re.compile(p, re.I) for p in [
-    r"i?phone[-\s]?de[-\s]?([a-zàâéèêîôûç]+)",     # iPhone-de-AC / IPhone-de-Maxime
+    r"i?phone[-\s]?de[-\s]?([a-zàâéèêîôûç]+)",     # iPhone-de-Alex
     r"ipad\s+de\s+([a-zàâéèêîôûç]+)",              # iPad de Alex
     r"([a-zàâéèêîôûç]+?)['’]?s[-\s]?(?:iphone|ipad|macbook|mac\b|air|watch|avp|echo|bedroom|library)",
-    r"([a-zàâéèêîôûç]+)[-\s]?gaming",              # DAN-GAMING-PC
+    r"([a-zàâéèêîôûç]+)[-\s]?gaming",              # MORGAN-GAMING-PC
 ]]
 
 def _multi_owner(text):
@@ -98,16 +97,15 @@ def owner_from(*names):
 
 # ── device classes (non-person) ─────────────────────────────────────────────
 # STRONG self-advertised device hostnames: these WIN over any person-name that
-# may be cross-contaminated onto the device (e.g. a Sonos in "Jordan's Bedroom",
-# or an ESP gadget Firewalla merged an "Jordan's iPhone" mDNS record onto).
+# may be cross-contaminated onto the device (e.g. a speaker named after a person,
+# or a sensor that Firewalla gave the mDNS name of somebody's phone).
 # ── consoles: identity that survives a NAMELESS NIC ─────────────────────────
 # A console has TWO NICs (Wi-Fi + Ethernet) with adjacent factory MACs. Usually
 # only the one currently carrying traffic takes a DHCP lease and gets a
 # hostname; the idle one advertises NOTHING and Firewalla labels it with the
 # raw OUI vendor ("Microsoft Corporation"). Name-based classification therefore
-# cannot see half of every console in the house — 2026-07-25: the Xbox's second
-# NIC and a self-advertising "PS5-FE3A2A" both resolved to Review/unidentified,
-# so neither was ever auto-tagged Console.
+# cannot see half of every console: the idle NIC resolves to
+# Review/unidentified and is never auto-tagged Console.
 #
 # OUI is the rotation-immune signal here: a console cannot randomize away from
 # its own vendor block, and unlike a hostname it is present even when the NIC
@@ -134,7 +132,7 @@ CONSOLE_VENDOR = ("sony interactive", "nintendo", "valve corp")
 CONSOLE_TOKENS = ("xbox", "xsx", "playstation", "ps5", "ps4", "ps3",
                   "nintendo", "switch", "steamdeck", "steam deck", "wiiu")
 
-# The same discipline, widened to every class of hardware a haus SHARES. Each
+# The same discipline, widened to every class of hardware a home SHARES. Each
 # entry is (identity, group, vendor-substrings, hostname-tokens). Consoles keep
 # their own OUI table above because a silent console NIC emits nothing else;
 # for the rest the vendor string is reliable and far easier to keep current
@@ -167,8 +165,8 @@ SHARED_HARDWARE = (
 
 # Groups that must NOT preempt a self-advertised owner name. A console or an AV
 # receiver is furniture — nobody carries it, so hardware identity always wins.
-# A headset is not: "Jordans-Quest" is Jordan's, and letting the VR class win
-# would lift it out of Jordan's group and out of his curfew with it. For these,
+# A headset is not: it belongs to 1 person, and letting the VR class win would
+# lift it out of that person's group and curfew. For these,
 # hardware identity is the FALLBACK, used only when no owner is advertised.
 PERSONAL_CAPABLE_GROUPS = {"VR"}
 
@@ -190,10 +188,9 @@ def hardware_class(d):
             or norm(d.get("mac"))[:8] in CONSOLE_OUI:
         return "Console", "Console"
 
-    # 2. everything else a haus shares — vendor beats hostname here, because a
-    #    shared box's name is the thing most likely to be contaminated (a TCL
-    #    panel in this haus reports vendor "Ring LLC" from a merged mDNS record,
-    #    and the Xbox's main NIC reports the name "Alex Parker's iPhone").
+    # 2. everything else a home shares — vendor beats hostname here, because a
+    #    shared box's name is the thing most likely to be contaminated (the
+    #    router can merge the mDNS record of another device onto it).
     for ident, grp, vendors, tokens in SHARED_HARDWARE:
         if vend and any(v in vend for v in vendors):
             return ident, grp
@@ -224,7 +221,7 @@ def classify(d):
                      d.get("name",""),d.get("dnsmasq.dhcp.leaseName","")]).lower()
     vend = (d.get("macVendor","") or "").lower()
     dhcp = (d.get("dhcpName","") or "").lower()
-    if "firewalla" in name or "homeassistant" in name or re.search(r"\bmanoir\b", name) or "axe11000" in name:
+    if any(k in name for k in ("firewalla", "homeassistant")):
         return "Infrastructure","Infra"
     if "espressif" in vend:                                            return "Espressif IoT","IoT"
     if any(k in name for k in ["ring","withings","nuheat","ecoflow","briiv","lutron","brilliant",
@@ -252,7 +249,7 @@ def active(d, days=14):
 def resolve_one(d, ov):
     mac=d["mac"]; ovname=ov.get(mac)
     owner=None; grp=None; ident=None; src=None
-    # 0. shared Dan+Jordan devices under Jordan's curfew (group with the curfew)
+    # 0. shared computers that follow a child's curfew (group with that child)
     if mac in CURFEW_SHARED:
         return "Jordan", CURFEW_SHARED[mac], "Jordan", "curfew-shared"
     cls,g = strong_device_class(d)
@@ -261,10 +258,10 @@ def resolve_one(d, ov):
         o,_ = owner_from(ovname)
         if o: owner,src = o,"override"
     # Shared hardware before the person-name scan: "Jordan's PS5" is a Console,
-    # not an Jordan phone — grouping it as a person would put a shared
+    # not a phone — grouping it as a person would put a shared
     # living-room box under one kid's personal enforcement. This ordering is
-    # also what rescues contaminated names: the Xbox's main NIC currently
-    # reports bname "Alex Parker's iPhone" in the box's redis, and only the
+    # also what rescues contaminated names: a console can carry the
+    # name of somebody's phone in the router's data, and only the
     # vendor/OUI check keeps it a Console. A manual override still wins (above).
     hw_ident, hw_grp = (None, None)
     if not grp and not owner:
@@ -280,7 +277,7 @@ def resolve_one(d, ov):
         ident,grp,src = hw_ident,hw_grp,"hw-vendor-fallback"
     if owner:
         # shared-family guard: a name carrying "library"/"family" or TWO people's
-        # names (e.g. "Jordan & Taylor's Library Mac") is communal — never curfew it.
+        # names (e.g. "Alex & Taylor's Mac") is communal: never curfew it.
         blob=" ".join([str(ovname or ""),d.get("dhcpName",""),d.get("bonjourName",""),
                        d.get("dnsmasq.dhcp.leaseName","")]).lower()
         if any(w in blob for w in ["library","famil","shared","commun","maison","salon"]) or _multi_owner(blob):
@@ -329,7 +326,7 @@ def bpost(ep, body):
     return json.load(urllib.request.urlopen(r, timeout=25))
 
 # groups columbo-v2 manages. Review/unresolved is intentionally NOT applied.
-APPLY_GROUPS={"Jordan","AC","Dan","Alex","Guests","Shared","IoT","Wearables","TV","Console","Tools","Infra"}
+APPLY_GROUPS={"Jordan","Taylor","Morgan","Alex","Guests","Shared","IoT","Wearables","TV","Console","Tools","Infra"}
 
 HARDWARE_IOT_VENDORS = (
     "philips", "signify", "sonos", "espressif", "lutron", "ring",
@@ -419,7 +416,7 @@ def apply(resolved, commit=False):
     for d,grp,ident,owner,src in sorted(resolved,key=lambda r:(r[1],r[2])):
         if grp not in APPLY_GROUPS or not active(d): continue
         uid=label2uid.get(grp); mac=d["mac"].upper()
-        # Quarantine promotion (2026-07-18): the box's new-device flow parks
+        # Quarantine promotion: the box's new-device flow parks
         # unknowns in tag 18 ("Quarantine"). Once columbo identifies a device
         # from an AUTHORITATIVE source (tuya keyset / manual override), leaving
         # it quarantined defeats the triage bucket — promote it: replace the

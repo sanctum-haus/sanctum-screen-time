@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Demo mock API server — powers dev, Playwright smoke, and the docs
- * screenshot pipeline (plan Task 2). Zero dependencies: node:http only.
+ * screenshot pipeline. Zero dependencies: node:http only.
  *
  * All payload shapes come from demo/fixtures.ts, which is typed against
  * src/types.ts — the single source of truth shared with the app (Node 26

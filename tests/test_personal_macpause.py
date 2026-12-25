@@ -1,6 +1,6 @@
 """Network MAC-pause for personal devices (phones/iPads).
 
-Doctrine (2026-08-05): for children, network Wi-Fi curfew is the **floor**;
+Doctrine: for children, network Wi-Fi curfew is the **floor**;
 Apple Screen Time is an **extra** layer (cellular + offline apps). Default
 for ``role: child`` is macpause ON. Opt out with ``enforce_personal: off``.
 
@@ -70,8 +70,8 @@ class TestPersonalEnforceMacs:
 
     def test_parent_default_off(self, patched_module):
         st = patched_module
-        # dan may have personal_devices empty in fixture
-        assert st._personal_enforce_macs(st._cfg("family")["dan"], member="dan") == []
+        # morgan may have personal_devices empty in fixture
+        assert st._personal_enforce_macs(st._cfg("family")["morgan"], member="morgan") == []
 
     def test_screen_mac_excluded_from_personal(self, patched_module):
         st = patched_module

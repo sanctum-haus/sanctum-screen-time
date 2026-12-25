@@ -1,7 +1,7 @@
 //! Agent configuration: `%PROGRAMDATA%\Sanctum\agent.toml` on Windows,
 //! dev override via env `SANCTUM_AGENT_CONFIG` on any platform.
 //!
-//! Security invariant (plan Global Constraints): the agent token is only ever
+//! Security invariant: the agent token is only ever
 //! sent to `engine_url`, and `engine_url` must be https, or http to loopback
 //! or a tailnet MagicDNS name (a raw tailnet IP is refused — Tailscale Serve
 //! is host-keyed and 404s it). Validation lives here so a bad config fails at
@@ -345,7 +345,7 @@ mod tests {
     use super::*;
 
     const GOOD: &str = r#"
-engine_url = "http://haus.haus.tailnet.ts.net:4077"
+engine_url = "http://your-mac.your-tailnet.ts.net:4077"
 agent_token = "tok-abc123"
 device = "gaming_pc"
 "#;
@@ -353,7 +353,7 @@ device = "gaming_pc"
     #[test]
     fn parses_valid_config() {
         let cfg = AgentConfig::from_toml_str(GOOD).unwrap();
-        assert_eq!(cfg.engine_url, "http://haus.haus.tailnet.ts.net:4077");
+        assert_eq!(cfg.engine_url, "http://your-mac.your-tailnet.ts.net:4077");
         assert_eq!(cfg.agent_token, "tok-abc123");
         assert_eq!(cfg.device, "gaming_pc");
     }
@@ -400,7 +400,7 @@ device = "pc"
     #[test]
     fn http_tailnet_name_ok() {
         assert_eq!(
-            validate_engine_url("http://haus.haus.tailnet.ts.net:4077"),
+            validate_engine_url("http://your-mac.your-tailnet.ts.net:4077"),
             Ok(())
         );
     }
@@ -447,13 +447,13 @@ device = "pc"
 
     #[test]
     fn url_authority_query_fragment_confusion_rejected() {
-        // W2-S06: hand-rolled split('/') / split(':') previously accepted these
+        // Hand-rolled split('/') / split(':') previously accepted these
         // while reqwest connected in cleartext HTTP to evil.com with the bearer token!
         for url in [
             "http://localhost:80@evil.com:4077",
             "http://127.0.0.1:4077@evil.com",
             "http://[::1]@evil.com",
-            "http://haus.haus.tailnet.ts.net@evil.com",
+            "http://your-mac.your-tailnet.ts.net@evil.com",
             "http://evil.com?.ts.net",
             "http://evil.com#.ts.net",
             "https://user:pass@engine.example.com:4077",

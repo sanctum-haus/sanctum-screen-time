@@ -1,5 +1,5 @@
 /*
- * Audit log → human sentences (plan Task 5):
+ * Audit log → human sentences:
  * «Maman a mis en pause “Tous les enfants” — 1 h — hier 18 h 02».
  *
  * Raw engine rows {ts, actor, action, target, minutes, detail} become one
@@ -29,8 +29,8 @@ const ACTION_KEYS: Record<string, MessageKey | undefined> = {
 };
 
 /**
- * Target key → display name, from the status roster (NO hardcoded family —
- * plan Global Constraints). Unknown targets render as their raw key.
+ * Target key → display name, from the status roster (NO hardcoded
+ * family). Unknown targets render as their raw key.
  */
 export function targetNames(status: StatusResponse | null): Record<string, string> {
   const names: Record<string, string> = {

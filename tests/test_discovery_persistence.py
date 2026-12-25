@@ -1,11 +1,8 @@
 """Discovery-registry restart survival + self-block protection.
 
-2026-06-09 22:00 incident: restarting force-flow wiped the in-memory
-`_discovered_devices`/`_known_macs` registry (discovery_log was WRITTEN on
-every discovery but never READ back). With a child curfew active, the
-unknown-device auto-pause then re-discovered the ENTIRE house as "new" and
-mac-paused 17 infrastructure devices — Sonos rooms, the printer, an Apple
-Watch, and the Mac Mini RUNNING SANCTUM ITSELF — paging critical for each.
+A restart of force-flow wipes the in-memory `_discovered_devices`/`_known_macs`
+registry. If discovery_log is not read back, a restart during a curfew makes the
+unknown-device auto-pause treat every known device as "new" and pause it.
 
 Contracts pinned here:
   1. `_load_discovered_devices()` restores previously-discovered MACs from
@@ -94,8 +91,7 @@ def test_self_macs_resolved_nonempty_and_uppercase():
 
 def test_block_mac_refuses_self():
     """Blocking the host running enforcement must be refused BEFORE any
-    bridge call — self-block severs Sanctum from the box (2026-06-09 22:00:
-    the auto-pause sweep paused the Mac Mini itself)."""
+    bridge call: a self-block severs the engine from the box."""
     async def scenario():
         calls = []
 
@@ -106,8 +102,8 @@ def test_block_mac_refuses_self():
         orig_post, orig_self = st._bridge_post, st._SELF_MACS
         try:
             st._bridge_post = fake_post
-            st._SELF_MACS = {"D0:11:E5:00:0A:10"}
-            res = await st._block_mac(None, "D0:11:E5:00:0A:10", reason="test")
+            st._SELF_MACS = {"00:00:00:00:0A:12"}
+            res = await st._block_mac(None, "00:00:00:00:0A:12", reason="test")
             assert res is None, "self-block must be refused"
             assert calls == [], f"self-block must never reach the bridge: {calls}"
             # A non-self MAC still flows through.

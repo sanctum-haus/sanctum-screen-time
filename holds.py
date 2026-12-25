@@ -5,7 +5,7 @@ injected `now` datetime (naive local, matching the engine convention). No
 enforcement side effects live here — screen_time.py owns blocking/unblocking;
 this module owns the truth about WHY a target is held and until WHEN.
 
-Doctrine (spec 2026-07-17): nothing indefinite exists in v4. Every hold kind
+Doctrine: nothing indefinite exists in v4. Every hold kind
 except 'curfew' MUST carry an expires_at — a Hold without one cannot even be
 constructed (ValueError). 'curfew' holds are schedule-owned: the schedule,
 not a timestamp, decides when they lift, so their expires_at is NULL.

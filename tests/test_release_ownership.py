@@ -1,13 +1,9 @@
-"""The engine never counts, purges or deletes a rule screen-time did not make (2026-12-09).
+"""The engine never counts, purges or deletes a rule screen-time did not make.
 
-Until 2026-12-09 every release path treated every DNS block on a device as
-screen-time's: the bridge's /unrules deleted them all, the engine's fallback
-deleted them one by one, the residue purge called any survivor "a possible bridge
-issue", and the nightly reaper swept "manual mobile-app changes" on purpose. A rule
-made by hand in the Firewalla app, or one made from an alarm, disappeared at the
-next release.
+A rule made by hand in the Firewalla app, or one made from an alarm, must not
+disappear at a release.
 
-The bridge (sanctum-firewalla) now releases only screen-time's own rules and marks
+The bridge releases only screen-time's own rules and marks
 each candidate in GET /policies?mac= with `bridge_owned`. The engine applies the
 same test (_screen_time_owned) in its four paths. A bridge without the field
 (older or legacy Node bridge) keeps the old behaviour.

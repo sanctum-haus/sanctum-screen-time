@@ -266,7 +266,7 @@
   outline-offset: 2px;
 }
 
-/* --bad ONLY while armed (sheet open) — plan Task 3. */
+/* --bad ONLY while armed (sheet open). */
 .pause-button.pause-armed {
   background: var(--bad);
   border-color: var(--bad);
