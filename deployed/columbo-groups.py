@@ -56,7 +56,7 @@ CURFEW = {"Jordan"}
 # Shared Dan+Jordan devices that are under Jordan's curfew (screen_time.py treats
 # them as "screens"). MAC-keyed override so they group as curfewed, not as Dan's.
 CURFEW_SHARED = {"58:1c:f8:00:0a:10":"Mercer-Asus (shared·curfew)",
-                 "3c:8c:f8:00:0a:10":"VRVANA-PC (shared·curfew)"}
+                 "3c:8c:f8:00:0a:10":"GAMING-PC (shared·curfew)"}
 # alias token (lowercased, seen in device names) -> canonical person
 ALIAS = {"jordan":"Jordan","jordans":"Jordan",
          "dan":"Dan","dans":"Dan","daniel":"Dan","mercer":"Dan",
@@ -69,7 +69,7 @@ PATTERNS = [re.compile(p, re.I) for p in [
     r"i?phone[-\s]?de[-\s]?([a-zàâéèêîôûç]+)",     # iPhone-de-AC / IPhone-de-Maxime
     r"ipad\s+de\s+([a-zàâéèêîôûç]+)",              # iPad de Alex
     r"([a-zàâéèêîôûç]+?)['’]?s[-\s]?(?:iphone|ipad|macbook|mac\b|air|watch|avp|echo|bedroom|library)",
-    r"([a-zàâéèêîôûç]+)[-\s]?vrvana",              # DAN-VRVANA-PC
+    r"([a-zàâéèêîôûç]+)[-\s]?gaming",              # DAN-GAMING-PC
 ]]
 
 def _multi_owner(text):
@@ -234,7 +234,7 @@ def classify(d):
         return "Smart home","IoT"
     if "watch" in name:                                               return "Apple Watch","Wearables"
     if any(k in name for k in ["xbox","playstation","nintendo","switch"]): return "Console","Console"
-    if any(k in name for k in ["quest","oculus","vive","vrvana"]): return "VR headset","VR"
+    if any(k in name for k in ["quest","oculus","vive"]): return "VR headset","VR"
     if any(k in name for k in ["realitydevice","avp","vision pro"]): return "Apple Vision Pro","Personal"
     if any(k in name for k in ["brother","canon","epson","printer","mfc","laserjet"]): return "Printer","Tools"
     if any(k in name for k in ["googletv","appletv","roku","chromecast","marantz","denon","tv"]): return "TV/AV","TV"

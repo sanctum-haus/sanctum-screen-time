@@ -347,7 +347,7 @@ mod tests {
     const GOOD: &str = r#"
 engine_url = "http://haus.haus.tailnet.ts.net:4077"
 agent_token = "tok-abc123"
-device = "vrvana_pc"
+device = "gaming_pc"
 "#;
 
     #[test]
@@ -355,7 +355,7 @@ device = "vrvana_pc"
         let cfg = AgentConfig::from_toml_str(GOOD).unwrap();
         assert_eq!(cfg.engine_url, "http://haus.haus.tailnet.ts.net:4077");
         assert_eq!(cfg.agent_token, "tok-abc123");
-        assert_eq!(cfg.device, "vrvana_pc");
+        assert_eq!(cfg.device, "gaming_pc");
     }
 
     #[test]
@@ -557,7 +557,7 @@ device = "pc"
         std::fs::write(&path, GOOD).unwrap();
         let cfg = AgentConfig::load_from_path(&path).unwrap();
         std::fs::remove_file(&path).ok();
-        assert_eq!(cfg.device, "vrvana_pc");
+        assert_eq!(cfg.device, "gaming_pc");
     }
 
     #[test]

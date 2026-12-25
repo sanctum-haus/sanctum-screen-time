@@ -163,7 +163,7 @@ export const getScreenCredits = createServerFn({ method: 'GET' }).handler(
 // operator can roll back a misclick from the on-disk YAML snapshot.
 
 export const STUDY_MODE_DEFAULT_SCREENS = [
-  'vrvana_pc',
+  'gaming_pc',
   'nintendo_switch_1',
   'nintendo_switch_2',
   'steam_deck',

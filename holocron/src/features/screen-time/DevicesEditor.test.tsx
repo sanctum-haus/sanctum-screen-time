@@ -14,7 +14,7 @@ vi.mock('./screen-time.api', async () => {
       shared_devices: [],
       shared_blocked: false,
       screens: [
-        { key: 'vrvana_pc', name: 'VRVANA Basement PC', curfew: '21:30', blocked: false, device_count: 1 },
+        { key: 'gaming_pc', name: 'Gaming PC', curfew: '21:30', blocked: false, device_count: 1 },
         { key: 'nintendo_switch_2', name: 'Nintendo Switch 2', curfew: '21:30', blocked: false, device_count: 0 },
       ],
     })),
@@ -50,12 +50,12 @@ describe('DevicesEditor', () => {
 
   it('lists every screen and pre-opens screens with zero MACs', async () => {
     renderEditor()
-    expect(await screen.findByText('VRVANA Basement PC')).toBeInTheDocument()
+    expect(await screen.findByText('Gaming PC')).toBeInTheDocument()
     expect(screen.getByText('Nintendo Switch 2')).toBeInTheDocument()
     // The empty screen should be expanded → "+ Add MAC" form visible.
     expect(screen.getByTestId('add-mac-form-nintendo_switch_2')).toBeInTheDocument()
     // The non-empty screen stays collapsed.
-    expect(screen.queryByTestId('add-mac-form-vrvana_pc')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('add-mac-form-gaming_pc')).not.toBeInTheDocument()
   })
 
   it('adds a MAC via the form and normalizes the input', async () => {

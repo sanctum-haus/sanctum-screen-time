@@ -9810,7 +9810,7 @@ FORCE_FLOW_LAUNCHD_LABEL = "com.sanctum.force-flow"
 # (shipped 2026-05-25). Used as the default `screens:` list in
 # POST /screen/study-mode when the caller omits it.
 DISTRACTION_SCREENS_DEFAULT = [
-    "vrvana_pc",
+    "gaming_pc",
     "nintendo_switch_1",
     "nintendo_switch_2",
     "steam_deck",

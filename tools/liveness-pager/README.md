@@ -35,7 +35,7 @@ Pure stdlib — drops onto any always-on host with a `python3`, no venv.
 Exit `0` = healthy or page sent/suppressed; exit `1` = a page was needed but the
 notify send failed (surface that via the host's cron mail / launchd).
 
-## Host & notify-sink choice  (needs a Dan infra decision)
+## Host & notify-sink choice  (needs a decision of the operator)
 
 Two deliberately-deferred choices, because both are infra decisions, not code:
 
@@ -49,7 +49,7 @@ Two deliberately-deferred choices, because both are infra decisions, not code:
   and signal-cli all live on the Mini. For full coverage, point `NOTIFY_URL` at
   an **off-Mini** sink (an off-box Force Flow instance, or a webhook).
 
-## Deploy examples (do not auto-deploy — Dan deploys)
+## Deploy examples (do not auto-deploy: the operator deploys)
 
 ### launchd (a second Mac)
 See `com.sanctum.screen-liveness-pager.plist.example`. Runs every 5 min:
