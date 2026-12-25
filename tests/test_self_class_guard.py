@@ -1,13 +1,12 @@
-"""Screen auto-adopt never swallows a phone, Mac, watch or speaker (2026-09-27).
+"""Screen auto-adopt never swallows a phone, Mac, watch or speaker.
 
-Every scenario is a real adoption from the 2026-09-27 audit:
-  * F2:98:75:00:0A:10 — Dan's MBP USB-Ethernet (dhcpName "Mac") → steam_deck,
-    via ONE flow to store.fastly.steamstatic.com. Curfewed 22:30->10:00; the
-    04:31 backup heartbeat got "connection refused".
-  * 06:BA:5C:00:0A:10 — an iPhone (dhcpName "iPhone") → basement_appletv, via
-    the label substring "iphone" ⊂ the Apple TV's "Jordans-iPhone" alias.
-  * 48:A6:B8:00:0A:30 — a Sonos (dhcpName "SonosZP") → first_floor_appletv,
-    via its Firewalla name "Living Room" = the screen's also_known_as.
+Wrong adoptions that the guard must refuse:
+  * a laptop (dhcpName "Mac") → steam_deck, via ONE flow to
+    store.fastly.steamstatic.com.
+  * an iPhone (dhcpName "iPhone") → basement_appletv, via the label
+    substring "iphone" ⊂ the Apple TV's "Jordans-iPhone" alias.
+  * a Sonos (dhcpName "SonosZP") → first_floor_appletv, via its Firewalla
+    name "Living Room" = the screen's also_known_as.
 The guard reads Columbo's fw-identity.json (what each device says about itself).
 """
 from __future__ import annotations
@@ -19,8 +18,8 @@ import time
 
 import pytest
 
-MBP = "F2:98:75:00:0A:10"
-IPHONE = "06:BA:5C:00:0A:10"
+MBP = "02:00:00:00:0A:11"
+IPHONE = "02:00:00:00:0A:12"
 SONOS = "48:A6:B8:00:0A:30"
 DECK = "AA:BB:CC:DD:EE:0D"
 
@@ -36,14 +35,14 @@ def _identity(st, hosts, age_s=0):
 def adopt_env(patched_module, monkeypatch):
     st = patched_module
     st._config = {
-        "family": {"jordan": {"role": "child"}, "dan": {"role": "parent"}},
+        "family": {"jordan": {"role": "child"}, "morgan": {"role": "parent"}},
         "screens": {
             "steam_deck": {
                 "name": "Steam Deck (Jordan)", "macs": [],
                 "flow_host_patterns": ["steampowered.com", "steamstatic.com"],
                 "hostname_patterns": ["*steamdeck*"],
             },
-            "basement_appletv": {"name": "Basement Apple TV", "macs": ["F8:10:93:00:0A:10"]},
+            "basement_appletv": {"name": "Basement Apple TV", "macs": ["00:00:00:00:0A:10"]},
             "first_floor_appletv": {
                 "name": "Den Room Apple TV", "macs": ["A8:51:AB:00:0A:10"],
                 "also_known_as": ["Living Room Apple TV", "Living Room", "Den Room"],
@@ -51,7 +50,7 @@ def adopt_env(patched_module, monkeypatch):
         },
         "shared_devices": {},
     }
-    st._known_macs = {"F8:10:93:00:0A:10", "A8:51:AB:00:0A:10"}
+    st._known_macs = {"00:00:00:00:0A:10", "A8:51:AB:00:0A:10"}
     st._discovered_devices, st._guest_devices, st._blocked_screens = {}, {}, set()
     rec = {"renamed": [], "saved": 0, "notified": []}
 
@@ -73,11 +72,11 @@ def adopt_env(patched_module, monkeypatch):
     monkeypatch.setattr(st, "_target_curfew_active", lambda k: False)
     monkeypatch.setattr(st, "_persist_remove_guest", lambda m: None)
     monkeypatch.setattr(st, "_all_known_macs", lambda cfg: {
-        "F8:10:93:00:0A:10": "screens.basement_appletv",
+        "00:00:00:00:0A:10": "screens.basement_appletv",
         "A8:51:AB:00:0A:10": "screens.first_floor_appletv"})
-    # The Apple TV's remembered alias — the substring that swallowed an iPhone.
+    # The Apple TV's remembered alias: the word "iPhone" is a part of it.
     monkeypatch.setattr(st, "_aliases_for_mac",
-                        lambda m: ["Jordans-iPhone"] if m.upper() == "F8:10:93:00:0A:10" else [])
+                        lambda m: ["Jordans-iPhone"] if m.upper() == "00:00:00:00:0A:10" else [])
     return st, rec
 
 
@@ -154,7 +153,7 @@ def test_screen_can_opt_in_with_accepts_classes(adopt_env, monkeypatch):
 
 
 def test_refusal_log_is_throttled(adopt_env, monkeypatch, caplog):
-    """The flow scanner re-matches every tick; one warning per 6 h, not 7,451 lines."""
+    """The flow scanner re-matches every tick; one warning per 6 h, not one per tick."""
     st, rec = adopt_env
     _identity(st, {MBP: "mac"})
     with caplog.at_level(logging.WARNING):
@@ -166,7 +165,7 @@ def test_refusal_log_is_throttled(adopt_env, monkeypatch, caplog):
 def test_audit_flags_enrolled_conflicts_once_a_day_and_never_unenrolls(adopt_env):
     st, rec = adopt_env
     st._config["screens"]["steam_deck"]["macs"] = [MBP]
-    _identity(st, {MBP: "mac", "F8:10:93:00:0A:10": ""})
+    _identity(st, {MBP: "mac", "00:00:00:00:0A:10": ""})
     assert st._audit_screen_self_class() == [("steam_deck", MBP, "mac", "dhcpName 'mac'")]
     asyncio.run(st._alert_screen_self_class(None))
     asyncio.run(st._alert_screen_self_class(None))
@@ -175,9 +174,8 @@ def test_audit_flags_enrolled_conflicts_once_a_day_and_never_unenrolls(adopt_env
 
 
 def test_label_match_alone_never_pauses_or_pages(adopt_env, monkeypatch):
-    """Live 2026-09-28 00:12: stale labels ('Den Room Apple TV' on a Sonos) matched
-    their old screen mid-curfew and the backstop paused them. A label is not
-    behaviour — only a flow earns a stranger pause."""
+    """A stale label ('Den Room Apple TV' on a Sonos) can match an old screen
+    mid-curfew. A label is not behaviour — only a flow earns a stranger pause."""
     st, rec = adopt_env
     paused = []
 
@@ -196,7 +194,7 @@ def test_label_match_alone_never_pauses_or_pages(adopt_env, monkeypatch):
 
 
 def test_fresh_but_empty_oracle_is_blind(adopt_env, monkeypatch, caplog):
-    """A failed Firewalla read once produced a fresh file with hosts={} — that
+    """A failed Firewalla read can produce a fresh file with hosts={}. That
     must read as blind (loud), never as 'nothing refused' (silent)."""
     st, rec = adopt_env
     _identity(st, {})

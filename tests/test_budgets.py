@@ -1,10 +1,10 @@
-"""Task 5 — per-child cross-device budgets (SHADOW), budgets.py + engine hook.
+"""Per-child cross-device budgets (SHADOW), budgets.py + engine hook.
 
 The budget is v4's differentiator: ONE daily entertainment allowance per kid,
 metered across every device they own (iPhone + iPad + console + …) from the
 same `category_activity` rows the content-aware caps read.
 
-Contract under test (plan 2026-07-17-engine-v4.md Task 5):
+Contract under test:
   * budgets.compute_budget is PURE — injected conn + now + macs, no globals.
   * used = sum of category_activity minutes for the member's MACs in the
     entertainment groups (gaming, video_streaming, social), LOGICAL day —

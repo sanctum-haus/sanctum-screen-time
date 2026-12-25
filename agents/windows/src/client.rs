@@ -1,6 +1,6 @@
-//! HTTP client for the engine agent API (plan Task 3).
+//! HTTP client for the engine agent API.
 //!
-//! Endpoints (engine plan Task 8 — the wire contract):
+//! Endpoints (the wire contract):
 //! - `GET /screen/agent/policy` (bearer agent token) → [`Policy`]
 //! - `POST /screen/agent/beat` `{active_minutes?, foreground_app?}` → 200
 //!
@@ -25,7 +25,7 @@ use std::time::Duration;
 use crate::config::{self, AgentConfig};
 use crate::policy::Policy;
 
-/// Per-request timeout (plan Task 3: "timeouts 10s").
+/// Per-request timeout.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Jittered exponential backoff parameters for transient failures.
@@ -273,7 +273,7 @@ impl EngineClient {
     }
 }
 
-/// `POST /screen/agent/register` body — engine plan Task 8 contract:
+/// `POST /screen/agent/register` body:
 /// `{pairing_code, device, platform}` → `{agent_token}` (returned ONCE).
 #[derive(serde::Serialize)]
 struct RegisterBody<'a> {

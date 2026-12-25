@@ -5,7 +5,7 @@ carrying traffic takes a DHCP lease, so the idle card has no hostname for
 `hostname_patterns` to match and no lease for columbo to pin. Before the
 sibling rule that card was auto-filed into shared_devices — a different target
 with a different schedule — so flipping the console from Wi-Fi to Ethernet
-changed which curfew governed it (2026-07-25, Xbox …B9:C9 vs enrolled …B9:CB).
+changed which curfew governed it.
 
 Covers:
   * sibling detection (and the cases that must NOT be treated as siblings)
@@ -55,7 +55,7 @@ def test_private_macs_are_never_siblings():
     """Randomized addresses are drawn from noise; two that happen to land near
     each other are not one device, and treating them as one would hand a
     stranger's phone a console's enrollment."""
-    a, b = "F6:2A:B9:00:0A:10", "F6:2A:B9:00:0A:11"
+    a, b = "02:00:00:00:0A:17", "02:00:00:00:0A:18"
     assert st._is_private_mac(a) and st._is_private_mac(b)
     assert not st._are_nic_siblings(a, b)
 
@@ -94,12 +94,12 @@ def test_screen_for_nic_sibling_none_for_a_stranger(cfg):
 # ── load-time reconciliation ─────────────────────────────────────────────────
 
 def test_duplicate_mac_is_dropped_from_shared(cfg):
-    """The PS5 sat in screens.ps5 AND shared_devices.ps5_fe3a2a. Two targets,
-    two schedules, and columbo refused to pin the console at all because the
-    shared entry made its MAC 'protected'."""
-    cfg["shared_devices"]["ps5_fe3a2a"] = {"name": "PS5-FE3A2A", "mac": PS5}
+    """A PS5 in screens.ps5 AND in shared_devices.ps5_a1b2c3 has two targets and
+    two schedules, and columbo refuses to pin the console, because the
+    shared entry makes its MAC 'protected'."""
+    cfg["shared_devices"]["ps5_a1b2c3"] = {"name": "PS5-A1B2C3", "mac": PS5}
     dropped = st._dedupe_shared_against_screens(save=False)
-    assert "ps5_fe3a2a" not in cfg["shared_devices"]
+    assert "ps5_a1b2c3" not in cfg["shared_devices"]
     assert [(m, k, why) for _, m, k, why in dropped] == [(PS5, "ps5", "duplicate")]
 
 
@@ -147,9 +147,9 @@ SPEC.loader.exec_module(cg)
 
 
 def test_console_identified_by_self_advertised_name():
-    """A PS5 broadcasting its own name resolved to Review/unidentified because
-    'ps5' was missing from the token list — only 'playstation' was there."""
-    d = {"mac": PS5.lower(), "dhcpName": "PS5-FE3A2A", "macVendor": ""}
+    """A PS5 that broadcasts its own name is a console: the token list has 'ps5',
+    not only 'playstation'."""
+    d = {"mac": PS5.lower(), "dhcpName": "PS5-A1B2C3", "macVendor": ""}
     assert cg.console_class(d) == ("Console", "Console")
 
 
@@ -171,7 +171,7 @@ def test_non_console_is_not_swept_in():
 
 
 def test_console_beats_a_person_name_scan():
-    """'Jordan's PS5' is a console, not an Jordan phone — grouping it as a
+    """'Jordan's PS5' is a console, not a phone — grouping it as a
     person would put a shared living-room box under one kid's personal
     enforcement set."""
     d = {"mac": PS5.lower(), "dhcpName": "Jordans-PS5", "macVendor": "",
@@ -182,9 +182,8 @@ def test_console_beats_a_person_name_scan():
 
 
 # ── the same discipline, every class of shared hardware ──────────────────────
-# Grounded in what this haus actually runs: each case below is a device that
-# was misclassified or invisible before, with the vendor/name string exactly as
-# the Firewalla reports it.
+# Each case below is a kind of device that is easy to misclassify, with a vendor
+# and a name in the form that the Firewalla reports.
 
 GENERIC = "AA:BB:CC:DD:EE:FF"   # an OUI the config knows nothing about
 
@@ -204,39 +203,38 @@ def oui_cfg(monkeypatch):
 
 @pytest.mark.parametrize("mac,name,vendor,expect_cat", [
     # consoles — vendor and OUI carry it when the name is absent or lying
-    (GENERIC,   "PS5-FE3A2A",           "Sony Interactive Entertainment Inc.", "gaming"),
+    (GENERIC,   "PS5-A1B2C3",           "Sony Interactive Entertainment Inc.", "gaming"),
     (GENERIC,   "",                     "Sony Interactive Entertainment Inc.", "gaming"),
     # The contaminated-name case is only realistic on the real Xbox OUI, which
     # oui_categories already covers — that is what has to beat the "iphone"
     # hostname hint. On an unknown OUI, "…'s iPhone" really is the best signal
     # available and apple_device is the honest answer.
     (XBOX_WIFI, "Alex Parker's iPhone", "Microsoft Corporation",               "gaming"),
-    # AV receiver — vendor is the only signal ("Marantz NR1609" has no token)
-    (GENERIC,   "Marantz NR1609",       "D&M Holdings Inc.",                   "tv"),
+    # AV receiver: the vendor is the only signal ("Receiver X100" has no token)
+    (GENERIC,   "Receiver X100",        "D&M Holdings Inc.",                   "tv"),
     # Apple TV — Apple's vendor is ambiguous by design, so the NAME carries it
     (GENERIC,   "Playroom TV",          "Apple, Inc.",                         "tv"),
     (GENERIC,   "Den Room TV",          "",                                    "tv"),
     # streaming sticks
-    (GENERIC,   "amazon-8e4059421",     "Amazon Technologies Inc.",            "streaming"),
+    (GENERIC,   "amazon-1a2b3c4d5",     "Amazon Technologies Inc.",            "streaming"),
     (GENERIC,   "",                     "Roku, Inc.",                          "streaming"),
     # speaker
     (GENERIC,   "Living Room (2)",      "Sonos, Inc.",                         "speaker"),
     # printer — vendor is the WIFI MODULE maker, so the name has to carry it
-    (GENERIC,   "Brother MFC-L8900CDW", "CLOUD NETWORK TECHNOLOGY",            "printer"),
+    (GENERIC,   "Brother MFC-1234",     "CLOUD NETWORK TECHNOLOGY",            "printer"),
     (GENERIC,   "",                     "Seiko Epson Corporation",             "printer"),
 ])
 def test_shared_hardware_is_classified_not_unknown(oui_cfg, mac, name, vendor, expect_cat):
     """Every class of shared hardware must resolve to something. 'unknown' is
     not a neutral verdict: an unknown device seen during curfew is auto-paused
-    as a presumed friend's phone, so a nameless family TV got MAC-blocked at
-    21:35 and woke a parent with a critical alert."""
+    as a presumed guest's phone, so a nameless TV would be blocked."""
     cat, _ = st._classify_mac(mac, name, vendor)
     assert cat == expect_cat, f"{name!r}/{vendor!r} -> {cat}"
 
 
 @pytest.mark.parametrize("name,vendor", [
     ("Jordans-iPhone",   "Apple, Inc."),
-    ("Dan's MacBook",   "Apple, Inc."),
+    ("Morgan's MacBook",   "Apple, Inc."),
     ("Pixel-9-Pro-XL",   "Google, Inc."),
     ("Taylors-iPad",  "Apple, Inc."),
 ])
@@ -269,9 +267,9 @@ def test_unknown_vendor_is_not_a_match():
 # ── columbo: the same widened identity ───────────────────────────────────────
 
 @pytest.mark.parametrize("dev,expect_group", [
-    ({"mac": "00:05:cd:00:0a:10", "bname": "Marantz NR1609",
+    ({"mac": "00:05:cd:00:0a:10", "bname": "Receiver X100",
       "macVendor": "D&M Holdings Inc."}, "TV"),
-    ({"mac": "aa:bb:cc:00:0a:10", "bname": "Brother MFC-L8900CDW",
+    ({"mac": "aa:bb:cc:00:0a:10", "bname": "Brother MFC-1234",
       "macVendor": "Brother Industries"}, "Tools"),
     ({"mac": "aa:bb:cc:00:0a:11", "bname": "", "macVendor": "Sonos, Inc."}, "IoT"),
     ({"mac": "aa:bb:cc:00:0a:12", "bname": "", "macVendor": "Roku, Inc."}, "TV"),
@@ -303,9 +301,8 @@ def test_columbo_ownerless_headset_falls_back_to_vr():
 
 
 def test_columbo_console_still_beats_a_contaminated_name():
-    """Live 2026-07-26: the Xbox's main NIC reports bname 'Alex Parker's
-    iPhone' in the box's redis. Only vendor/OUI keeps it a Console — and if it
-    grouped as Alex, a parent's phone group would inherit a console."""
+    """A console can carry the name of somebody's phone in the router's data.
+    Only vendor/OUI keeps it a Console."""
     d = {"mac": "2c:54:91:00:0a:12", "dhcpName": "", "bonjourName": "",
          "bname": "Alex Parker's iPhone", "name": "",
          "dnsmasq.dhcp.leaseName": "", "macVendor": "Microsoft Corporation",

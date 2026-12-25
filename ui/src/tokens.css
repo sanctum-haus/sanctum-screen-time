@@ -1,5 +1,5 @@
 /*
- * Design tokens — VERBATIM from the-holocron (plan Global Constraints).
+ * Design tokens.
  * Flat macOS dark. One accent. Status triad reserved for STATUS ONLY —
  * never decorative. One easing. No idle animation.
  */
@@ -58,7 +58,7 @@
   --dur-slow: 260ms;
 }
 
-/* prefers-reduced-motion honored (plan Global Constraints) */
+/* prefers-reduced-motion honored */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;

@@ -1,4 +1,4 @@
-//! Integration tests for the pure policy state machine (plan Task 2).
+//! Integration tests for the pure policy state machine.
 //!
 //! Every scenario is driven purely by `server_time` (captured at fetch) plus
 //! monotonic elapsed time — the local wall clock is never an input to
@@ -42,7 +42,7 @@ fn warn_text(action: &Action) -> &str {
 
 #[test]
 fn engine_contract_json_deserializes_exact_field_names() {
-    // Verbatim shape from engine plan Task 8 (`device` is extra → ignored).
+    // The exact shape that the engine sends (`device` is extra → ignored).
     let json = r#"{
         "device": "gaming_pc",
         "mode": "lock",

@@ -1,10 +1,9 @@
 """Reconciler re-enforce backoff — stop hammering a degraded box.
 
-2026-06-09 night: the Gold Pro's policy API degraded post-reboot (truncated
-policy lists, intermittent create failures). The reconciler observed "drift"
-on every pass and re-enforced ~50 policy:create calls per MAC every 30s —
-a feedback spiral that loads the box API further and keeps the observation
-flapping. Contract: a screen that refuses to converge gets exponentially
+After a restart, the policy API of the box can answer with cut lists and fail to
+create rules. A reconciler that sees "drift" on every pass and enforces again
+each time loads the box more, and the observation keeps changing.
+Contract: a screen that refuses to converge gets exponentially
 backed-off re-enforcement (60s → 900s cap), resetting on convergence.
 
 Runs standalone AND under pytest.

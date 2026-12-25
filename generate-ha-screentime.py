@@ -13,7 +13,7 @@ Per-family data is read from instance.yaml (the SoT):
   family.children[].name   -> slug (name.lower(), non-alnum stripped) + display
   family.guardians[0].name -> the granted_by default
 
-Military-grade contract:
+Contract:
   - FAIL-CLOSED: no children configured -> exit non-zero, write nothing (an
     empty screen-time package would silently disable every curfew entity).
   - DETERMINISTIC: same instance.yaml -> byte-identical output (no clocks/rng).

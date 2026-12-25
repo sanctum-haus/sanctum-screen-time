@@ -1,6 +1,6 @@
-"""Tests for holds.py — the v4 hold model with mandatory expiry (Task 1).
+"""Tests for holds.py — the v4 hold model with mandatory expiry.
 
-Covers, per the engine v4 plan:
+Covers:
   - construct-hold-without-expiry raises (except kind='curfew')
   - put / active / expired round-trip
   - expiry boundary: expires_at == now is EXPIRED
@@ -285,8 +285,8 @@ def test_sqlite_persistence_across_reconnect(tmp_path):
 
 
 # ══════════════════════════════════════════════════════════════════════
-# Task 2: engine integration — holds replace _manual_blocks
-# (screen_time.py consumes the Task 1 API; these tests drive the real
+# Engine integration: holds replace _manual_blocks
+# (screen_time.py uses the API of holds.py; these tests drive the real
 # handlers/tick helpers against the patched_module fixture.)
 # ══════════════════════════════════════════════════════════════════════
 import json as _json
@@ -399,8 +399,8 @@ async def test_manual_block_partial_failure_creates_no_hold(patched_module, monk
     is no hold, no flags, no blocked_state row; 502 with failures[]."""
     st = patched_module
 
-    # test_appletv is mode=services: the manual path is DNS-only (hub-safe,
-    # 2026-07-24), so partial failure is injected at _block_services — the
+    # test_appletv is mode=services: the manual path is DNS-only (hub-safe),
+    # so partial failure is injected at _block_services — the
     # honesty contract (no hold, no flags, 502) must hold through THAT path.
     calls = {"n": 0}
 
@@ -462,11 +462,9 @@ async def test_member_target_block_and_unblock(patched_module, monkeypatch):
 async def test_member_without_enforce_optin_is_400(patched_module):
     """A member with NO enforceable personal devices is a 400.
 
-    Rewritten 2026-08-09. This used to assert that fixture-jordan was such a
-    member, but the 2026-08-05 doctrine made network MAC-pause the DEFAULT for
-    ``role: child`` — the Wi-Fi curfew is the floor, Apple Screen Time is the
-    extra layer. Jordan is a child, so he now has enforce macs and correctly
-    returns 200; the old expectation was asserting pre-doctrine behaviour.
+    Network MAC-pause is the DEFAULT for ``role: child``: the Wi-Fi curfew is
+    the floor, Apple Screen Time is the extra layer. Jordan is a child, so he
+    has enforce macs and returns 200.
 
     The contract itself is still worth pinning, so aim it at a member who
     genuinely has nothing to enforce: opted out at the child level.

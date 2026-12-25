@@ -1,4 +1,4 @@
-"""v4 small fixes batch (engine plan Task 3).
+"""Small fixes of v4, the mirror registry, the slow lane and the web app.
 
 1. Override target validation accepts schedule-format members — v3 matched
    only the legacy flat `curfew` key, so a kid configured with the (current)
@@ -9,13 +9,13 @@
    holidays.yaml — a POSTed holiday was never seen by enforcement.
 3. Weekly digest is roster-driven: every `role: child` member is queried
    (blocked nights + bedtime); nothing is hardcoded to one kid.
-4. Task 10 — mirror registry (spec P4): optional per-target `mirror:` block
+4. Mirror registry: optional per-target `mirror:` block
    in devices.yaml, `schedule_hash` staleness tracking, and the
    POST /screen/mirror/<target> stamping endpoint.
-5. Task 11 — slow lane (spec P5): POST /screen/slowlane throttles a target's
+5. Slow lane: POST /screen/slowlane throttles a target's
    MACs through the box QoS path with a MANDATORY expiry (box TTL is
    authoritative); DELETE lifts it; /screen/status exposes it while active.
-6. Task 12 — one-app UI serving (ui-one-app plan Task 6, engine side): the
+6. One-app UI serving (engine side): the
    built React app is served at /app/ from $SCREEN_UI_DIST (default
    ~/.sanctum/screen-time/ui-dist), honest 404 JSON when not deployed,
    index.html fallback for client-side routes, /screen/* never shadowed,
@@ -98,10 +98,10 @@ class TestOverrideScheduleFormatTarget:
 
     async def test_scheduleless_parent_not_a_valid_target(self, patched_module, monkeypatch):
         st = patched_module
-        # dan (parent) has neither `curfew` nor `schedule` — must stay invalid.
+        # morgan (parent) has neither `curfew` nor `schedule` — must stay invalid.
         monkeypatch.setattr(st, "_notify_parents", _quiet)
         resp = await st.handle_screen_override(
-            _FakeJsonReq({"target": "dan", "minutes": 30}))
+            _FakeJsonReq({"target": "morgan", "minutes": 30}))
         assert resp.status == 400
 
 
@@ -112,7 +112,7 @@ class TestOverrideScheduleFormatTarget:
 _CANONICAL_HOLIDAYS = (
     'holidays:\n'
     '  - name: "Congé de Noël"\n'
-    '    start: "2026-12-21"\n'
+    '    start: "2026-12-23"\n'
     '    end: "2027-01-02"\n'
 )
 
@@ -176,8 +176,8 @@ class TestHolidaysSinglePath:
         st.HOLIDAYS_PATH.write_text(
             _CANONICAL_HOLIDAYS +
             '  - name: "Vacances d\'été"  # summer break\n'
-            '    start: "2027-06-23"\n'
-            '    end: "2027-08-25"\n'
+            '    start: "2027-07-01"\n'
+            '    end: "2027-08-20"\n'
         )
         st._load_holidays()
         assert st._is_holiday("2027-07-10")[0] is True
@@ -216,10 +216,10 @@ class TestHolidaysSinglePath:
 
         # English exam title works without explicit kind too.
         r2 = await st.handle_screen_holidays_add(_FakeJsonReq(
-            {"name": "Exam period", "start": "2027-06-14", "end": "2027-06-22"}))
+            {"name": "Exam period", "start": "2027-06-07", "end": "2027-06-11"}))
         assert r2.status == 200
-        assert st._is_exam_day(datetime(2027, 6, 15, 10, 0)) is True
-        assert st._is_holiday_night(datetime(2027, 6, 14, 20, 0)) is False
+        assert st._is_exam_day(datetime(2027, 6, 8, 10, 0)) is True
+        assert st._is_holiday_night(datetime(2027, 6, 7, 20, 0)) is False
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -300,14 +300,14 @@ class TestDigestRosterDriven:
     async def test_no_hardcoded_child_when_roster_differs(
             self, patched_module, digest_capture):
         st = patched_module
-        # Roster where jordan does not exist — v3 hardcoded him anyway.
+        # Roster without jordan: no name may be hardcoded.
         st._config["family"] = {
             "zoe": {
                 "role": "child",
                 "schedule": {"weekday": {"curfew": "21:00", "wake": "07:00"}},
                 "personal_devices": [],
             },
-            "dan": {"role": "parent", "personal_devices": []},
+            "morgan": {"role": "parent", "personal_devices": []},
         }
         _seed_digest_rows(st, blocks=[(1, "personal:zoe")], presence=[])
 
@@ -330,9 +330,9 @@ class TestDigestRosterDriven:
 
 
 # ══════════════════════════════════════════════════════════════════════
-# Task 10: mirror registry — platform parental-control mirrors + staleness
+# Mirror registry: platform parental-control mirrors + staleness
 # ══════════════════════════════════════════════════════════════════════
-# Rung 2 of the enforcement ladder (spec P4): the platform enforces its own
+# Rung 2 of the enforcement ladder: the platform enforces its own
 # copy of our schedule (Apple Downtime, Switch/Quest/Steam family apps).
 # The engine records WHEN each mirror was configured and against WHICH
 # schedule (sha256 of the schedule config), and flags staleness the moment
@@ -482,7 +482,7 @@ class TestMirrorRegistry:
 
 
 # ══════════════════════════════════════════════════════════════════════
-# Task 11: slow lane (spec P5) — manual QoS throttle, mandatory expiry
+# Slow lane: manual QoS throttle, mandatory expiry
 # ══════════════════════════════════════════════════════════════════════
 # The winddown dimmer gets a face: a parent can throttle a target (screen,
 # 'shared', or member) to N mbit for a bounded window. NOT a block — no hold
@@ -567,10 +567,8 @@ class TestSlowlane:
     async def test_member_without_enforce_macs_400(self, slowlane_env):
         """Slow-lane on a member with nothing enforceable is a 400.
 
-        Rewritten 2026-08-09: this asserted that fixture-jordan had no
-        macpause-opted devices, which stopped being true when the 2026-08-05
-        doctrine made MAC-pause the DEFAULT for ``role: child``. Opt him out
-        explicitly so the test pins the contract rather than the old default.
+        MAC-pause is the DEFAULT for ``role: child``. Opt him out explicitly
+        so the test pins the contract rather than the default.
         """
         st, bridge = slowlane_env
         st._config["family"]["jordan"]["enforce_personal"] = "off"
@@ -725,7 +723,7 @@ class TestSlowlane:
 
 
 # ══════════════════════════════════════════════════════════════════════
-# Task 12: one-app UI served at /app/ (ui-one-app plan Task 6, engine side)
+# One-app UI served at /app/ (engine side)
 # ══════════════════════════════════════════════════════════════════════
 
 

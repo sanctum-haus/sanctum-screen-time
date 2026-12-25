@@ -1,13 +1,12 @@
 /*
- * Docs screenshot manifest (plan Task 8) — named shots × locale (fr, en)
+ * Docs screenshot manifest: named shots × locale (fr, en)
  * × viewport (phone 390×844 @2x, desktop 1200×800).
  *
  * Each shot drives the BUILT app (vite preview at /app/) against the demo
  * mock API with the clock pinned at DEMO_NOW, so every rendered string —
  * countdowns, «expire à 10 h 00», audit sentences — is reproducible bytes.
- * The captured PNGs feed the Parents' Guide (spec §P6): placeholder family
- * only (Alex/Sam, FA:CE:DE:CA:CA:XX MACs) — zero real family data by
- * construction.
+ * The captured PNGs feed the Parents' Guide. The family is invented
+ * (Alex and Sam, 02:00:00:00:00:XX MACs).
  *
  * EXECUTION ORDER CONTRACT: the demo server is STATEFUL and boots fresh
  * per pipeline run. Shots run in array order, one worker — read-only shots
@@ -28,7 +27,7 @@ export const DEMO_PORT = 8494;
 export const PREVIEW_PORT = 4182;
 export const DEMO_API = `http://127.0.0.1:${DEMO_PORT}`;
 
-/** Pinned demo clock — same instant the smoke suite uses (plan Task 2). */
+/** Pinned demo clock: same instant the smoke suite uses. */
 export const DEMO_NOW = '2026-07-17T20:45';
 
 /**
@@ -180,7 +179,7 @@ export const SHOTS: readonly ShotDef[] = [
       const console_ = page.getByTestId('device-console');
       await expect(console_).toContainText(COPY[locale].consoleHold);
       // Coverage payload landed too (rung badges on the kid devices).
-      await expect(page.getByTestId('kid-device-FA:CE:DE:CA:CA:02')).toContainText(
+      await expect(page.getByTestId('kid-device-02:00:00:00:00:02')).toContainText(
         COPY[locale].staleMirror,
       );
     },

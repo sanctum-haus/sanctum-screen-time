@@ -1,5 +1,5 @@
 // release-ownership-bridge.contract.test.mjs: a release deletes only screen-time's
-// own rules (2026-12-09), end to end through the real Node bridge.
+// own rules, end to end through the real Node bridge.
 //
 // REAL: the bridge's HTTP server, auth, route dispatch and the release handlers
 // (/host/:mac/rules, /pause, /unpause, /unrules, GET /policies?mac=).
@@ -7,8 +7,6 @@
 // behaves like the box's Policy.js on create (a string `tag` is dropped, a
 // `timestamp` is added, `dnsmasq_only` defaults to false, unknown fields are kept),
 // and ssh (recorded, never run).
-// The same scenario as sanctum-rs tests/contract.rs
-// releases_delete_only_screen_times_own_rules, so both bridges answer alike.
 //
 // Run: node --test tests/release-ownership-bridge.contract.test.mjs
 
@@ -50,7 +48,7 @@ let disableFails = false;  // policy:disable answers as the box does on a bad id
 
 function seed() {
   const dns = (pid, extra = {}) => ({ pid, type: "dns", target: `d${pid}.example`, action: "block", direction: "bidirection", dnsmasq_only: true, scope: [M], timestamp: 500, ...extra });
-  // As the box stores a pause: it adds dnsmasq_only=false (all 38 live device blocks, 2026-12-09).
+  // As the box stores a pause: it adds dnsmasq_only=false.
   const pause = (pid, extra = {}) => ({ pid, type: "mac", target: M, action: "block", direction: "bidirection", timestamp: 500, activatedTime: 500, dnsmasq_only: false, ...extra });
   store = [
     dns(601, { sanctum_owner: "screen-time", timestamp: 5000 }),     // stamped: ours
@@ -89,13 +87,13 @@ const FWGroupApiStub = {
       if (msg.item === "policy:create") {
         if (v.target === "reenabled.example") return { pid: 4242, updated: true };
         // checkAndSave with the same rule stored DISABLED: the box enables that rule and
-        // answers with it plus `updated: true` ("duplicated_and_updated", 2026-12-10).
+        // answers with it plus `updated: true` ("duplicated_and_updated").
         const twin = store.find((p) => String(p.disabled) === "1" && sameRule(p, v));
         if (twin) {
           twin.disabled = "0";
           return { ...twin, updated: true };
         }
-        // No duplicate check (like the sanctum-rs mock): the seed holds same-shape rules
+        // No duplicate check: the seed holds same-shape rules
         // made at different times, and the box's "already exists" path has its own tests.
         // Policy.js: keep every field, drop a tag that is not a non-empty array, stamp the time.
         const p = { pid: nextPid++, ...v };
@@ -235,7 +233,7 @@ test("cutoff 0: an unstamped rule is never released, a stamped one always is", a
 });
 
 
-// ── 2026-12-10: the residuals, the same scenarios as sanctum-rs tests/contract.rs ──────
+// ── What stays after a release ──────────────────────────────────────────────
 
 test("/unpause leaves the device's host policy alone (no acl or family write)", async () => {
   seed();
@@ -336,10 +334,9 @@ test("an unpause that cannot switch the block back off fails, remembers it, and 
   assert.deepEqual(bridge._test.reenabledLedger.forMac(M, "pause").map((x) => x.pid), [703], "kept for the next release");
 });
 
-test("in production the ledger sits in KEY_DIR, the one folder the bridge's user owns at the satellite", () => {
-  // At the satellite the bridge runs as `sanctum`; firewalla/ is dan's 0755 (a ledger there is
-  // never written) and the rest of the tree is the fleet receiver's (a file `sanctum` writes there
-  // stopped every apply 2026-11-27..12-09). KEY_DIR is sanctum's 0700 and holds topology.json.
+test("in production the ledger sits in KEY_DIR, the one folder that the bridge's user may write", () => {
+  // The bridge can run as its own user. KEY_DIR is the only folder of its tree that this user
+  // may write, and it holds topology.json already.
   const src = readFileSync(new URL("../deployed/firewalla-bridge.js", import.meta.url), "utf8");
   assert.match(src, /const KEY_DIR = path\.join\(__dirname, "firewalla", "keys"\);/);
   assert.match(src, /process\.env\.FIREWALLA_BRIDGE_LEDGER_PATH\s*\|\|\s*path\.join\(KEY_DIR, "reenabled-rules\.json"\);/);

@@ -6,12 +6,12 @@ attributes that traffic to a *category* via the destination hostname. It is the
 connector that graduates the "network_active" catch-all into youtube / netflix /
 tiktok / spotify / discord and friends.
 
-Council PIVOT (2026-06-27): the content source is ``/flows`` (the real flow
+The content source is ``/flows`` (the real flow
 log), NOT ``appTimeUsage`` (which the box only populates for a curated app list
 and reports as cumulative totals that double-count).
 
-Contracts-at-the-Boundary, sub-rule 1 — test against the captured shape, not a
-guess. The bridge ``/flows`` handler does::
+Test against the shape that the box sends, not a guess. The bridge ``/flows``
+handler does::
 
     const flows = await sendGet("flows", value);          // SDK returns an OBJECT
     return sendJSON(res, 200, { flows: flows || [], count: (flows||[]).length });
@@ -125,8 +125,8 @@ class FirewallaFlowConnector:
         try:
             data = await self._fetch_flows(None)
         except Exception:
-            # Feed unreachable — not this connector's job to alert; the feed
-            # breaker / drift-sentinel cover persistent outages. Fail-closed.
+            # Feed unreachable: not this connector's job to alert; the feed
+            # breaker covers a long outage. Fail-closed.
             return []
 
         flows = _extract_flows(data)

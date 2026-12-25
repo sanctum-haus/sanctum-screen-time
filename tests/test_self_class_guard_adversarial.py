@@ -1,11 +1,10 @@
-"""Adversarial review of the self-class guard (2026-09-27), kept as regressions.
+"""Adversarial tests of the self-class guard.
 
-An independent reviewer wrote these against the first cut (7b7c616), where 11 of
-14 FAILED: a Deck renamed "iPad" on a fresh MAC walked out of curfew silently;
-the KNOWN SCREEN ROTATION branch pinned a Sonos without asking the guard; a
-non-object oracle raised every tick; a future `_generated` kept a dead writer
-"fresh"; a failed first page was never retried. Each test asserts the SAFE
-property. Every production boundary is stubbed:
+A Deck renamed "iPad" on a fresh MAC must not walk out of curfew silently; the
+KNOWN SCREEN ROTATION branch must ask the guard before it pins a Sonos; a
+non-object oracle must not raise; a future `_generated` must not keep a dead
+writer "fresh"; a failed first page must be tried again. Each test asserts the
+SAFE property. Every production boundary is stubbed:
 notify, block/unblock, bridge, columbo override (live file!), columbo nudge (live Popen!),
 phonebook (live file), guest persistence, config save."""
 from __future__ import annotations
@@ -17,8 +16,8 @@ import time
 
 import pytest
 
-DECK_NEW = "2E:5A:11:00:0A:10"      # Deck on a fresh private MAC (NM random MAC / USB-C dock)
-SONOS_NEW = "48:A6:B8:00:0A:10"     # Sonos OUI, not in oui_categories (true in live devices.yaml)
+DECK_NEW = "02:00:00:00:0A:1A"      # Deck on a fresh private MAC (NM random MAC / USB-C dock)
+SONOS_NEW = "48:A6:B8:00:0A:10"     # Sonos OUI, not in oui_categories
 DEN_ATV = "A8:51:AB:00:0A:10"
 DECK_OK = "2C:A1:F2:00:0A:1C"
 
@@ -29,7 +28,7 @@ def env(patched_module, monkeypatch):
     st._config = {
         "family": {
             "jordan": {"role": "child", "curfew": "00:00", "wake": "23:59"},
-            "dan": {"role": "parent"},
+            "morgan": {"role": "parent"},
         },
         "screens": {
             "steam_deck": {
@@ -106,7 +105,7 @@ def _one_tick(st, monkeypatch, hosts, flows):
     asyncio.run(run())
 
 
-# ── Lens 1: kid bypass ────────────────────────────────────────────────────────
+# ── Kid bypass ────────────────────────────────────────────────────────────────
 DECK_HOST = [{"mac": DECK_NEW, "name": "iPad", "ip": "192.0.2.77", "online": True}]
 DECK_FLOWS = [{"device": DECK_NEW, "host": "store.steampowered.com"}]
 
@@ -133,11 +132,11 @@ def test_deck_renamed_ipad_is_still_curfewed_or_parent_told(env, monkeypatch):
         f"blocked={rec['blocked']} notified={rec['notified']}")
 
 
-# ── Lens 2: adoption paths that skip the guard ───────────────────────────────
+# ── Every adoption path must ask the guard ───────────────────────────────────
 def test_known_screen_rotation_path_respects_guard(env, monkeypatch):
-    """_check_new_devices 'KNOWN SCREEN ROTATION (unknown OUI)' writes screens.<k>.macs via the
-    same substring label matcher that swallowed the iPhone, without _self_class_refusal.
-    Live /hosts carries no vendor, and Sonos OUIs are not in live oui_categories -> 'unknown'."""
+    """_check_new_devices 'KNOWN SCREEN ROTATION (unknown OUI)' writes screens.<k>.macs via a
+    substring label matcher, so it must ask _self_class_refusal first.
+    This host carries no vendor, and Sonos is not in oui_categories -> 'unknown'."""
     st, rec = env
     monkeypatch.setattr(st, "_is_any_child_curfew_active", lambda: False)
     _oracle(st, {SONOS_NEW: {"cls": "sonos", "evidence": "dhcpName 'SonosZP'"}})
@@ -147,7 +146,7 @@ def test_known_screen_rotation_path_respects_guard(env, monkeypatch):
         "self-advertised Sonos pinned into the Den Room Apple TV screen by an unguarded path"
 
 
-# ── Lens 2: oracle robustness ────────────────────────────────────────────────
+# ── A broken identity file ───────────────────────────────────────────────────
 @pytest.mark.parametrize("payload", ["[1]", "\"x\"", "7"])
 def test_non_object_json_does_not_raise(env, payload):
     st, rec = env
@@ -181,11 +180,11 @@ def test_future_generated_does_not_mask_a_dead_writer(env):
     assert age is None or age > st.FW_IDENTITY_MAX_AGE_S, f"stale oracle trusted, age={age}"
 
 
-# ── Lens 2: throttle vs first alert ──────────────────────────────────────────
+# ── Throttle and first alert ─────────────────────────────────────────────────
 def test_failed_first_notify_is_retried(env):
     st, rec = env
-    st._config["screens"]["steam_deck"]["macs"] = ["F2:98:75:00:0A:10"]
-    _oracle(st, {"F2:98:75:00:0A:10": {"cls": "mac", "evidence": "dhcpName 'Mac'"}})
+    st._config["screens"]["steam_deck"]["macs"] = ["02:00:00:00:0A:11"]
+    _oracle(st, {"02:00:00:00:0A:11": {"cls": "mac", "evidence": "dhcpName 'Mac'"}})
     rec["notify_ok"] = False                     # Force Flow :4077 down / non-200
     asyncio.run(st._alert_screen_self_class(None))
     rec["notify_ok"] = True

@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Repo-local pre-push gate. Invoked by ~/.sanctum/git-hooks/pre-push when
-# this file is executable at the repo root's scripts/prepush_verify.sh.
+# Repo-local pre-push gate. A pre-push hook of your own can start it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # git exports GIT_DIR and friends to a hook. Left set, every `git` the tests
-# start acts on THIS clone instead of the throwaway repository it means
-# (2026-12-11: core.bare flipped to true, a stray commit on the pushed branch).
+# start acts on THIS clone instead of the throwaway repository it means.
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 if [[ ! -x .venv-test/bin/python ]]; then

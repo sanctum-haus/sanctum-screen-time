@@ -1,12 +1,10 @@
 """Bare generic hostnames must never resolve to a guessed device owner.
 
-Scar (2026-08-09): Dan's iPad rotated its Private Wi-Fi Address and
-re-joined broadcasting the bare hostname "iPad" (no owner name — iOS hides
-it once Private Wi-Fi Address / Limit IP Address Tracking is on).
-`_find_owner_by_hostname` matched it by substring against Jordan's
-"Jordan's iPad Pro" label — the first family member checked, since
-`family` is walked in devices.yaml order — and auto-wrote the MAC into
-Jordan's personal_devices. Dan's iPad silently inherited Jordan's curfew.
+An iPad that rotates its Private Wi-Fi Address can re-join with the bare
+hostname "iPad" (no owner name — iOS hides it once Private Wi-Fi Address /
+Limit IP Address Tracking is on). A match by substring against the label
+"Jordan's iPad Pro" would then write a parent's iPad into the
+personal_devices of a child, and it would follow the child's curfew.
 
 Contract pinned here: a hostname that folds to a bare Apple device-type
 word (_GENERIC_APPLE_HOSTNAMES) resolves to (None, None) no matter which
@@ -25,14 +23,14 @@ _FAMILY = {
         "role": "child",
         "personal_devices": [
             {"name": "Jordan's iPhone", "mac": "14:35:B7:00:0A:10"},
-            {"name": "Jordan's iPad Pro", "mac": "32:0F:C9:00:0A:10"},
-            {"name": "iPad (private)", "mac": "DE:41:C6:00:0A:10"},
+            {"name": "Jordan's iPad Pro", "mac": "02:00:00:00:0A:26"},
+            {"name": "iPad (private)", "mac": "02:00:00:00:0A:27"},
         ],
     },
-    "dan": {
+    "morgan": {
         "role": "parent",
         "personal_devices": [
-            {"name": "Dan's iPhone", "mac": "C4:C1:7D:00:0A:10"},
+            {"name": "Morgan's iPhone", "mac": "00:00:00:00:0A:11"},
         ],
     },
 }
@@ -49,7 +47,7 @@ def _with_family(fn):
 
 
 def test_bare_generic_hostname_resolves_to_no_owner():
-    """The exact scar: a bare "iPad" must not fall to Jordan (checked first)
+    """A bare "iPad" must not fall to Jordan (checked first)
     just because his device label contains the substring "ipad"."""
     def scenario():
         owner, mac = st._find_owner_by_hostname("iPad")
@@ -80,7 +78,7 @@ def test_distinguishing_hostname_still_matches_its_owner():
     """The fix must not break real identity matching."""
     def scenario():
         owner, mac = st._find_owner_by_hostname("Jordan's iPad Pro")
-        assert owner == "jordan" and mac == "32:0F:C9:00:0A:10"
+        assert owner == "jordan" and mac == "02:00:00:00:0A:26"
     _with_family(scenario)
 
 

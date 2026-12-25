@@ -1,4 +1,4 @@
-"""Tests for the write-side devices.yaml mutation endpoints (added 2026-05-25).
+"""Tests for the write-side devices.yaml mutation endpoints.
 
 Covers:
   POST /screen/study-mode/<child>
@@ -70,8 +70,6 @@ def _audit_lines(st):
 @pytest.mark.asyncio
 async def test_study_mode_happy_path(write_client, write_module):
     """Setting study_mode with all keys writes both family + screens entries."""
-    # sample_config doesn't include the 6 default distraction screens, so
-    # pass an explicit `screens: [test_appletv]` to scope it to what's there.
     resp = await write_client.post(
         "/screen/study-mode/jordan",
         json={
@@ -111,11 +109,28 @@ async def test_study_mode_happy_path(write_client, write_module):
 
 
 @pytest.mark.asyncio
+async def test_study_mode_without_a_list_locks_every_screen_of_this_home(write_client, write_module):
+    """No home has the same screens as another one, so the default is what stands in
+    the file. An empty list means: only the child."""
+    screens = sorted(_yaml(write_module)["screens"])
+    assert screens
+    resp = await write_client.post(
+        "/screen/study-mode/jordan", json={"enabled": True, "curfew": "20:00", "wake": "07:00"})
+    assert resp.status == 200, await resp.text()
+    assert sorted((await resp.json())["applied_to"]) == sorted(["jordan", *screens])
+    cfg = _yaml(write_module)
+    assert all(cfg["screens"][s]["schedule"]["study_mode"]["enabled"] is True for s in screens)
+
+    resp = await write_client.post(
+        "/screen/study-mode/jordan", json={"enabled": False, "screens": []})
+    assert resp.status == 200, await resp.text()
+    assert (await resp.json())["applied_to"] == ["jordan"]
+
+
+@pytest.mark.asyncio
 async def test_write_takes_effect_in_memory_without_restart(write_client, write_module):
-    """2026-09-22: writes relied on a launchctl kickstart of a retired gui/
-    label that silently did nothing, so an edit stayed inert until an
-    unrelated restart. The engine's live config must reflect the write at
-    once — no respawn involved (the kickstart is a no-op in this fixture)."""
+    """The engine's live config must reflect a write at once, without a restart
+    (the kickstart is a no-op in this fixture)."""
     before = (write_module._cfg("family")["jordan"].get("schedule") or {}).get("study_mode")
     resp = await write_client.post(
         "/screen/study-mode/jordan",

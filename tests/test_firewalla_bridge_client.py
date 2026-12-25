@@ -1,4 +1,4 @@
-"""Tests for firewalla_bridge_client.push_rules() — T1.2-b.
+"""Tests for firewalla_bridge_client.push_rules().
 
 Covers:
   - Token resolution: env first, then keychain; empty-string when both miss.

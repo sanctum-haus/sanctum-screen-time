@@ -116,7 +116,7 @@ def test_missing_screens_key_fails_blocked_state_restoration(patched_module):
     st._manual_blocks.clear()
 
     # 3. Call _restore_blocked_state
-    # v4 (spec 2026-07-17): with the screens key gone, basement_tv is not a
+    # v4: with the screens key gone, basement_tv is not a
     # known target — the first-boot migration reaps the orphan row (log line,
     # no hold, no flags) instead of the v3 fallback that mis-filed it under
     # _blocked_personal and held it invisibly forever. Still must not raise.

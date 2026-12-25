@@ -279,7 +279,7 @@ export function ScreenTimePanel() {
     } catch (e) {
       // Honest feedback: render the specific failure cause, not a blanket
       // "Erreur" that hides a 502 partial-enforcement behind a 401 behind a
-      // server refusal (SST-1/5).
+      // server refusal.
       setActionFeedback(ffErrMessage(e))
       setTimeout(() => setActionFeedback(''), 2500)
     }
@@ -395,7 +395,7 @@ export function ScreenTimePanel() {
         {status.screens.map(s => <ScreenRow key={s.key} screen={s} />)}
         {status.shared_blocked && (
           <div style={{ marginTop: 12, padding: '8px 14px', borderRadius: 10, background: 'rgba(255,59,48,0.08)', fontSize: '0.65rem', color: '#ff3b30' }}>
-            Appareils partagés bloqués — téléphone d'Jordan en ligne après couvre-feu
+            Appareils partagés bloqués — un téléphone d'enfant est en ligne après le couvre-feu
           </div>
         )}
       </div>

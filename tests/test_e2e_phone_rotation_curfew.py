@@ -1,7 +1,7 @@
 """E2E: a child's phone rotates its MAC and curfew must follow it.
 
-This is the seam that was silently broken until 2026-08-09, and unit tests on
-either side could not see it — each component was individually correct:
+This seam can break silently. Unit tests on either side cannot see it, because
+each component is correct on its own:
 
     Firewalla redis (dhcpName/bonjourName)
         -> columbo fw_identity_pass()          [deployed/columbo-phonebook.py]
@@ -14,20 +14,18 @@ Nothing is mocked BETWEEN the two components: columbo really writes a
 phonebook, screen_time really reads it. Only the Firewalla ssh at the very
 top is faked, because that is the one thing outside this repo's control.
 
-What broke: columbo's member pass only matched _companion-link mDNS caught in
-a 14s browse, which iOS advertises only while awake+unlocked. It never once
-fired (9,722 log lines of "NEVER SEEN"), so _personal_enforce_macs unioned an
-always-empty set and a rotated Private Wi-Fi Address escaped curfew entirely.
+What can break: a member pass that reads only _companion-link mDNS sees a phone
+only while it is awake and unlocked. Then _personal_enforce_macs unions an empty
+set, and a rotated Private Wi-Fi Address escapes the curfew.
 
 Contracts pinned here:
   1. a rotated phone is enforced under its NEW MAC (the bypass),
   2. the OLD MAC stays enforced across the rotation (or the wake sweep never
      unblocks it and the device is stranded paused),
   3. an ESP/IoT box echoing a phone's bonjourName is NEVER enforced as that
-     phone (Kitchen 5 broadcasts "Jordan's iPhone"; it was pinned on the very
-     first live run and would have MAC-paused a Sonos at curfew),
-  4. a screen MAC is never claimable by a member pin (the Basement Apple TV
-     broadcasts "Jordans-iPhone" and hosts the HomeKit hub),
+     phone (that would MAC-pause a sensor or a speaker at curfew),
+  4. a screen MAC is never claimable by a member pin (a TV can broadcast the
+     name of a phone, and it can host the HomeKit hub),
   5. parents are not enforced by pins (role gate still wins).
 """
 from __future__ import annotations
@@ -50,7 +48,7 @@ SPEC.loader.exec_module(pb)
 PHONE_OLD = "aa:bb:cc:00:0a:10"
 PHONE_NEW = "aa:bb:cc:00:0a:11"
 KITCHEN_ESP = "f4:cf:a2:00:0a:50"      # bonjourName "Jordan's iPhone", real ESP
-BASEMENT_TV = "f8:10:93:00:0a:10"      # dhcp+bonjour "Jordans-iPhone", a screen
+BASEMENT_TV = "00:00:00:00:0a:10"      # dhcp+bonjour "Jordans-iPhone", a screen
 
 
 def _fw_host(mac, dhcp="", bonjour="", ip="192.0.2.50", age_d=0):
@@ -77,7 +75,7 @@ def wired(tmp_path, monkeypatch):
     monkeypatch.setattr(st, "_config", {
         "family": {
             "jordan": {"role": "child", "personal_devices": [], "phone_mac": ""},
-            "dan": {"role": "parent", "personal_devices": [], "phone_mac": ""},
+            "morgan": {"role": "parent", "personal_devices": [], "phone_mac": ""},
         },
         "screens": {"basement_appletv": {"macs": [BASEMENT_TV.upper()]}},
     }, raising=False)
@@ -131,10 +129,10 @@ def test_curfew_block_and_wake_unblock_cover_both_macs(wired):
 
 
 def test_esp_echoing_the_phone_name_is_never_enforced(wired):
-    """Contract 3 — the first-live-run scar. Kitchen 5's bonjourName is
-    literally "Jordan's iPhone"; its dhcpName gives it away."""
+    """Contract 3: the bonjourName of a sensor can be "Jordan's iPhone"; its
+    dhcpName gives it away."""
     wired.run([
-        _fw_host(KITCHEN_ESP, dhcp="ESP_5A5E60", bonjour="Jordan’s iPhone"),
+        _fw_host(KITCHEN_ESP, dhcp="ESP_A1B2C3", bonjour="Jordan’s iPhone"),
         _fw_host(PHONE_NEW, dhcp="iPhone", bonjour="Jordans-iPhone", age_d=1),
     ])
     enforced = wired.jordan()
@@ -144,7 +142,7 @@ def test_esp_echoing_the_phone_name_is_never_enforced(wired):
 
 
 def test_screen_mac_is_never_claimed_by_a_member_pin(wired):
-    """Contract 4: the Basement Apple TV hosts the HomeKit hub."""
+    """Contract 4: a TV can host the HomeKit hub."""
     wired.run([_fw_host(BASEMENT_TV, dhcp="Jordans-iPhone",
                         bonjour="Jordans-iPhone")])
     enforced = wired.jordan()
@@ -155,10 +153,10 @@ def test_screen_mac_is_never_claimed_by_a_member_pin(wired):
 def test_parent_pins_are_not_enforced(wired):
     """Contract 5: pinning identifies; the role gate still decides."""
     wired.run([_fw_host("aa:bb:cc:00:0a:18", dhcp="iPhone",
-                        bonjour="Dans-iPhone")])
-    dan = set(st._personal_enforce_macs(
-        st._cfg("family")["dan"], member="dan"))
-    assert dan == set(), f"a parent's phone was enrolled into curfew: {dan}"
+                        bonjour="Morgans-iPhone")])
+    morgan = set(st._personal_enforce_macs(
+        st._cfg("family")["morgan"], member="morgan"))
+    assert morgan == set(), f"a parent's phone was enrolled into curfew: {morgan}"
 
 
 def test_phonebook_is_real_json_on_disk(wired):

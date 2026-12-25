@@ -5,7 +5,7 @@ writes NOTHING to the credits ledger until `educational_earn_enforce` is armed.
 When armed, crediting is idempotent SET-semantics (capped f(edu-minutes today),
 last-write-wins, not +=) so re-running the loop never double-credits.
 
-Contracts-at-the-Boundary: the ONLY mocks are the Sonos/parent notifiers that
+The ONLY mocks are the Sonos/parent notifiers that
 handle_credit_grant fires on a real grant. The category->group classification,
 the sqlite aggregation, the ledger write, and the daily-cap math all run for
 real through the production code paths.
@@ -32,8 +32,7 @@ def _seed_category_minutes(st, category, minutes, mac=JORDAN_PHONE):
         # put most buckets in YESTERDAY during the first hour of a new day, so
         # the daily aggregation (activity/aggregator.py: minute_bucket >= local
         # midnight, no upper bound) saw almost nothing and this suite went red
-        # every night between 00:00 and ~01:00 — which blocks the deploy gate
-        # that runs it. Found 2026-09-13 00:05 by exactly that refusal.
+        # every night between 00:00 and ~01:00.
         base = int(datetime.now().replace(hour=0, minute=0, second=0,
                                           microsecond=0).timestamp() // 60)
         rows = [(base + i, mac, category, 60, 0, 0, "test") for i in range(minutes)]

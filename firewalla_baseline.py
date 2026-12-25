@@ -2,7 +2,7 @@
 
 Why this exists (fail-closed baseline rules):
 
-If the dynamic Sanctum bridge crashes mid-pilot, the household network must
+If the bridge crashes, the household network must
 still enforce "no Switch after 8pm". Sanctum's bridge writes a *baseline*
 of static rules to Firewalla at install time, then layers dynamic
 enforcement (ad-hoc unblocks, homework credits, etc.) on top.
@@ -29,8 +29,8 @@ Schema (input dicts — typically yaml.safe_load() of the source files):
     schedule_yaml = {
       "schedules": {
         "gaming": {
-          "weekday_window": ["16:00", "20:00"],
-          "weekend_window": ["10:00", "21:00"],
+          "weekday_window": ["15:30", "20:00"],
+          "weekend_window": ["09:00", "21:00"],
         },
         ...
       }
@@ -93,8 +93,8 @@ def generate_baseline_rules_from_family(
 ) -> List[Dict[str, Any]]:
     """Generate baseline rules from the production family.<child>.schedule schema.
 
-    T1.2-a adapter: production ``devices.yaml`` uses a per-kid schedule shape
-    rather than the spec's per-category windows. Each kid's schedule is
+    ``devices.yaml`` has hours for each kid, not for each category.
+    Each kid's schedule is
     (wake, curfew) per day-type. The allow window is ``[wake, curfew]``;
     outside that window devices are default-deny (block).
 

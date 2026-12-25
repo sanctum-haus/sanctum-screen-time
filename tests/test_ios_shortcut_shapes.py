@@ -64,7 +64,7 @@ def _tailnet_headers():
     """What a Shortcut on a phone actually sends: the token, through the proxy."""
     return {"Authorization": f"Bearer {TOKEN}",
             "X-Forwarded-For": "100.0.0.97",
-            "X-Forwarded-Host": "haus.haus.tailnet.ts.net:4077"}
+            "X-Forwarded-Host": "your-mac.your-tailnet.ts.net:4077"}
 
 
 @pytest.mark.parametrize("method,path,body", SHORTCUTS)

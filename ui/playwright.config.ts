@@ -1,5 +1,5 @@
 /*
- * Playwright smoke config (plan Task 7) — runs e2e/smoke.spec.ts against
+ * Playwright smoke config: runs e2e/smoke.spec.ts against
  * `vite preview` (the BUILT app at base /app/) + the demo mock API
  * (demo/server.mjs), exactly the wiring the docs-shots pipeline reuses.
  *
@@ -23,7 +23,7 @@ export const PREVIEW_PORT = 4181;
 /** Demo API origin — specs hit it directly to verify engine-side truth. */
 export const DEMO_API = `http://127.0.0.1:${DEMO_PORT}`;
 
-/** Pinned demo clock (plan Task 2) — 20:45 puts Sam inside wind-down. */
+/** Pinned demo clock: 20:45 puts Sam inside wind-down. */
 export const DEMO_NOW = '2026-07-17T20:45';
 
 /** `?inject=slow` delay — the observable optimistic-update window. */
@@ -37,7 +37,7 @@ export default defineConfig({
   timeout: 30_000,
   use: {
     baseURL: `http://127.0.0.1:${PREVIEW_PORT}`,
-    // Phone viewport — the mom-phone surface (bottom tab bar layout).
+    // Phone viewport: the layout with the tab bar at the bottom.
     viewport: { width: 390, height: 844 },
     locale: 'fr-CA',
     screenshot: 'only-on-failure',

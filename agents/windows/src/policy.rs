@@ -1,10 +1,10 @@
-//! Pure policy state machine (plan Task 2).
+//! Pure policy state machine.
 //!
-//! Consumes EXACTLY the engine `/screen/agent/policy` contract (engine plan
-//! Task 8): `mode` / `curfew_at` / `wake_at` / `warn_minutes` /
+//! Consumes EXACTLY the engine `/screen/agent/policy` contract:
+//! `mode` / `curfew_at` / `wake_at` / `warn_minutes` /
 //! `budget_remaining_minutes` / `gated_processes` / `server_time`.
 //!
-//! # Fail-safe doctrine (plan Global Constraints)
+//! # Fail-safe doctrine
 //! - Engine unreachable ⇒ keep enforcing the LAST KNOWN policy for 24h from
 //!   `fetched_at`, then RELEASE all enforcement. A dead server must never
 //!   brick the PC; the engine-side network rung is the backstop.
@@ -47,7 +47,7 @@ pub enum Mode {
 }
 
 /// The `/screen/agent/policy` response body (field names are the wire
-/// contract — engine plan Task 8; extra fields like `device` are ignored).
+/// contract; extra fields like `device` are ignored).
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 pub struct Policy {
     pub mode: Mode,

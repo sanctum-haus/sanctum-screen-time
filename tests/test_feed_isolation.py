@@ -1,4 +1,4 @@
-"""Content-feed isolation tests for screen_time (council fix 2026-06-27).
+"""Content-feed isolation tests for screen_time.
 
 CRITICAL invariant under test: the content-aware activity feed must NOT share
 the curfew/enforcement circuit breaker (_bridge_cb) or _bridge_request. If it
@@ -10,9 +10,8 @@ plus a staleness floor: when feed data is stale/absent the system degrades to
 the raw curfew/daily-cap enforcement that runs on the independent enforcement
 path — never to "unlimited".
 
-Runs standalone (`python3 test_feed_isolation.py`) AND under pytest. Per the
-"Contracts at the Boundary" doctrine, the cheap HTTP boundary the bug lives in
-is exercised against a REAL local aiohttp stub bridge, not mocked.
+Runs standalone (`python3 test_feed_isolation.py`) AND under pytest. The HTTP
+boundary is exercised against a REAL local aiohttp stub bridge, not mocked.
 """
 import asyncio
 import os

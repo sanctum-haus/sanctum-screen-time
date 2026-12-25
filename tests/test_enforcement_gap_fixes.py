@@ -1,6 +1,6 @@
-"""Regression tests for the 2026-07-03 screen-time enforcement-gap fixes.
+"""Regression tests for the gaps in enforcement.
 
-Covers the deep-audit findings: weekend-night-by-calendar-day, nightly-reaper
+Covers: weekend-night-by-calendar-day, nightly-reaper
 scheduled inside curfew, credit cache not rehydrated on boot, shared override
 not persisted, and manual Block Now reverted by the reconciler.
 """
@@ -327,8 +327,8 @@ def test_midnight_aggregation_reset():
 
 
 # ── manual Block Now on a services-mode screen stays DNS-only (hub-safe) ──
-# 2026-07-23 23:32: manual block on first_floor_appletv (HomeKit hub,
-# mode=services) took the full-MAC path and killed the hub until wake.
+# A manual block on a screen that is also a HomeKit hub (mode=services) must not
+# take the full-MAC path, or the smart home is offline until wake.
 @pytest.mark.asyncio
 async def test_manual_block_services_mode_stays_dns_only(patched_module, monkeypatch):
     st = patched_module
@@ -337,9 +337,9 @@ async def test_manual_block_services_mode_stays_dns_only(patched_module, monkeyp
             "macs": ["A8:51:AB:00:0A:10"],
             "mode": "services",
             "blocked_services": ["netflix", "crunchyroll"],
-            "schedule": {"weekday": {"curfew": "23:00", "wake": "10:00"},
-                         "weekend": {"curfew": "23:00", "wake": "10:00"},
-                         "holiday": {"curfew": "23:00", "wake": "10:00"}},
+            "schedule": {"weekday": {"curfew": "22:00", "wake": "09:30"},
+                         "weekend": {"curfew": "22:00", "wake": "09:30"},
+                         "holiday": {"curfew": "22:00", "wake": "09:30"}},
         }},
         "shared_devices": {},
     }
@@ -362,7 +362,7 @@ async def test_manual_block_services_mode_stays_dns_only(patched_module, monkeyp
     assert resp.status == 200
     assert not full_calls, "services-mode screen must NEVER take the full-MAC path"
     assert svc_calls and svc_calls[0]["services"] == ["netflix", "crunchyroll"]
-    # DNS rules must be bounded (2026-04-18 stale-rule lesson): explicit
+    # DNS rules must be bounded: explicit
     # minutes -> now+45m expiry on the bridge rule.
     assert svc_calls[0]["expire_at"] is not None
     assert "den_appletv" in st._manual_blocks  # hold semantics unchanged
@@ -377,9 +377,9 @@ async def test_manual_block_services_mode_default_expiry_is_next_wake(
             "macs": ["A8:51:AB:00:0A:10"],
             "mode": "services",
             "blocked_services": ["netflix"],
-            "schedule": {"weekday": {"curfew": "23:00", "wake": "10:00"},
-                         "weekend": {"curfew": "23:00", "wake": "10:00"},
-                         "holiday": {"curfew": "23:00", "wake": "10:00"}},
+            "schedule": {"weekday": {"curfew": "22:00", "wake": "09:30"},
+                         "weekend": {"curfew": "22:00", "wake": "09:30"},
+                         "holiday": {"curfew": "22:00", "wake": "09:30"}},
         }},
         "shared_devices": {},
     }

@@ -1,5 +1,5 @@
 /*
- * Activity — by-group usage bars + the budget view (plan Task 4), fed by
+ * Activity — by-group usage bars + the budget view, fed by
  * /screen/limits per kid (roster from /screen/status — never hardcoded).
  *
  * Bar fills are STATUS, not decoration: accent while healthy, --warn from

@@ -1,4 +1,4 @@
-//! Real Windows enforcement (plan Task 4).
+//! Real Windows enforcement.
 //!
 //! Compiles ONLY under `#[cfg(windows)]`; the cross-build to
 //! `x86_64-pc-windows-gnu` is the compile gate (no unit tests possible on

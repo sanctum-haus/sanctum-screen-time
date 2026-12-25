@@ -1,6 +1,6 @@
-//! Integration tests for the engine HTTP client (plan Task 3), wiremock-backed.
+//! Integration tests for the engine HTTP client, wiremock-backed.
 //!
-//! Covers: bearer auth + exact Task 8 contract parsing, beat body shape,
+//! Covers: bearer auth + exact contract parsing, beat body shape,
 //! jittered retry on 5xx/transport errors, fail-fast on other 4xx, the
 //! 401 → single-config-re-read ladder, timeouts, and decode errors.
 //! Nothing here may panic inside the client; tests panic, the client never.
@@ -14,7 +14,7 @@ use sanctum_agent::policy::Mode;
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// Verbatim shape from engine plan Task 8.
+/// The exact shape that the engine sends.
 const POLICY_JSON: &str = r#"{
     "device": "gaming_pc",
     "mode": "lock",

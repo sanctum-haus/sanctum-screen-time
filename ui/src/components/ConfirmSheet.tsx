@@ -1,6 +1,6 @@
 /*
  * ConfirmSheet — generic bottom sheet for confirm-before-act flows
- * (plan Task 3). Renders an overlay + panel on the token set; Escape or
+ * (pause, block, slow lane). Renders an overlay + panel on the token set; Escape or
  * overlay tap cancels; the confirm button can be disabled (REQUIRED
  * choices) and styled destructive (--bad — a status use, not decoration).
  */

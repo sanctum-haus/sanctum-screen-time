@@ -2,7 +2,7 @@
 
 No Firewalla, no network, no Force Flow. Just the library.
 
-Run:  cd screen-time-build && python -m pytest tests/test_activity.py -v
+Run:  python -m pytest tests/test_activity.py -v
 """
 
 from __future__ import annotations

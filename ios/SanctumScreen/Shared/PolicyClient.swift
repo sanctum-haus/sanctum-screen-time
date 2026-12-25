@@ -131,7 +131,7 @@ enum PolicyClient {
         return try JSONDecoder().decode(AgentPolicyResponse.self, from: data)
     }
 
-    /// Pull policy from haus, persist schedules/hold/grant, apply ManagedSettings,
+    /// Pull policy from the Mac, persist schedules/hold/grant, apply ManagedSettings,
     /// register DeviceActivity schedules, and report ground truth via beat.
     @discardableResult
     static func syncPolicyAndReport(source: String = "app") async throws -> AgentPolicyResponse {

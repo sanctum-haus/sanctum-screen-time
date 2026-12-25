@@ -1,10 +1,7 @@
-"""Owner matching is token-bounded (2026-09-27 review).
+"""An owner is found by whole words.
 
-"dan's iphone" is a raw substring of "jordan's iphone", so the old
-_find_owner_by_hostname handed Dan's correctly-named phone to JORDAN — an adult
-device on a child's curfew, the incident class of that night. Columbo now writes
-"Dan's iPhone" onto Dan's rotated MACs, so this path is reachable whenever
-force-flow first-discovers such a MAC.
+A name can stand inside another word. A plain text search would then give the
+device of one person to somebody else, and with it a curfew.
 """
 import pytest
 
@@ -15,10 +12,10 @@ def owners(patched_module, monkeypatch):
     st._config = {
         "family": {
             "jordan": {"role": "child", "personal_devices": [
-                {"name": "Jordan's iPhone", "mac": "12:2F:E8:00:0A:10"},
-                {"name": "Jordan's MacBook Air", "mac": "6E:C2:5B:00:0A:10"}]},
-            "dan": {"role": "parent", "personal_devices": [
-                {"name": "Dan's iPad Pro M4 (private)", "mac": "4E:5D:5E:00:0A:10"}]},
+                {"name": "Jordan's iPhone", "mac": "02:00:00:00:0A:10"},
+                {"name": "Jordan's MacBook Air", "mac": "02:00:00:00:0A:28"}]},
+            "morgan": {"role": "parent", "personal_devices": [
+                {"name": "Morgan's iPad Pro M4 (private)", "mac": "02:00:00:00:0A:29"}]},
         },
         "screens": {}, "shared_devices": {},
     }
@@ -26,10 +23,16 @@ def owners(patched_module, monkeypatch):
     return st
 
 
-def test_dans_iphone_is_not_jordans(owners):
-    assert owners._find_owner_by_hostname("Dan's iPhone")[0] == "dan"
-    assert owners._find_owner_by_hostname("Dan’s iPhone")[0] == "dan"
-    assert owners._find_owner_by_hostname("Dans-iPhone")[0] == "dan"
+def test_every_form_of_a_name_finds_its_owner(owners):
+    assert owners._find_owner_by_hostname("Morgan's iPhone")[0] == "morgan"
+    assert owners._find_owner_by_hostname("Morgan’s iPhone")[0] == "morgan"
+    assert owners._find_owner_by_hostname("Morgans-iPhone")[0] == "morgan"
+
+
+def test_a_label_is_not_found_inside_a_longer_name(owners):
+    owners._config["family"]["jordan"]["personal_devices"].append(
+        {"name": "Glenmorgan's iPhone", "mac": "02:00:00:00:0A:2A"})
+    assert owners._find_owner_by_hostname("Morgan's iPhone")[0] == "morgan"
 
 
 def test_jordan_forms_still_match_jordan(owners):
@@ -39,12 +42,12 @@ def test_jordan_forms_still_match_jordan(owners):
 
 
 def test_label_match_returns_the_enrolled_mac(owners):
-    assert owners._find_owner_by_hostname("Jordans-iPhone") == ("jordan", "12:2F:E8:00:0A:10")
+    assert owners._find_owner_by_hostname("Jordans-iPhone") == ("jordan", "02:00:00:00:0A:10")
 
 
 def test_name_buried_in_another_word_is_not_an_owner(owners):
-    assert owners._find_owner_by_hostname("Sheridans-iPhone") == (None, None)
-    assert owners._find_owner_by_hostname("Brandans-iPad") == (None, None)
+    assert owners._find_owner_by_hostname("Glenmorgans-iPhone") == (None, None)
+    assert owners._find_owner_by_hostname("Bjordans-iPad") == (None, None)
 
 
 def test_generic_names_still_resolve_to_nobody(owners):

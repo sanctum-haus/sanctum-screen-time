@@ -7,7 +7,7 @@
     "jsx": "react-jsx",
     "types": ["vite/client"],
 
-    /* Strictness — TypeScript strict per plan Global Constraints. */
+    /* TypeScript strict. */
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

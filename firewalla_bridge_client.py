@@ -1,9 +1,9 @@
 """Thin client wrapper around the Sanctum Firewalla bridge (port :1984).
 
-T1.2-b ships the real implementation: ``push_rules`` POSTs rules to the
+``push_rules`` POSTs rules to the
 bridge's per-MAC endpoint with Bearer auth, grouped by MAC.
 
-Bridge contract (per T1.1 investigation)::
+Bridge contract::
 
     POST /host/<mac>/rules    Authorization: Bearer <token>
     Content-Type: application/json
@@ -11,11 +11,10 @@ Bridge contract (per T1.1 investigation)::
 
 Authentication: ``FIREWALLA_BRIDGE_TOKEN`` env var first, then macOS
 Keychain (``security find-generic-password -s firewalla-bridge-token -w``).
-Never 1Password — per 2026-05-12 directive.
 
 Graceful degrade: if the bridge is reachable but the rule endpoint
-returns 404 (older bridges installed manually pre-T1.2-b), we treat
-those rules as **skipped** rather than raising. Pilot installs must
+returns 404 (an older bridge), we treat
+those rules as **skipped** rather than raising. An install must
 never fail because the bridge cannot yet accept rules.
 
 Hard errors:
@@ -105,7 +104,7 @@ def push_rules(rules: List[Dict[str, Any]], tag: str = "sanctum-baseline") -> Di
     The bridge groups rule sets by MAC, so we batch one POST per MAC
     even if multiple rules share that MAC.
 
-    Pilot install must NEVER fail because the bridge can not accept
+    An install must NEVER fail because the bridge can not accept
     rules yet - endpoint-404 and token-missing are soft skips. Bridge
     auth failure (401/403) IS a real bug and is raised so install.sh
     can surface it.
@@ -150,8 +149,8 @@ def push_rules(rules: List[Dict[str, Any]], tag: str = "sanctum-baseline") -> Di
             if not any("404" in e for e in errors):
                 errors.append(
                     "bridge /host/<mac>/rules returned 404 - endpoint "
-                    "not implemented; rules skipped. Pilot can still "
-                    "enforce via Firewalla's own UI."
+                    "not implemented; rules skipped. You can still "
+                    "set the hours in the Firewalla app."
                 )
         elif code in (401, 403):
             raise RuntimeError(

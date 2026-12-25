@@ -1,5 +1,5 @@
 /*
- * Honest transport — the ONLY fetch path in the app (plan Global Constraints).
+ * Honest transport: the ONLY fetch path in the app.
  *
  * Rules, non-negotiable:
  *  - Every response checks `res.ok`. A non-2xx can NEVER resolve as success.
@@ -9,8 +9,8 @@
  *    (never cached — a rotated token must take effect on the next request).
  *  - Every request carries `X-Sanctum-Actor: app` for the audit trail.
  *
- * (The live Holocron panel's silent-success bug must not be ported: it
- * rendered green on non-2xx. Here a 502 throws, always.)
+ * (An answer that is not 2xx must never look like a success: a 502 throws,
+ * always.)
  */
 
 import type { Failure } from './types';

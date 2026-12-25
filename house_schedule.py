@@ -115,15 +115,15 @@ def effective_schedule(
 
     Holiday rule:
     - `holiday_day`: today is a day off. The layer changes at noon to match
-      tomorrow, so the last day off used to close again from noon to the school
-      wake (16:00). The holiday wake now holds until the evening curfew. The curfew
-      and the layer do not change. After the curfew, the wake is tomorrow's again.
+      tomorrow. On the last day off, the holiday wake holds until the evening
+      curfew, so the screens do not close again from noon to the school wake. The
+      curfew and the layer do not change. After the curfew, the wake is tomorrow's again.
 
     Exam-period rules:
     - `exam_day`: lifts `wake` to the holiday/weekend morning wake so once today's
       `exam-focus` hold releases after the exam ends, the afternoon opens instead of
-      staying locked until 16:00.
-    - `exam_night`: enforces the `weekday` bedtime curfew (21:30) whenever an exam
+      staying locked until the school-day wake.
+    - `exam_night`: enforces the `weekday` bedtime curfew whenever an exam
       or active exam-period day is tomorrow, even on Friday/Saturday nights.
     """
     schedule = (info or {}).get("schedule")

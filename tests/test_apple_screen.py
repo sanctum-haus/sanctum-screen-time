@@ -511,7 +511,7 @@ async def test_policy_override_opens_curfew_but_pause_beats_override(patched_mod
     assert pol2["hold_expires_at"] is not None
 
 
-async def test_apple_routes_parent_gated_and_push_mothma_invariant(patched_module, monkeypatch):
+async def test_apple_routes_parent_gated_and_push_has_an_end_time(patched_module, monkeypatch):
     st = patched_module
     _inactive_curfew(st, minutes_to_curfew=120)
     monkeypatch.setenv("SCREEN_CONTROL_TOKEN", "parent-secret")

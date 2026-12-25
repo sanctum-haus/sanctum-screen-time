@@ -1,11 +1,9 @@
 """Tailnet callers arrive through Tailscale Serve looking like loopback.
 
-Found 2026-09-12: haus's `tailscale serve` forwarded tailnet :4077 to
-127.0.0.1:4077, so every tailnet device reached this guard with socket peer
-127.0.0.1 and was authorized with no token — a no-token GET from the MBP read
-/screen/status (the family roster). Tailscale's HTTP Serve proxy still
-connects from loopback but adds X-Forwarded-For / X-Forwarded-Host (observed
-empirically). A loopback peer carrying any forwarding header is therefore a
+A raw TCP forward of port 4077 to 127.0.0.1 makes each tailnet device look like
+a program on this computer, which needs no token. Tailscale's HTTP Serve proxy
+connects from loopback too, but it adds X-Forwarded-For and X-Forwarded-Host.
+A loopback peer carrying any forwarding header is therefore a
 REMOTE caller: token required, rate-limited on its own client IP, audited as
 itself. Forging the header only makes a local caller stricter, never looser.
 """
@@ -18,7 +16,7 @@ pytestmark = pytest.mark.asyncio
 
 TOKEN = "parent-secret"
 TAILNET = "100.0.0.97"
-FWD = {"X-Forwarded-For": TAILNET, "X-Forwarded-Host": "haus.haus.tailnet.ts.net:4077"}
+FWD = {"X-Forwarded-For": TAILNET, "X-Forwarded-Host": "your-mac.your-tailnet.ts.net:4077"}
 
 
 @pytest.fixture
@@ -56,7 +54,7 @@ async def test_forwarded_with_parent_token_allowed(client):
 
 @pytest.mark.parametrize("header", [
     {"X-Forwarded-For": TAILNET},
-    {"X-Forwarded-Host": "haus.haus.tailnet.ts.net:4077"},
+    {"X-Forwarded-Host": "your-mac.your-tailnet.ts.net:4077"},
     {"Forwarded": f"for={TAILNET}"},
 ])
 async def test_any_forwarding_header_marks_the_caller_remote(client, header):
@@ -73,9 +71,8 @@ async def test_lockout_keys_on_the_forwarded_client_not_loopback(client, st):
         await client.get("/screen/status", headers=bad)
     # A wrong token from the locked-out caller is still refused...
     assert (await client.get("/screen/status", headers=bad)).status == 429
-    # ...but a VALID token from that same caller is now let through (council
-    # 2026-09-13, Decision 2: a lockout throttles wrong credentials, not right
-    # ones). The keying assertions below are what this test is really about.
+    # ...but a VALID token from that same caller is let through: a
+    # lockout throttles wrong credentials, not right ones. The keying assertions below are what this test is really about.
     good = dict(FWD, Authorization=f"Bearer {TOKEN}")
     assert (await client.get("/screen/status", headers=good)).status == 200
     other = {"X-Forwarded-For": "100.0.0.9", "Authorization": f"Bearer {TOKEN}"}

@@ -33,12 +33,12 @@ def test_psn_plan_today_lock_and_restore(tmp_path, monkeypatch):
     class Playtime:
         def __init__(self):
             self.utc_offset_minutes = -300
-            self.weekly_schedule = [Day(600, 1380) for _ in range(7)]
+            self.weekly_schedule = [Day(570, 1320) for _ in range(7)]
 
     class Identity:
         account_id = "child-1"
         display_name = "Jordan Mercer"
-        online_id = "prone-peach4"
+        online_id = "example-player"
 
     class Member:
         identity = Identity()
@@ -68,26 +68,26 @@ def test_psn_plan_today_lock_and_restore(tmp_path, monkeypatch):
     async def opener():
         return Client(), None
 
-    # Saturday 16:22, stop until tomorrow wake (10:00 Sunday)
-    now = datetime(2026, 11, 28, 16, 22)
-    until = datetime(2026, 11, 29, 10, 0)
+    # A Saturday at 14:07, stop until the wake of the next day (09:30)
+    now = datetime(2026, 11, 28, 14, 7)
+    until = datetime(2026, 11, 29, 9, 30)
     res = asyncio.run(psn_family.lock_today_window(until, opener=opener, now=now))
     assert res["status"] == "locked"
-    # Window end floored to 16:15 (975) so 16:22 is immediately outside_window
-    assert res["window_start_minutes"] == 600
-    assert res["window_end_minutes"] == 16 * 60 + 15
+    # Window end floored to 14:00 (840) so 14:07 is immediately outside_window
+    assert res["window_start_minutes"] == 570
+    assert res["window_end_minutes"] == 14 * 60
     assert res["restore_at"] == "2026-11-29T00:05:00"
     saved = json.loads(restore_path.read_text())
     assert saved["kind"] == "lock"
-    assert saved["original_start"] == 600
-    assert saved["original_end"] == 1380
+    assert saved["original_start"] == 570
+    assert saved["original_end"] == 1320
 
     # Immediate restore on unblock/resume
     rel = asyncio.run(psn_family.restore_now(opener=opener, now=now, only_kind="lock"))
     assert rel["status"] == "restored"
     assert not restore_path.exists()
-    assert playtime.weekly_schedule[5].window_start_minutes == 600
-    assert playtime.weekly_schedule[5].window_end_minutes == 1380
+    assert playtime.weekly_schedule[5].window_start_minutes == 570
+    assert playtime.weekly_schedule[5].window_end_minutes == 1320
 
 
 def test_xbox_lock_block_until_and_cancel(tmp_path, monkeypatch):
@@ -99,7 +99,7 @@ def test_xbox_lock_block_until_and_cancel(tmp_path, monkeypatch):
         "reason": "unrestricted",
         "blocked": False,
         "child": "Jordan Mercer",
-        "children": [{"name": "Jordan Mercer", "user_id": "844424930152698"}],
+        "children": [{"name": "Jordan Mercer", "user_id": "1000000000000001"}],
     })
 
     posted = []
@@ -221,13 +221,13 @@ async def test_pause_excludes_parked_screen_and_honors_services_mode_and_console
     st = patched_module
     st._config["screens"] = {
         "ps5": {
-            "name": "PS5-FE3A2A (Jordan)",
+            "name": "PS5-A1B2C3 (Jordan)",
             "macs": ["2C:9E:00:00:0A:10"],
-            "schedule": {"weekday": {"curfew": "21:30", "wake": "16:00"}, "weekend": {"curfew": "23:00", "wake": "10:00"}},
+            "schedule": {"weekday": {"curfew": "20:30", "wake": "15:30"}, "weekend": {"curfew": "22:00", "wake": "08:30"}},
         },
-        "nepveu_asus": {
-            "name": "Mercer-Asus (Jordan)",
-            "macs": ["58:1C:F8:00:0A:10"],
+        "family_laptop": {
+            "name": "Family laptop (Jordan)",
+            "macs": ["00:00:00:00:0A:13"],
             "exclude_from_pause": True,
             "schedule": {"weekday": {"curfew": "23:59", "wake": "00:00"}, "weekend": {"curfew": "23:59", "wake": "00:00"}},
         },
@@ -236,15 +236,15 @@ async def test_pause_excludes_parked_screen_and_honors_services_mode_and_console
             "mode": "services",
             "blocked_services": ["youtube"],
             "macs": ["AA:BB:CC:DD:EE:01"],
-            "schedule": {"weekday": {"curfew": "22:00", "wake": "10:00"}, "weekend": {"curfew": "23:00", "wake": "10:00"}},
+            "schedule": {"weekday": {"curfew": "21:00", "wake": "09:30"}, "weekend": {"curfew": "22:00", "wake": "09:30"}},
         },
     }
     st._config["family"] = {
         "jordan": {
             "role": "child",
             "enforce_personal": "macpause",
-            "personal_devices": [{"name": "Jordan iPhone", "mac": "12:2F:E8:00:0A:10"}],
-            "schedule": {"weekday": {"curfew": "21:30", "wake": "16:00"}, "weekend": {"curfew": "23:00", "wake": "10:00"}},
+            "personal_devices": [{"name": "Jordan iPhone", "mac": "02:00:00:00:0A:10"}],
+            "schedule": {"weekday": {"curfew": "20:30", "wake": "15:30"}, "weekend": {"curfew": "22:00", "wake": "08:30"}},
         }
     }
 
@@ -277,7 +277,7 @@ async def test_pause_excludes_parked_screen_and_honors_services_mode_and_console
     monkeypatch.setattr(st, "_apply_unblock_macs", fake_unblock_macs)
     monkeypatch.setattr(console_grant, "apply_stop", fake_stop)
     monkeypatch.setattr(console_grant, "apply_release", fake_release)
-    # Test verifies pause/resume independent of wall-clock curfew hours (21:30-16:00).
+    # Pause and resume do not depend on the clock of the curfew.
     monkeypatch.setattr(st, "_target_curfew_active", lambda _t: False)
 
     resp = await st.handle_screen_pause(
@@ -288,9 +288,9 @@ async def test_pause_excludes_parked_screen_and_honors_services_mode_and_console
     assert "ps5" in body["paused"]
     assert "services_tv" in body["paused"]
     assert "jordan" in body["paused"]
-    assert "nepveu_asus" not in body["paused"]
+    assert "family_laptop" not in body["paused"]
     assert svc_calls == [("AA:BB:CC:DD:EE:01", ["youtube"], "pause")]
-    assert all("58:1C:F8:00:0A:10" not in m for m, _ in mac_calls)
+    assert all("00:00:00:00:0A:13" not in m for m, _ in mac_calls)
     assert all("AA:BB:CC:DD:EE:01" not in m for m, _ in mac_calls)
     assert len(stop_calls) == 1
     assert body["consoles"] == [{"service": "playstation", "status": "locked"}]
@@ -313,7 +313,7 @@ def test_xbox_cancel_lock_skips_post_when_state_expired(tmp_path, monkeypatch):
         "reason": "locked",
         "blocked": True,
         "child": "Jordan Mercer",
-        "children": [{"name": "Jordan Mercer", "user_id": "844424930152698"}],
+        "children": [{"name": "Jordan Mercer", "user_id": "1000000000000001"}],
     })
     posted = []
 
@@ -451,7 +451,7 @@ async def test_handle_screen_block_console_only_without_macs(patched_module, mon
         "nintendo_switch_2": {
             "name": "Nintendo Switch 2",
             "macs": [],
-            "schedule": {"weekday": {"curfew": "21:30", "wake": "10:00"}, "weekend": {"curfew": "23:00", "wake": "10:00"}},
+            "schedule": {"weekday": {"curfew": "20:30", "wake": "09:30"}, "weekend": {"curfew": "22:00", "wake": "09:30"}},
         },
     }
 

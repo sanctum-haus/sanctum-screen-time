@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1a1a2e">
-<title>Aujourd'hui — Jordan</title>
+<title>Aujourd'hui</title>
 <style>
   :root {
     --bg: #0f1020;
@@ -99,7 +99,7 @@
 <div class="hello">Aujourd'hui</div>
 
 <div class="hero">
-  <div class="hero-name">Jordan</div>
+  <div class="hero-name" id="member-name"></div>
   <div class="hero-total"><span id="total">—</span><span class="unit">minutes</span></div>
 </div>
 
@@ -117,9 +117,11 @@
 </div>
 
 <script>
-  // These limits mirror Jordan's activity_limits in devices.yaml. They drive
-  // the colour + the denominator of the progress bar. If the yaml ever grows
-  // a /screen/limits endpoint we should fetch from there instead.
+  // The child this page shows, for example activity.html?member=sam
+  const MEMBER = (new URLSearchParams(location.search).get('member') || 'jordan').toLowerCase();
+  document.getElementById('member-name').textContent = MEMBER.charAt(0).toUpperCase() + MEMBER.slice(1);
+  // Sample limits: the colour and the end of each bar. Set them to the
+  // activity_limits of your own devices.yaml.
   const LIMITS = {
     video_streaming: { cap: 180, first: 60, second: 120 },
     gaming:          { cap: 120, first: 60, second: 90  },
@@ -142,9 +144,6 @@
   }
 
   // Same token as the parent view (pwa/index.html writes it on the auth wall).
-  // This page had no auth code at all until 2026-09-13: over the tailnet its one
-  // call 401'd and the catch only console.error'd, so the page sat on
-  // "Chargement…" forever with no hint why.
   const AUTH_KEY = 'sanctum.screen.token';
   function authedFetch(url, opts) {
     opts = opts || {};
@@ -157,7 +156,7 @@
 
   async function refresh() {
     try {
-      const res = await authedFetch('/screen/activity?member=jordan&by=group', { cache: 'no-store' });
+      const res = await authedFetch('/screen/activity?by=group&member=' + encodeURIComponent(MEMBER), { cache: 'no-store' });
       if (!res.ok) throw new Error(res.status);
       const data = await res.json();
       render(data);

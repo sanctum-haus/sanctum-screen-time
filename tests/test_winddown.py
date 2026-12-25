@@ -1,4 +1,4 @@
-"""Bedtime wind-down — throttle before the curfew guillotine.
+"""Bedtime wind-down: a slower network before the curfew.
 
 A child with ``wind_down_minutes: N`` gets their network-enforced personal
 devices rate-limited (default 1 Mbit down) for the N minutes before their
@@ -12,7 +12,7 @@ Contracts pinned:
      expire ≈ curfew + slack, applied exactly once per (day, curfew) window.
   2. Outside the window / curfew already active / feature unset: no calls.
   3. Window exited without curfew landing (override extended the night):
-     the throttle is LIFTED (unthrottle), not left to strangle the evening.
+     the throttle is LIFTED (unthrottle), not left on for the evening.
   4. QoS capability gate: no box QoS engine → feature silently inert.
 
 Runs standalone AND under pytest.
@@ -162,8 +162,8 @@ if __name__ == "__main__":
     print(f"{len(fns)} tests passed")
 
 
-# ── Kid-facing courtesy notice (2026-06-11): the system warns the person it
-#    affects, not just the warden. Sent once per window, only when the child
+# ── Kid-facing courtesy notice: the system warns the person it
+#    affects, not just the parents. Sent once per window, only when the child
 #    has an opt-in notify_signal in devices.yaml. ─────────────────────────────
 
 def test_winddown_apply_sends_kid_notice_when_configured():
@@ -185,7 +185,7 @@ def test_winddown_apply_sends_kid_notice_when_configured():
         assert len(sent) == 1, f"exactly one notice per window: {sent}"
         recipient, message = sent[0]
         assert recipient == "+15555550123"
-        assert "ralentit" in message.lower(), message       # FR voice
+        assert "ralentit" in message.lower(), message
         assert curfew.strftime("%H:%M") in message, message  # names the curfew
         # Second tick, same window → no second notice.
         _run_tick(info, bridge)
@@ -234,7 +234,7 @@ def test_winddown_notice_failure_never_blocks_the_throttle():
 
 
 def test_winddown_notice_prefers_imessage_over_signal():
-    """Apple-native family: notify_imessage wins when both are configured."""
+    """notify_imessage wins when both are configured."""
     _reset()
     imessages, signals = [], []
 
@@ -276,12 +276,9 @@ def test_imessage_applescript_is_argv_safe():
     assert "tricky" not in script, "user data must never appear in the script body"
 
 
-# ── the midnight boundary (2026-09-12) ────────────────────────────────────
-# The tests above build their curfew from datetime.now(), so between roughly
-# 23:30 and midnight they wrote a POST-MIDNIGHT curfew — and went red, because
-# _winddown_tick only ever looked at today's clock time. That was a real engine
-# bug (no wind-down before midnight, and an expire timestamp in the past), not
-# test flakiness. These two pin it with a frozen clock so the behaviour is
+# ── the midnight boundary ─────────────────────────────────────────────────
+# A curfew after midnight must start its wind-down before midnight, with an end
+# that is not in the past. These two pin it with a frozen clock so the behaviour is
 # checked at every hour of the day, not only near midnight.
 
 class _FrozenNow(datetime):

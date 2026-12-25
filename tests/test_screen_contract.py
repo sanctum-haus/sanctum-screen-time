@@ -1,10 +1,9 @@
-"""Release contract — what a deploy must never break (bone, 2026-09-12).
+"""Release contract — what a deploy must never break.
 
-Three on-box guardians grep the RAW liveness body for `"stale": false` and
-`"enforcement_ready": true`; deploy-screen-time.sh and screen-time-sentinel.sh
-compare `build` to the tracked manifest; the UI and HA readers depend on the
-route table. Pinned here so `make test` refuses a commit that would page the
-haus after a deploy.
+A monitor can search the RAW liveness body for `"stale": false` and
+`"enforcement_ready": true`; a deploy script can compare `build` to its
+manifest; the UI and HA readers depend on the route table. Pinned here so
+`make test` refuses a commit that would raise a false alarm after a deploy.
 """
 import hashlib
 import json
@@ -188,7 +187,7 @@ async def test_liveness_contract(client, patched_module, tmp_path, monkeypatch):
     raw = await resp.text()
     data = json.loads(raw)
     assert LIVENESS_KEYS <= set(data), f"liveness lost keys: {LIVENESS_KEYS - set(data)}"
-    # the three on-box guardians grep the RAW body — separators are contract
+    # other programs on the Mac search the RAW body, so the separators are part of the contract
     assert '"stale": false' in raw
     assert '"enforcement_ready": true' in raw
     # provenance lives on the token-gated status route, never on this

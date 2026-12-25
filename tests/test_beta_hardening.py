@@ -1,4 +1,4 @@
-"""Beta-hardening fixes from the security audit (non-auth):
+"""Rules that keep the curfew closed when something is wrong:
 
 C — _is_any_child_curfew_active read a non-existent 'children' config key, so it
     always returned False and the unknown-device-during-curfew auto-pause never
@@ -38,9 +38,9 @@ class TestAnyChildCurfewActive:
             assert st._is_any_child_curfew_active() is False
 
     def test_ignores_non_child_members(self, patched_module):
-        # dan is role=parent; with only parents "in curfew" the gate stays False.
+        # morgan is role=parent; with only parents "in curfew" the gate stays False.
         st = patched_module
-        st._config["family"] = {"dan": {"role": "parent", "schedule": {}}}
+        st._config["family"] = {"morgan": {"role": "parent", "schedule": {}}}
         with (
             patch.object(st, "_get_effective_schedule", return_value=("21:30", "07:00", "weekday")),
             patch.object(st, "_is_curfew_active", return_value=True),

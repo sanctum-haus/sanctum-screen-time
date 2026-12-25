@@ -9,10 +9,6 @@ cd "$root"
 
 if [[ -x "$root/.venv-test/bin/python" ]]; then
   py="$root/.venv-test/bin/python"
-elif [[ -x "$HOME/Projects/sanctum-screen-time/.venv-test/bin/python" ]]; then
-  py="$HOME/Projects/sanctum-screen-time/.venv-test/bin/python"
-elif [[ -x "$HOME/.sanctum/force-flow/.venv/bin/python3" ]]; then
-  py="$HOME/.sanctum/force-flow/.venv/bin/python3"
 else
   py="$(command -v python3)"
 fi

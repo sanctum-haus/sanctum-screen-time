@@ -38,14 +38,10 @@ const AUTH_TOKEN = process.env.FIREWALLA_BRIDGE_TOKEN || "";
 const KEY_DIR = path.join(__dirname, "firewalla", "keys");
 const NODE_MODULES = path.join(__dirname, "firewalla", "node_modules");
 const TOPOLOGY_CACHE = path.join(KEY_DIR, "topology.json");
-// Rules the box switched on for screen-time, remembered until the release (2026-12-10;
-// see createReenabledLedger). Tests point FIREWALLA_BRIDGE_LEDGER_PATH at a temp file.
-// Beside the topology cache, in KEY_DIR: at the satellite the bridge runs as `sanctum`,
-// and KEY_DIR (sanctum:sanctum 0700) is the only folder of its tree that user owns.
-// firewalla/ itself is dan's 0755, so a ledger there could never be written (it would
-// live in memory only and be lost at a restart). The rest of the tree is the fleet
-// receiver's, and a file `sanctum` writes there is what stopped every fleet apply from
-// 2026-11-27 to 2026-12-09. The receiver never reads KEY_DIR.
+// Rules the box switched on for screen-time, remembered until the release
+// (see createReenabledLedger). Tests point FIREWALLA_BRIDGE_LEDGER_PATH at a temp file.
+// Beside the topology cache, in KEY_DIR: where the bridge runs as its own user, KEY_DIR
+// is the only folder of its tree that this user may write.
 const LEDGER_PATH = process.env.FIREWALLA_BRIDGE_LEDGER_PATH
   || path.join(KEY_DIR, "reenabled-rules.json");
 const reenabledLedger = createReenabledLedger(LEDGER_PATH);
@@ -56,8 +52,7 @@ if (!AUTH_TOKEN) {
 }
 
 // ─── Logging with timestamps ────────────────────────────────────
-// Old log lines had no timestamps — debugging the 2026-04-25 outage
-// required guessing time-of-failure from line position. Never again.
+// Every log line starts with the time, so the hour of a fault can be read.
 {
   const orig = { log: console.log, error: console.error, warn: console.warn };
   const ts = () => new Date().toISOString();
@@ -147,8 +142,7 @@ async function discoverFirewallaIp({ probePort = parseInt(process.env.FIREWALLA_
   // Order matters: tailnet/local-DNS bare names first (Tailscale MagicDNS
   // and search-domain DNS often resolve "firewalla" / "firewalla.home"
   // even when "firewalla.local" mDNS doesn't propagate), then mDNS.
-  // This matches the actual 2026-04-26 setup where firewalla.home was
-  // the working name and firewalla.local returned no answer.
+  // On some networks only firewalla.home answers, not firewalla.local.
   // Model-agnostic discovery names — override via FIREWALLA_MDNS_NAMES (space-sep).
   // Defaults cover Purple/SE/Gold/Gold Pro mDNS + Tailscale/search-domain bare names.
   const candidates = (process.env.FIREWALLA_MDNS_NAMES ||
@@ -176,8 +170,8 @@ async function discoverFirewallaIp({ probePort = parseInt(process.env.FIREWALLA_
 const FW_SSH_KEY = path.join(KEY_DIR, "ssh_firewalla");
 function fwSshHost() {
   // Resolve at-call rather than at-boot so the SSH path follows the
-  // discovered IP. No hardcoded fallback: a wrong literal IP (e.g. a Purple-era
-  // 192.168.1.1) would SSH whatever sits at that address on a re-IP'd LAN. (ip-allow: doc example of the hazard, not a literal in code)
+  // discovered IP. No hardcoded fallback: a wrong address would open
+  // SSH to whatever machine sits there now.
   // If discovery hasn't located the box, callers skip SSH rather than guess.
   return fwState.ip ? "pi@" + fwState.ip : null;
 }
@@ -230,16 +224,9 @@ async function sshCleanupIptablesRule(pid) {
  * Batch-remove iptables rules for multiple PIDs in a single SSH call.
  * Much faster than one SSH per PID.
  *
- * 2026-05-18: added read-back verify per Principle 8 (Honest Health).
- * Previously this function reported all PIDs as `success: true` whenever
- * the SSH call returned at all — even when the iptables -D succeeded for
- * only some rules. Stuck rule_484 + rule_485 on first-floor Apple TV
- * (silently killing internet for ~28h) were a direct consequence: the
- * bridge's "1/2 rules cleaned" log was lying about success at the PID
- * level. Now: each PID's success flag reflects whether ANY rule with
- * that PID remains in iptables post-cleanup. Honest signal in, honest
- * signal out. the drift-sentinel will catch any orphans we still
- * miss within 5 minutes.
+ * Each PID's success flag reflects whether ANY rule with that PID remains in
+ * iptables after the cleanup: a rule that stays behind keeps a device without
+ * internet.
  */
 async function sshCleanupIptablesRules(pids) {
   if (!pids || pids.length === 0) return [];
@@ -280,7 +267,7 @@ async function sshCleanupIptablesRules(pids) {
     }
     const honest = (stuckPids.size === 0)
       ? `${okCount}/${cleanupLines.length} rules cleaned, 0 residual`
-      : `${okCount}/${cleanupLines.length} rules cleaned, ${residualLines.length} RESIDUAL for PIDs [${[...stuckPids].join(",")}] — partial cleanup, drift-sentinel will sweep within 5min`;
+      : `${okCount}/${cleanupLines.length} rules cleaned, ${residualLines.length} RESIDUAL for PIDs [${[...stuckPids].join(",")}], partial cleanup: check these rules on the box`;
     if (stuckPids.size === 0) {
       console.log(`[ssh-fallback] batch cleanup: ${honest} for PIDs [${pids.join(",")}]`);
     } else {
@@ -347,15 +334,15 @@ const SERVICE_DOMAINS = {
   disney: ["disneyplus.com", "disney-plus.net", "bamgrid.com", "dssott.com", "disney.io", "disneystreaming.com"],
   amazon_prime: ["primevideo.com", "amazonvideo.com", "aiv-cdn.net", "aiv-delivery.net", "atv-ps.amazon.com"],
   apple_tv_plus: ["tv.apple.com", "play.itunes.apple.com", "hls.itunes.apple.com", "uts-api.itunes.apple.com"],
-  crave: ["crave.ca"]  /* 2026-05-17: removed 9c9media + akamaized — they are Bell Media SHARED CDN (Crave+Bell Fibe+TSN+CTV all use them). Blocking under crave inadvertently killed Bell Fibe 2026-05-16 23:30 curfew. crave.ca is enough since Crave app needs it to auth. */,
+  crave: ["crave.ca"]  /* Only crave.ca: 9c9media and akamaized are a CDN that other Bell Media services use too. */,
   hulu: ["hulu.com", "hulustream.com", "huluim.com", "hbonow.com", "hbomax.com", "max.com"],
   paramount: ["paramountplus.com", "cbsi.com", "cbsaavideo.com", "pplusstatic.com"],
   spotify: ["spotify.com", "scdn.co", "spotifycdn.com", "audio-ak-spotify-com.akamaized.net"],
   peacock: ["peacocktv.com", "nbcuni.com"],
   plex: ["plex.tv", "plex.direct"],
   crunchyroll: ["crunchyroll.com", "crunchyrollcdn.com", "vrv.co", "cr-unblocker.com"],
-  /* sanctum-suspects-2026-07-24: usual-suspect streamers (Dan). First-party
-     domains only — never shared CDNs (see crave note above, 2026-05-16 Bell Fibe kill). */
+  /* More streaming services. First-party domains only, never a shared CDN
+     (see the crave note above). */
   max: ["max.com", "hbomax.com", "hbo.com"],
   tubi: ["tubitv.com", "adrise.tv"],
   hidive: ["hidive.com"],
@@ -371,20 +358,11 @@ const SERVICE_DOMAINS = {
   tou_tv: ["tou.tv"],
   noovo: ["noovo.ca"],
 
-  // 2026-05-16: Bell Fibe TV — Canadian IPTV. Whitelisted on Apple TVs during
-  // curfew so the operator can watch hockey games while other streaming apps
-  // (Netflix/YouTube/Disney/etc.) stay blocked.
+  // Bell Fibe TV (Canadian IPTV). Use this list with action=allow to keep live TV on while
+  // other streaming services are blocked: an allow rule wins over a block.
   //
-  // First-floor TVs had stale 2026-04-18 streaming policies that included
-  // capi.9c9media.com + pe-ak-vp01a-9c9media.akamaized.net — Bell Media's
-  // video pipeline (TSN/RDS/Fibe TV live + VOD). They broke Bell Fibe on
-  // 2026-05-15 hockey night. FW MSP delete is degraded so we cannot remove
-  // the blocks; instead we issue action=allow rules using this list, which
-  // takes precedence over the blocks.
-  //
-  // bell.ca (broad) covers auth/EPG; subdomains pinned for clarity.
-  // 9c9media + akamaized entries are exact hostnames seen blocked in the
-  // wild; add more as new failure modes surface.
+  // bell.ca (broad) covers sign-in and the TV guide; the subdomains are there for clarity.
+  // The 9c9media and akamaized names carry the video of the Bell Media channels.
   bell_fibe: [
     // Bell auth + EPG + general
     "bell.ca",
@@ -402,7 +380,7 @@ const SERVICE_DOMAINS = {
     "9c9media.com",
     "capi.9c9media.com",
     "pe-ak-vp01a-9c9media.akamaized.net",
-    // Bell sports brands (hockey content sources)
+    // Sports and TV channels of Bell Media
     "tsn.ca",
     "rds.ca",
     "ctv.ca",
@@ -411,7 +389,7 @@ const SERVICE_DOMAINS = {
 };
 
 
-// ─── HomeKit Safety Doctrine — 2026-05-17 ──────────────────────────────
+// ─── HomeKit Safety Doctrine ───────────────────────────────────────────
 // HARD GUARANTEE: no service-block rule may ever interfere with HomeKit
 // local-network functionality. Service-block uses DNS rules only; LAN-local
 // traffic (mDNS, AirPlay, HAP) bypasses DNS entirely. Enforced BOTH at bridge
@@ -506,9 +484,8 @@ async function initSDK() {
     SecureUtil.importKeyPair(pubKeyPath, privKeyPath);
     console.log("[sdk] Keys loaded from", KEY_DIR);
 
-    // Reconstruct FWGroup. localIp is discovered, NOT read from group.json
-    // — that's the field that drifted on 2026-04-25 when the LAN moved
-    // from 192.168.1.0/24 to 192.168.2.0/24. (ip-allow: historical incident note)
+    // Reconstruct FWGroup. localIp is discovered, NOT read from group.json:
+    // that field goes stale when the LAN gets other addresses.
     const groupData = JSON.parse(fs.readFileSync(path.join(KEY_DIR, "group.json"), "utf-8"));
     const discovered = await discoverFirewallaIp();
     if (discovered) {
@@ -550,15 +527,11 @@ async function initSDK() {
 
     // Login to cloud API to get auth token (needed for encrypted P2P).
     //
-    // 2026-07-29: Firewalla's cloud accepted TCP on :443 in 75ms and then never
-    // answered HTTP. A bare `await FWGroupApi.login()` hung forever, so initSDK
-    // never returned: sdkReady stayed false, sdkError stayed null (nothing threw,
-    // it was still waiting), and every SDK call failed with "SDK not ready" and
-    // no stated reason. Worse, init only ever ran once at startup — so the bridge
-    // could not recover when their cloud came back, and a restart during someone
-    // else's outage became our unrecoverable outage.
+    // Firewalla's cloud can accept the connection and then never answer. A bare
+    // `await FWGroupApi.login()` would wait forever: every SDK call would fail
+    // with "SDK not ready" and no stated reason, also after the cloud came back.
     //
-    // Bounded attempt, then heal in the background. The bridge now says WHY it is
+    // Bounded attempt, then heal in the background. The bridge says WHY it is
     // degraded and comes back on its own the moment the cloud answers.
     const email = process.env.FIREWALLA_SDK_EMAIL || "bridge@sanctum.local";
     const LOGIN_TIMEOUT_MS = 20000;
@@ -649,7 +622,7 @@ async function rediscoverIfStale(reason) {
 // Generic SDK-call health tracker. Any async path that ultimately reaches
 // Firewalla (sendMessageToBox, HostService, NetworkService, …) goes through
 // this so /health.discovery.last_success is the truth, not just sendWithHealth's
-// view. Apple-like ergonomics for callers, military-grade observability for ops.
+// view.
 async function trackedSdkCall(fn, kind) {
   try {
     const result = await fn();
@@ -669,7 +642,7 @@ async function trackedSdkCall(fn, kind) {
 }
 
 // Box-side blips that used to 500 the whole request and page "enforcement
-// DOWN" (nightly 22:30 winddown + 2026-08-20 09:23 path flap):
+// DOWN":
 //   "Initializing Firewalla Device, please try later" — FireMain restarting
 //   ECONNRESET / ETIMEDOUT / ENETUNREACH — encipher path to the box
 function isRetryableBoxError(err) {
@@ -796,8 +769,8 @@ async function getBoxInfo() {
   return boxInfo;
 }
 
-// ─── Init-payload cache (dns-floor additive, 2026-06-10) ────────────────────
-// The init payload is heavy (~484KB / 0.6s observed live), so every projection
+// ─── Init-payload cache (dns-floor additive) ────────────────────────────────
+// The init payload is heavy (about 0.5 MB), so every projection
 // route serves from this 5-min cache; only `?fresh=1`, TTL expiry, or a
 // mutation-driven invalidation triggers a re-init. Never let every caller
 // force fresh.
@@ -896,7 +869,7 @@ const QOS_MODELS = new Set(["purple", "navy", "gold", "goldpro", "gse", "pse"]);
 
 // System policy (the box-wide Smart Queue switch lives at policy:system.qos).
 // With the engine OFF the box silently DROPS per-device qos rules at create
-// time (observed 2026-06-10: pids assigned then vanished) — so wind-down
+// time (it assigns a pid and then drops the rule) — so wind-down
 // callers must gate on qos_engine, and /system/qos flips it deliberately.
 let _sysPolicyCache = { at: 0, data: null };
 async function getSystemPolicy(maxAgeMs = 60000) {
@@ -937,8 +910,7 @@ function capabilities() {
 // Constant-time string compare. Guards length first (crypto.timingSafeEqual
 // throws on length mismatch) so it may leak the *length* of the expected value
 // but never the byte-position of the first mismatch — closes the early-return
-// timing side channel that `a === b` opens on the bearer token (2026-06-28
-// bridge-harden).
+// timing side channel that `a === b` opens on the bearer token.
 function timingSafeEqualStr(a, b) {
   const ab = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
@@ -958,7 +930,7 @@ function authenticate(req) {
 // (see the auth gate for the rationale) but are still counted + alerted. Force-
 // Flow tails the bridge log for the "[auth][lockout]" warning and can escalate.
 // State is process-local (single bridge process) and self-cleans on success +
-// on a size-cap sweep, so it cannot grow unbounded. (2026-06-28 bridge-harden.)
+// on a size-cap sweep, so it cannot grow unbounded.
 const AUTH_FAIL_LIMIT   = 5;
 const AUTH_FAIL_WINDOW_MS = 60 * 1000;
 const AUTH_LOCKOUT_MS   = 5 * 60 * 1000;
@@ -1055,8 +1027,8 @@ async function handleRequest(req, res) {
 
   // Health check. UNAUTHENTICATED callers get a minimal, non-disclosive
   // liveness signal only ({status}) — no GID / firmware / internal IP /
-  // discovery topology, which the old unauth payload leaked to anyone who
-  // could reach the port (2026-06-28 bridge-harden). AUTHENTICATED callers
+  // discovery topology, which must not go to everybody who
+  // can reach the port. AUTHENTICATED callers
   // still get the full diagnostic payload — the Holocron drift panel and the
   // /health contract test depend on sdkReady + discovery, so detail is kept
   // behind the bearer rather than removed.
@@ -1091,7 +1063,7 @@ async function handleRequest(req, res) {
   }
 
   // All other endpoints require auth — with a per-peer auth-failure counter so
-  // a bearer brute-force is not free. (2026-06-28 bridge-harden.)
+  // a bearer brute-force is not free.
   //
   // A VALID token is checked first and always proceeds (clearing the peer's
   // failure record), so a legitimate client is NEVER locked out — only wrong/
@@ -1157,7 +1129,7 @@ async function handleRequest(req, res) {
 
   try {
     // GET /info — full box identity + capabilities + canonical service-domain map.
-    // Consumers (screen_time, confgen-sentinel) read SERVICE_DOMAINS from here
+    // Consumers such as screen_time read SERVICE_DOMAINS from here
     // instead of duplicating a hardcoded copy.
     if (pathname === "/info" && method === "GET") {
       const info = await getBoxInfo();
@@ -1245,9 +1217,9 @@ async function handleRequest(req, res) {
         // Device absent from the box host inventory — it is asleep/offline,
         // NOT necessarily unblocked. The mac-block policy is BOX-level; its
         // truth is the policy list, independent of host presence. The old
-        // bare 404 here read as "not blocked" upstream and fueled the
-        // 2026-06-09 every-tick false-DRIFT/ESCALATION storm (kids' devices
-        // sleep during curfew — the common case, not the edge case).
+        // bare 404 here read as "not blocked" upstream and reported
+        // a false DRIFT on every tick (devices sleep during curfew: the common
+        // case, not the edge case).
         let offBlocked = null; // null = policy list unreadable → UNKNOWN
         try { offBlocked = blockedMacSet(await getPoliciesCached()).has(mac); } catch (_) {}
         return sendJSON(res, 200, {
@@ -1282,12 +1254,11 @@ async function handleRequest(req, res) {
 
     // POST /host/:mac/name — rename a device, and PROVE the name took.
     //
-    // Why this exists (2026-07-29): Columbo wrote names straight into the box's
-    // redis, and for any ACTIVE device DeviceHook's reconcile quietly undid it —
-    // FireMain's in-memory Host.o never learned the name and saved the old one
-    // back over it. Columbo's own source says the only guaranteed persist is a
-    // FireMain restart; a restart is also what preceded seven household devices
-    // being wrongly quarantined that morning, so we do not restart on a timer.
+    // Why this exists: a name written straight into the box's redis does not
+    // stay for an ACTIVE device. FireMain's in-memory Host.o never learns it, and
+    // DeviceHook's reconcile saves the old name back over it. A FireMain restart
+    // would keep the name, but a restart can put devices into quarantine by
+    // mistake.
     //
     // netbot has no `host:rename`. It has `host:create`, an UPSERT whose
     // savingKeysMap includes `name` (netbot.js:3368). Routing through it means
@@ -1448,9 +1419,9 @@ async function handleRequest(req, res) {
         const expireDur = expireAt ? expireEpochToDuration(expireAt) : null;
         if (expireDur) {
           // expire is a DURATION on the box — see expireEpochToDuration.
-          // autoDelete: without it the row fossilizes in redis forever
-          // (2,014-corpse pile, 2026-06-09); with it AND a mis-sent epoch the
-          // delete timer overflowed and fired instantly (2026-06-10).
+          // autoDelete: without it the row stays in redis
+          // forever; with it AND a mis-sent epoch the
+          // delete timer overflows and fires instantly.
           policy.expire = expireDur;
           policy.autoDeleteWhenExpires = "1";
         }
@@ -1458,9 +1429,9 @@ async function handleRequest(req, res) {
           const result = await sendCmd("policy:create", policy);
           if (result && result.updated === true) {
             // The box had the same rule DISABLED and enabled it instead of creating ours
-            // (PolicyManager2.checkAndSave). Since 2026-12-10 the bridge remembers it, and a
-            // release of this device puts the operator's rule back to disabled (until then
-            // it stayed enabled) or deletes screen-time's own.
+            // (PolicyManager2.checkAndSave). The bridge remembers it, and a release of
+            // this device puts the operator's rule back to disabled or deletes
+            // screen-time's own.
             const pid = normalizePid(result.pid);
             if (pid) reenabledLedger.note(pid, mac, `dns:${domain}`);
             console.warn(`[rules] the box re-enabled an existing disabled rule for ${mac} (${domain}, pid ${result.pid}); a release puts it back to disabled`);
@@ -1473,13 +1444,13 @@ async function handleRequest(req, res) {
             // Idempotent: the box already carries this dns-block (a re-enforce
             // of an active curfew). One conflicting domain used to 500 the
             // WHOLE batch, locking the reconciler into an eternal re-enforce
-            // loop (first_floor_appletv, 2026-06-09).
+            // loop.
             existedCount += 1;
             results.push({ domain, existed: true });
           } else if (isRetryableBoxError(e)) {
             // Box initializing / encipher path blip after retries. Do not
-            // 500 the whole batch (that opened the enforcement breaker every
-            // night at 22:30). Report the domain as failed; HTTP stays 200.
+            // 500 the whole batch (that would open the enforcement breaker).
+            // Report the domain as failed; HTTP stays 200.
             console.warn(`[rules] ${mac} ${domain}: giving up after retries: ${e && e.message || e}`);
             results.push({ domain, error: String((e && e.message) || e), retryable: true });
           } else {
@@ -1508,7 +1479,7 @@ async function handleRequest(req, res) {
     // POST /policies/purge — bulk-delete policies by pid via the box's
     // policy:batch verb (one encipher message per chunk, proper
     // disableAndDeletePolicy bookkeeping — never raw redis surgery).
-    // Built 2026-06-09 to clear 2,014 expired dns-block corpses created
+    // It clears expired dns-block rules that were created
     // before /rules set autoDeleteWhenExpires. Body: {pids: [...], chunk?: 25}.
     if (pathname === "/policies/purge" && method === "POST") {
       const body = await parseBody(req);
@@ -1560,8 +1531,8 @@ async function handleRequest(req, res) {
           return owned === null ? p : { ...p, bridge_owned: owned };
         });
       }
-      // Server-side type/action filters so consumers (screen_time conf-present,
-      // confgen-sentinel canary) verify via the API without client-side sifting.
+      // Server-side type/action filters, so that consumers (screen_time
+      // conf-present) verify via the API without client-side sifting.
       const ptype = parsed.query.type;
       if (ptype) policies = policies.filter((p) => p && p.type === ptype);
       const paction = parsed.query.action;
@@ -1604,7 +1575,7 @@ async function handleRequest(req, res) {
         if (ruleResult && ruleResult.updated === true) {
           // The box switched on a whole-device block made by hand and switched off,
           // instead of creating ours: remember it, so the unpause puts it back to
-          // disabled rather than leaving the device blocked (2026-12-10).
+          // disabled rather than leaving the device blocked.
           const pid = normalizePid(ruleResult.pid);
           if (pid) reenabledLedger.note(pid, mac, "pause");
           console.warn(`[pause] the box re-enabled an existing disabled device block on ${mac} (pid ${ruleResult.pid}); the unpause puts it back to disabled`);
@@ -1614,8 +1585,7 @@ async function handleRequest(req, res) {
           // The box already carries this mac-block — a re-enforce of an active
           // curfew (the COMMON case every tick while a blocked device sleeps).
           // Idempotent success; the closed-loop verify below stays authoritative.
-          // Burning the SSH fallback here spammed Permission-denied noise all
-          // night on 2026-06-09 (box key dead since the cutover).
+          // The SSH fallback here would only add noise.
           console.log("[pause] mac-block already on the box for", mac, "— idempotent");
           ruleResult = { method: "api", success: true, alreadyExisted: true };
         } else {
@@ -1778,11 +1748,10 @@ async function handleRequest(req, res) {
     params = matchRoute(pathname, "/host/:mac/unpause");
     if (params && method === "POST") {
       const mac = params.mac.toUpperCase();
-      // 1. The device's host policy (acl, family) is left as it is (2026-12-10). This step
-      //    wrote {acl: true, family: 0} on every unpause, a reset from when a pause was an
-      //    ACL flip. Screen-time sets neither field today, acl:false exempts a device from
-      //    enforcement rather than blocking it, and the write switched off Family Protect
-      //    set by hand at every release. Its "Unknow target" error for a device asleep could
+      // 1. The device's host policy (acl, family) is left as it is. Do not write
+      //    {acl: true, family: 0} on an unpause: screen-time sets neither field,
+      //    acl:false exempts a device from enforcement rather than blocking it, and
+      //    the write would switch off Family Protect that a person set by hand. Its "Unknow target" error for a device asleep could
       //    also make a failed release read as already clear to the engine
       //    (_unblock_result_is_already_clear searches the reply for it).
       const aclResult = { skipped: true, reason: "unpause leaves the device's host policy (acl, family) as it is" };
@@ -1917,7 +1886,7 @@ async function handleRequest(req, res) {
         }
         const targets = sel.delete;
         // ONE policy:batch message per chunk instead of one round-trip per
-        // rule — the per-pid loop was the 07:00 wake stampede (2026-06-11).
+        // rule: at wake time, 1 message for each rule is too much for the box.
         const batch = await batchDeletePolicyIds(sendCmd, targets.map(t => t.pid));
         const failedSet = new Set(batch.failedPids);
         for (const t of targets) {
@@ -1958,7 +1927,7 @@ async function handleRequest(req, res) {
       });
     }
 
-    // ─── DNS-floor additive routes (2026-06-10) ──────────────────────────
+    // ─── DNS-floor additive routes ───────────────────────────────────────
     // Seven additive items for the fw-dns-floor suite. All writes go through
     // the proven raw-FWMessage sendSet (do NOT "fix" to the SDK's
     // FWSetMessage — that class sends mtype 'cmd'). Targets per upstream
@@ -2005,8 +1974,8 @@ async function handleRequest(req, res) {
       });
     }
 
-    // GET /tags — projection of the same cache (tag-registry gap: names like
-    // 17='TV', 18='Quarantine' become resolvable without an init parse).
+    // GET /tags: projection of the same cache, so that the name of a tag number
+    // can be read without an init parse.
     if (pathname === "/tags" && method === "GET") {
       const fresh = parsed.query.fresh === "1" || parsed.query.fresh === "true";
       let cache = null;
@@ -2025,7 +1994,7 @@ async function handleRequest(req, res) {
       });
     }
 
-    // ─── Tag/group management (2026-07-14) ───────────────────────────────
+    // ─── Tag/group management ────────────────────────────────────────────
     // Native device-group create/assign over the SAME encipher cmd/set channel
     // the Firewalla mobile app uses — no app or emulator needed. `tag:create`
     // and the host policy `tags` set are the exact messages the app sends
@@ -2663,7 +2632,7 @@ async function handleRequest(req, res) {
     }
 
     // POST /raw — arbitrary box-message passthrough. HARD-GATED, OFF in prod
-    // (2026-06-28 bridge-harden). This is an arbitrary-command primitive (any
+    // by default. This is an arbitrary-command primitive (any
     // {type,item,value,target} the SDK accepts), so bearer auth alone is NOT
     // sufficient. It is enabled ONLY when BOTH hold:
     //   (a) FIREWALLA_BRIDGE_DEBUG === "1"            (env opt-in), AND
@@ -2700,8 +2669,7 @@ async function handleRequest(req, res) {
     }
     // SDK / node-firewalla sometimes throws non-Error values (or Errors with
     // empty .message). Logging only err.message produced "[error] GET /hosts:
-    // undefined" and a 500 body of {"error":null-ish} — useless for ops
-    // (2026-07-30). Always surface a string.
+    // undefined" and a 500 body of {"error":null-ish}. Always surface a string.
     const msg = (err && (err.message || err.msg || err.error))
       || (typeof err === "string" ? err : null)
       || (err && err.stack ? String(err.stack).split("\n")[0] : null)
@@ -2756,13 +2724,13 @@ const rediscoveryInterval = setInterval(async () => {
   }
 }, 60 * 1000);
 
-// ─── Test exports (dns-floor contract tests, 2026-06-10) ────────────────────
+// ─── Test exports (dns-floor contract tests) ────────────────────────────────
 // Purely additive: the bridge is normally launched as a script (`node
 // firewalla-bridge.js`) and never require()'d, so attaching module.exports
 // changes NOTHING at runtime. tests/dns-floor-bridge.contract.test.mjs
 // imports these handles to drive the REAL handler over real HTTP with the
 // SDK stubbed at the FWMessage/transport boundary (global._fw/_fwModels/
-// _fwServices), per design §8 — route logic itself is never mocked.
+// _fwServices); route logic itself is never mocked.
 module.exports = {
   server,
   handleRequest,
@@ -2780,6 +2748,6 @@ module.exports = {
     sshCleanupIptablesRule,
     sshCleanupIptablesRules,
     findHomeKitViolation,
-    reenabledLedger,                             // the switched-on rules (2026-12-10)
+    reenabledLedger,                             // the switched-on rules
   },
 };

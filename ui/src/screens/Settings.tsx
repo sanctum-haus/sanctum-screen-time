@@ -1,6 +1,6 @@
 /*
- * Settings (plan Task 5): connection status (liveness poll), pairing QR
- * (staged-not-flipped on loopback — spec §P2), mirror status list per
+ * Settings: connection status (liveness poll), pairing QR
+ * (not shown on loopback), mirror status list per
  * device with Parents' Guide link, audit log as human sentences, and the
  * language toggle.
  *
@@ -21,7 +21,7 @@ import { PairingQr } from '../components/PairingQr';
 /** Liveness poll cadence — a dead server shows red within this window. */
 export const CONNECTION_POLL_MS = 15_000;
 
-/** Parents' Guide mirror wizards on sanctum.run (spec §P4/§P6). */
+/** Parents' Guide mirror wizards on sanctum.run. */
 export const MIRROR_GUIDE_URL = 'https://sanctum.run/parents-guide/mirrors/';
 
 function asApiError(err: unknown): ApiError {
@@ -63,7 +63,7 @@ export interface PairingCardProps {
 /**
  * Phone-access card. Loopback host ⇒ the remote serving path is staged,
  * not flipped: show «En attente d'activation», never a QR that couldn't
- * work from a phone (spec §P2).
+ * work from a phone.
  */
 export function PairingCard({
   hostname = window.location.hostname,

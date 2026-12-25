@@ -39,6 +39,6 @@ For "how much time is left?", call `/screen/status` with the method GET.
 | You see | Reason |
 |---|---|
 | `401` | The token is missing or wrong |
-| `429` | 6 wrong tries in 1 minute. Wait 5 minutes: until then, the right token does not work either |
+| `429` | More than 5 wrong tries in 1 minute. The right token works at once, a wrong one gets this answer for 5 minutes |
 | `502` | A device did not obey. The answer names it |
 | Nothing, for a long time | The phone does not reach the computer |

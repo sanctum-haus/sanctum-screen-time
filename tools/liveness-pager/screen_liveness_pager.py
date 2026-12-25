@@ -2,32 +2,28 @@
 """Off-box liveness pager for the sanctum-screen-time enforcer.
 
 WHY OFF-BOX
-    The screen-time daemon runs on the Mac Mini (haus) inside Force Flow.
-    The headline known-bypass (docs/ENFORCEMENT-MODEL.md) is: "power off the
-    Mac -> the curfew silently stops, with no signal." A pager that runs ON the
-    Mini dies with it, so this script MUST run on an always-on host that is NOT
-    the Mini (Firewalla Gold Pro, the VM, a Pi, a second Mac). See README.md.
+    sanctum-screen-time runs on your Mac. When that Mac is off, nothing is
+    enforced any more, and it cannot tell you. So run this script on another
+    computer that is always on (a Firewalla, a Raspberry Pi, a second Mac). See
+    README.md.
 
 WHAT IT DOES
-    Polls the Mini's UNAUTHENTICATED  GET :4077/screen/liveness  probe and pages
-    the parent when the enforcement loop's heartbeat is stale OR the Mini is
-    unreachable -- a powered-off Mac cannot answer, and that silence IS the
-    alarm.
+    Asks your Mac  GET :4077/screen/liveness  (no secret needed) and alerts the
+    parent when the heartbeat of the program is too old OR the Mac does not
+    answer. A Mac that is off cannot answer, and that silence is the alarm.
 
 PURE STDLIB
     No third-party deps, so it drops onto whatever host without a venv.
 
 NOTIFY  (reuse, do not invent)
-    Reuses the Force Flow /notify schema. HONEST CAVEAT: Force Flow lives on the
-    Mini too, so routing the page through the Mini's own /notify only covers the
-    "loop wedged but the process/Mini is still up" case. For the fully-powered-
-    off-Mini case, point NOTIFY_URL at an OFF-MINI sink (an off-box Force Flow, a
-    webhook). Which sink, and which host runs this pager, is a Dan infra
-    decision -- see README.md "Host & notify-sink choice".
+    Uses the Force Flow /notify schema. Force Flow runs on the same Mac, so its
+    own /notify helps only while that Mac is on. For a Mac that is off, point
+    NOTIFY_URL at another computer or at a webhook. See README.md "What you
+    choose".
 
 CONFIG (env)
-    SCREEN_LIVENESS_URL       liveness probe URL   (default: haus tailnet :4077)
-    NOTIFY_URL                Force Flow /notify    (default: haus tailnet :4077)
+    SCREEN_LIVENESS_URL       liveness probe URL   (default: this computer, :4077)
+    NOTIFY_URL                Force Flow /notify    (default: this computer, :4077)
     STALE_AFTER_SECONDS       page if heartbeat older than this (default 600)
     REALERT_COOLDOWN_SECONDS  min gap between pages while down (default 1800)
     HTTP_TIMEOUT_SECONDS      per-request timeout   (default 8)
@@ -48,8 +44,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Optional
 
-DEFAULT_LIVENESS_URL = "http://127.0.0.1:4077/screen/liveness"  # ip-allow: stable MagicDNS anchor; override via SCREEN_LIVENESS_URL (off-box hosts may lack the sanctum resolver)
-DEFAULT_NOTIFY_URL = "http://127.0.0.1:4077/notify"  # ip-allow: stable MagicDNS anchor; override via NOTIFY_URL
+DEFAULT_LIVENESS_URL = "http://127.0.0.1:4077/screen/liveness"  # ip-allow: loopback; on another computer set SCREEN_LIVENESS_URL
+DEFAULT_NOTIFY_URL = "http://127.0.0.1:4077/notify"  # ip-allow: loopback; on another computer set NOTIFY_URL
 DEFAULT_STALE_AFTER_S = 600.0       # ~20 missed 30s ticks; past any slow tick
 DEFAULT_REALERT_COOLDOWN_S = 1800.0  # re-page at most every 30 min while down
 DEFAULT_HTTP_TIMEOUT_S = 8.0
@@ -59,7 +55,7 @@ DEFAULT_STATE_PATH = os.path.expanduser(
 
 @dataclass
 class Probe:
-    """Outcome of one attempt to read the Mini's liveness probe."""
+    """Outcome of one attempt to read the liveness probe."""
     reachable: bool
     parse_ok: bool
     age_seconds: Optional[float]  # heartbeat age (s); None == unknown/no last_tick
@@ -83,22 +79,18 @@ def decide(probe: Probe, *, stale_after_s: float, now_ts: float,
            last_alert_ts: Optional[float], realert_cooldown_s: float) -> Decision:
     """The staleness/alert decision. No I/O — this is what the tests pin.
 
-    DOWN      Mini unreachable (powered off / network gone / port closed).
+    DOWN      the Mac does not answer (powered off / network gone / port closed).
     UNKNOWN   reachable but the probe body could not be parsed.
     STALE     reachable + parsed, but heartbeat age > stale_after_s (or no tick).
     DISARMED  fresh heartbeat, but the enforcer cannot reach the Firewalla.
     OK        reachable + parsed + fresh + able to act.
 
-    All non-OK states warrant a page; to avoid spamming while the Mini stays
+    All non-OK states warrant a page; to avoid spamming while the Mac stays
     down, a page is suppressed if the last one was < cooldown ago.
 
     DISARMED exists because a fresh heartbeat was never proof of enforcement.
-    On 2026-08-09 a restart left the enforcer unable to read its bridge token;
-    it ticked perfectly for 10.5 hours while every block and unblock was a
-    no-op. Two wake sweeps failed, 13 devices stayed blocked ~14h, and that
-    night's curfew would not have fired. This probe reported OK throughout —
-    it was measuring the wrong thing. A liveness check that cannot distinguish
-    "running" from "able to act" is decoration on exactly the night it matters.
+    Without its bridge token the enforcer still ticks, but it cannot block or
+    unblock anything. A check must tell "running" from "able to act".
     """
     if not probe.reachable:
         state, reason, want = "DOWN", f"unreachable: {probe.detail}", True
@@ -196,8 +188,8 @@ def send_alert(notify_url: str, decision: Decision, timeout: float,
         "severity": "critical",
         "title": f"Screen-time enforcer {decision.state}",
         "message": (f"Off-box liveness pager: enforcement {decision.state}. "
-                    f"{decision.reason}. Curfew may be silently OFF — "
-                    f"check the Mini / Force Flow."),
+                    f"{decision.reason}. The curfew may be off. "
+                    f"Check the Mac that runs sanctum-screen-time."),
     }
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(

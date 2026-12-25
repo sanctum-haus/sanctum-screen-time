@@ -1,8 +1,8 @@
 # Sanctum Screen Time v4 — Windows Agent: Install & Enrollment
 
 Enrollment + install guide for a Windows gaming PC (e.g. `gaming_pc`).
-Everything here assumes the v4 engine (Force Flow) is deployed on the Mini
-at `http://haus.haus.tailnet.ts.net:4077` and the PC is on the tailnet.
+Everything here assumes the v4 engine (Force Flow) runs on your Mac
+at `http://your-mac.your-tailnet.ts.net:4077` and the PC is on the tailnet.
 Use that MagicDNS name, on the LAN as much as anywhere else: the engine is
 published off-box by a host-keyed Tailscale Serve handler, so a raw tailnet IP
 (`100.x.y.z`) gets a 404 from Serve before the engine sees it — which looks
@@ -46,7 +46,7 @@ device (`gaming_pc`) and generate a pairing code.
 Open an **elevated** terminal (Admin — needed to write `%PROGRAMDATA%`) and run:
 
 ```bat
-"C:\Program Files\Sanctum\sanctum-agent.exe" enroll --code 482913 --engine http://haus.haus.tailnet.ts.net:4077 --device gaming_pc
+"C:\Program Files\Sanctum\sanctum-agent.exe" enroll --code 482913 --engine http://your-mac.your-tailnet.ts.net:4077 --device gaming_pc
 ```
 
 What it does, in order:
@@ -64,7 +64,7 @@ What it does, in order:
 4. Writes `%PROGRAMDATA%\Sanctum\agent.toml`:
 
    ```toml
-   engine_url = "http://haus.haus.tailnet.ts.net:4077"
+   engine_url = "http://your-mac.your-tailnet.ts.net:4077"
    agent_token = "<issued token>"
    device = "gaming_pc"
    ```
@@ -131,11 +131,10 @@ create it from the parent's elevated terminal instead, add
 `/RU <KidUser> /IT` (`/IT` = run with the interactive token, only while
 that user is logged on; schtasks prompts for the kid account's password).
 
-**Honest caveat:** the agent runs as the kid, so a determined kid can end
-`sanctum-agent.exe` in Task Manager. The design answer is detection +
-network backstop, not process armor: the device's `last_seen` on the
-engine goes stale within minutes (visible in the UI), and the Firewalla
-rung keeps enforcing curfew at the network layer either way.
+**Limit:** the agent runs in the account of the child, so it is not the only
+rung. When it stops, the device's `last_seen` on the engine goes stale within
+minutes (visible in the UI), and the Firewalla rung keeps enforcing curfew at
+the network layer.
 
 ### Option B — Windows service via `sc.exe` (recorded, NOT usable yet)
 
@@ -164,7 +163,7 @@ correct, not a typo.)
    `tasklist /FI "IMAGENAME eq sanctum-agent.exe"` → exactly one process,
    and `schtasks /Query /TN "SanctumAgent" /V | findstr /I "status"` →
    `Running`.
-2. On the Mini: `curl -s http://localhost:4077/screen/status | jq '..|.last_seen?'`
+2. On the Mac that runs the engine: `curl -s http://localhost:4077/screen/status | jq '..|.last_seen?'`
    (or check the device row in the UI) — `last_seen` for `gaming_pc` must
    move within ~60 s (the agent beats every cycle, even with 0 active
    minutes).

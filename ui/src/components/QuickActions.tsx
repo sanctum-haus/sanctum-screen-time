@@ -1,5 +1,5 @@
 /*
- * QuickActions — per-kid one-tap row (plan Task 3):
+ * QuickActions — per-kid one-tap row:
  * «+15 min» · «+30 min» · «Devoirs» · «Dodo maintenant».
  * The parent screen owns the API calls and optimistic state; a button
  * disables while its action (or any action for this kid) is in flight.

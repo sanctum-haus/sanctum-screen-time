@@ -1,4 +1,4 @@
-"""v4 auth hardening (Task 7): failed-auth rate limit + audit trail.
+"""v4 auth hardening: failed-auth rate limit + audit trail.
 
 Rate limit: per-peer-IP sliding window of failed auths on /screen/* — more
 than AUTH_FAIL_MAX (5) failures inside AUTH_FAIL_WINDOW_SECONDS (60) trips a
@@ -88,18 +88,13 @@ async def test_first_five_bad_tokens_401_sixth_is_429(patched_module, monkeypatc
 
 
 async def test_valid_token_during_lockout_is_now_ALLOWED(patched_module, monkeypatch):
-    """CONTRACT CHANGED 2026-09-13 (policy invariant).
+    """A right token works during a lockout.
 
-    This test used to assert the opposite — "True lockout: the correct token is
-    refused until the window ends" — on the theory that a brute-forcer who
-    finally guesses right should gain nothing. The cost of that theory was paid
-    by the parent, not the attacker: a client bug that sent no token (nine such
-    call sites existed in the PWA) locked the parent's own phone out of
-    enforcement control for 300 s, on the one device that must work under
-    pressure. Counting and refusing are two knobs; the guessing defence is the
-    per-IP rate limit plus a 48-char token, not the extra 300 s.
+    To refuse it would lock a parent's own phone out for 300 s after a client
+    bug. Counting and refusing are two knobs; the defence against guessing is
+    the per-IP rate limit plus a long random token, not the extra 300 s.
 
-    A lockout now throttles WRONG credentials only. The test below
+    A lockout throttles WRONG credentials only. The test below
     (test_wrong_token_during_lockout_still_429) holds that line."""
     st = patched_module
     monkeypatch.setenv("SCREEN_CONTROL_TOKEN", "secret")
@@ -305,8 +300,8 @@ async def test_audit_row_on_rate_limited_request(patched_module, monkeypatch):
     monkeypatch.setenv("SCREEN_CONTROL_TOKEN", "secret")
     handler = _ok_handler()
     st._auth_lockouts[LAN_IP] = time.time() + 300
-    # A WRONG token, because a valid one is no longer refused during a lockout
-    # (council 2026-09-13, Decision 2). The point of this test is the audit row
+    # A WRONG token, because a valid one is no longer refused during a lockout.
+    # The point of this test is the audit row
     # for a 429, which is unchanged.
     resp = await st.screen_auth_guard(
         FakeReq(path="/screen/block", token="wrong",

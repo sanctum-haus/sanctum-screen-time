@@ -1,7 +1,7 @@
 """Tests for FirewallaFlowConnector — content-aware /flows classification.
 
-Contracts-at-the-Boundary: the classification + cross-layer DB tests run against
-the GOLDEN FIXTURE captured READ-ONLY from the live bridge
+The classification + cross-layer DB tests run against
+a sample file with made-up devices and addresses
 (activity/fixtures/flows_sample.json), so they assert on the SHAPE the box
 actually emits — the double-nested {"flows": {"flows": [...]}} envelope and the
 real per-flow field schema — not a hand-guessed shape. The DB round-trip feeds

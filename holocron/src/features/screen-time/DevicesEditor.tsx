@@ -368,7 +368,7 @@ function ConfirmDialog({
         </h3>
         <p className="mt-2 text-sm text-gray-300">
           This is the last MAC on this screen. Removing it disables the screen
-          entirely — the PS5 path won't catch it.
+          entirely, and Sanctum no longer enforces its hours.
         </p>
         <p className="mt-1 font-mono text-xs text-gray-500">{mac}</p>
         <div className="mt-4 flex justify-end gap-2">

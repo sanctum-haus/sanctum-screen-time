@@ -1,5 +1,5 @@
 /*
- * ErrorBanner — the honest-failure surface (plan Task 3: red, specific
+ * ErrorBanner — the honest-failure surface (red, specific
  * message, failures[] listed). Renders ONLY from a classified ApiError;
  * there is no generic "something went wrong" path that could hide detail.
  */

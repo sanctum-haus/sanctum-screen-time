@@ -1,6 +1,6 @@
 /*
  * i18n — fr-CA default, EN toggle. EVERY UI string goes through t()
- * (plan Global Constraints: no hardcoded UI copy).
+ * (no hardcoded UI copy).
  *
  * The French dictionary is the source of truth for the key set; the English
  * dictionary is typed against it, so a missing translation is a compile
@@ -39,7 +39,7 @@ const fr = {
   'error.partial': "Ça n'a pas fonctionné partout — certains appareils n'ont pas répondu.",
   'error.failuresTitle': 'Appareils en échec ({count})',
 
-  // Home — the mom screen.
+  // Home: the screen for the parents.
   'home.pause.button': 'Pause internet',
   'home.pause.sheetTitle': 'Pause internet',
   'home.pause.who': 'Pour qui?',
@@ -126,7 +126,7 @@ const fr = {
   'rung.state.missing': 'absent',
   'rung.state.unknown': 'inconnu',
 
-  // Slow lane (spec §P5) — throttle, never a block.
+  // Slow lane: throttle, never a block.
   'slowlane.action': 'Ralentir',
   'slowlane.sheetTitle': 'Voie lente — {name}',
   'slowlane.speed': 'Quelle vitesse?',
@@ -182,7 +182,7 @@ const fr = {
   'activity.earned': "Gagné aujourd'hui — éducatif {edu} min · marche {steps} min",
   'activity.noBudget': 'Pas de budget configuré — le temps est suivi, pas limité.',
 
-  // Settings — connexion, jumelage, miroirs, journal (plan Task 5).
+  // Settings: connexion, jumelage, miroirs, journal.
   'settings.connection.title': 'Connexion',
   'settings.connection.ok': 'Connecté au serveur',
   'settings.connection.checkedAt': 'vérifié à {time}',
@@ -503,7 +503,7 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
   });
 }
 
-/** BCP-47 tag for Intl.* constructors (`Intl` everywhere — spec §P2). */
+/** BCP-47 tag for Intl.* constructors (`Intl` everywhere). */
 export function intlLocale(): string {
   return currentLocale === 'fr-CA' ? 'fr-CA' : 'en-CA';
 }

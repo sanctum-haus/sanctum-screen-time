@@ -1,4 +1,4 @@
-"""Tests for the v4 Pause Button — group actions (Task 4).
+"""Tests for the v4 Pause Button: group actions.
 
 POST /screen/pause {who, duration_minutes|until:'wake', reason} fans out over
 all screens + 'shared' + each role:child member's enforce-MACs, blocking via
@@ -190,7 +190,7 @@ async def test_pause_until_wake_expiry(patched_module, monkeypatch):
     assert datetime.fromisoformat(body["expires_at"]) == max(all_exp)
 
 
-@pytest.mark.parametrize("who", [None, "jordan", ["dan"], ["ghost"], [], [42]])
+@pytest.mark.parametrize("who", [None, "jordan", ["morgan"], ["ghost"], [], [42]])
 async def test_pause_who_validation_400(patched_module, monkeypatch, who):
     st = patched_module
     captured = []
@@ -221,9 +221,9 @@ async def test_pause_parent_macs_never_touched(patched_module, monkeypatch):
     the parent into macpause must not put a parent MAC in the blast radius."""
     st = patched_module
     st._config["family"]["jordan"]["enforce_personal"] = "macpause"
-    st._config["family"]["dan"]["personal_devices"] = [
-        {"name": "Dan's phone", "mac": "BB:CC:DD:00:0A:30"}]
-    st._config["family"]["dan"]["enforce_personal"] = "macpause"
+    st._config["family"]["morgan"]["personal_devices"] = [
+        {"name": "Morgan's phone", "mac": "BB:CC:DD:00:0A:30"}]
+    st._config["family"]["morgan"]["enforce_personal"] = "macpause"
     captured = []
     _spy_block(st, monkeypatch, captured)
 
@@ -233,8 +233,8 @@ async def test_pause_parent_macs_never_touched(patched_module, monkeypatch):
     body = _json.loads(resp.text)
     blocked_macs = {m for macs, _ in captured for m in macs}
     assert "BB:CC:DD:00:0A:30" not in blocked_macs
-    assert "dan" not in body["paused"]
-    assert _hold_rows(st, "dan") == []
+    assert "morgan" not in body["paused"]
+    assert _hold_rows(st, "morgan") == []
 
 
 async def test_pause_partial_failure_207_holds_only_for_succeeded(patched_module, monkeypatch):
@@ -246,8 +246,8 @@ async def test_pause_partial_failure_207_holds_only_for_succeeded(patched_module
     assert resp.status == 207
     body = _json.loads(resp.text)
     assert body["status"] == "paused_partial"
-    # `jordan` joined this set on 2026-08-05, when network MAC-pause became the
-    # DEFAULT for role: child — pausing "kids" now covers his personal devices
+    # `jordan` is in this set because network MAC-pause is the
+    # DEFAULT for role: child: pausing "kids" covers his personal devices
     # too, not just the screens. The contract under test is unchanged: only
     # targets the box actually delivered are reported paused and get holds.
     assert set(body["paused"]) == {"jordan", "test_tv", "test_appletv"}
@@ -364,7 +364,7 @@ async def test_reaper_releases_expired_pause_hold(patched_module, monkeypatch):
 
 
 async def test_reaper_expired_pause_keeps_manual_block(patched_module, monkeypatch):
-    """MATERIAL (review 2026-07-17): an expired pause must NOT defeat a
+    """An expired pause must NOT defeat a
     surviving manual Block Now. Repro: expired pause + active manual (120 min
     left), outside curfew — the reaper releases the pause row only; the MACs
     stay blocked, the mirror keeps the manual expiry, status stays truthful
@@ -419,7 +419,7 @@ async def test_reaper_expired_manual_keeps_pause_block(patched_module, monkeypat
 
 
 async def test_pause_keeps_manual_mirror_expiry(patched_module, monkeypatch):
-    """Minor (review 2026-07-17): pausing an already-manually-blocked target
+    """Pausing an already-manually-blocked target
     must not replace the mirror's manual expiry with the (shorter) pause
     expiry — the top-priority pin owns the mirror value, the same rule
     _hold_release already applies on the way out."""

@@ -1,5 +1,5 @@
 /*
- * Docs screenshot pipeline driver (plan Task 8).
+ * Docs screenshot pipeline driver.
  *
  * One test per named shot, in manifest order (the demo server is stateful
  * — see the execution order contract in shots.config.ts). For every

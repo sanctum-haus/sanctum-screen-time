@@ -1,5 +1,5 @@
 /*
- * Home screen behavior tests (Task 3 gate).
+ * Home screen behavior tests.
  *
  * The fetch mock speaks the SAME contract as demo/server.mjs by reusing
  * demo/fixtures.ts (typed against src/types.ts) as an in-test engine:
@@ -288,7 +288,7 @@ describe('honest errors (the honesty gate)', () => {
     const banner = await screen.findByRole('alert');
     expect(banner.textContent).toContain("Ça n'a pas fonctionné partout");
     expect(banner.textContent).toContain('Appareils en échec (1)');
-    expect(banner.textContent).toContain('FA:CE:DE:CA:CA:04');
+    expect(banner.textContent).toContain('02:00:00:00:00:04');
     expect(banner.textContent).toContain('bridge timeout (injected)');
 
     // Reverted — a 502 can NEVER leave success state on screen.

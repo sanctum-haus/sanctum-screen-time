@@ -1,11 +1,11 @@
 """Tests must never write into the repository they run from.
 
-The scar (2026-12-11): `git push` runs scripts/prepush_verify.sh from the
+`git push` can run scripts/prepush_verify.sh from the
 pre-push hook, and git exports GIT_DIR to a hook. With GIT_DIR set, git ignores
 the working directory. test_screen_contract.py builds a throwaway repository
 in tmp_path with `git init`, `git add`, `git commit`; under the hook those
-three commands acted on the real clone. core.bare became true, and a commit
-"one" by "t <t@t>" was added to the branch being pushed.
+three commands would act on the real clone: core.bare becomes true, and a commit
+"one" by "t <t@t>" lands on the branch being pushed.
 
 Two guards, each tested here:
 - conftest.py drops the variables that locate a repository, at import;

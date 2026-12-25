@@ -16,7 +16,7 @@ Key concept — phone_presence drives shared-device enforcement:
 Endpoints on Force Flow (:4077):
     GET  /screen/status    — who's online, what's blocked, attribution, next curfew
     POST /screen/override  — extend curfew: {"target":"jordan","minutes":30}
-    POST /screen/block     — manual block: {"target":"jordan"|"shared"|"basement_tv"}
+    POST /screen/block     — manual block: {"target":"jordan"|"shared"|"living_room_tv"}
     POST /screen/unblock   — manual unblock: {"target":"..."}
     GET  /screen/report    — usage summary: ?days=7
     GET  /screen/devices   — full device inventory with classification
@@ -98,10 +98,9 @@ from activity.earn import (  # noqa: E402
 
 log = logging.getLogger("force-flow.screen-time")
 
-# ── Build stamp (bone, 2026-09-12) ────────────────────────────────
-# What code did this process IMPORT? Until this existed, "haus is running
-# sha X" was unverifiable — the same blind spot that let proxyd serve a stale
-# 08-05 build for 17 days. Activation is import-time, so the stamp is taken
+# ── Build stamp ───────────────────────────────────────────────────
+# What code did this process IMPORT? Without a stamp nobody can tell which
+# build is running. Activation is import-time, so the stamp is taken
 # once here and reported on GET /screen/status as "build" — the token-gated
 # route, because /screen/liveness has an exact key allowlist that is an
 # unauthenticated disclosure boundary (test_liveness_pager::test_no_pii_in_view)
@@ -197,30 +196,29 @@ _SCREEN_TIME_DATA_DIR = Path(
 DEVICES_PATH = _SCREEN_TIME_DATA_DIR / "devices.yaml"
 HOLIDAYS_PATH = _SCREEN_TIME_DATA_DIR / "holidays.yaml"
 DB_PATH = _SCREEN_TIME_DATA_DIR / "usage.db"
-BRIDGE_URL = os.environ.get("FIREWALLA_BRIDGE_URL", "http://127.0.0.1:1984")  # Orwell. Big Brother watches the network.
+BRIDGE_URL = os.environ.get("FIREWALLA_BRIDGE_URL", "http://127.0.0.1:1984")  # the Firewalla bridge on this Mac
 # Canonical bridge token source-of-truth (also feeds the bridge's own launchd
 # env). Reading it here means a token rotation no longer requires a force-flow
-# restart — see _get_bridge_token + the 2026-05-30 401-storm post-mortem.
+# restart — see _get_bridge_token.
 BRIDGE_TOKEN_FILE = Path.home() / ".sanctum" / "secrets" / "firewalla-bridge-token"
 FORCE_FLOW_URL = "http://127.0.0.1:4077"
 
 # Liveness heartbeat (dead-man's-switch — emitter half). The enforcement loop
-# writes this sentinel on every tick. "Power off the Mac → curfew silently
-# stops" is the headline known-bypass in docs/ENFORCEMENT-MODEL.md: if Force
-# Flow dies, enforcement stops with no signal. This file is the honest tell —
+# writes this sentinel on every tick. When the Mac is off or Force Flow
+# stops, nothing is enforced any more (docs/ENFORCEMENT-MODEL.md). This file is
+# the honest tell —
 # its mtime advances once per loop tick and its body carries the last tick time
 # + active-curfew count. The OFF-BOX reader/pager that alerts when the mtime
 # goes stale is deliberately NOT here (it must live off this host so a dead Mac
-# can't also silence its own alarm — roadmap R1, Living-Force). Writing the
+# can't also silence its own alarm). Writing the
 # sentinel is cheap, fail-soft, and changes no enforcement decision.
 HEARTBEAT_PATH = _SCREEN_TIME_DATA_DIR / "heartbeat.json"
-# Accounts that may OPEN the heartbeat although it stays 0600 (W2-S05). A secondary node's
+# Accounts that may OPEN the heartbeat although it stays 0600. A secondary node's
 # screen gate opens it as _sanctumgate (O_RDONLY|O_NOFOLLOW, then fstat for its mtime
-# and owner; it never reads the content), so a bare 0600 file left the gate's health
-# blind (heartbeat.mtime_age_s null) and K1's pA refused with GATE-PATHS-BAD
-# heartbeat=denied (2026-12-10). Each account that exists on this host gets one
+# and owner; it never reads the content), and with a bare 0600 file that gate cannot
+# see how old the heartbeat is. Each account that exists on this host gets one
 # read-only ACL entry; the mode bits stay 0600, so nobody else gains access. A host
-# without the account (haus has no gate) runs no chmod at all.
+# without the account runs no chmod at all.
 HEARTBEAT_ACL_READERS = ("_sanctumgate",)
 
 # ── State ─────────────────────────────────────────────────────
@@ -240,7 +238,7 @@ _manual_blocks = {}         # target -> expires_at ISO string. In-memory MIRROR 
 # (every pin hold HAS one — nothing indefinite exists in v4). Survives a
 # restart via _restore_blocked_state, restored WITH its expiry from the holds
 # table — the v3 restore re-armed manual rows forever, the sticky-block class
-# v4 kills (Jordan's Asus 2-day incident).
+# v4 kills.
 _warnings_sent = {}         # date -> set of (target_key, warn_min)
 _known_macs = set()         # all MACs we've ever seen
 _discovered_devices = {}    # mac -> {name, category, manufacturer, first_seen, ...}
@@ -257,7 +255,7 @@ _homework_mode = {}         # member -> {"until": datetime}
 _credit_balances = {}       # member -> available_minutes
 _guest_devices = {}         # mac -> {name, curfew_applied, ...}
 _digest_sent_date = None    # last date digest was sent
-_schedule_hashes = {}       # target -> sha256 of its schedule CONFIG (v4 Task 10:
+_schedule_hashes = {}       # target -> sha256 of its schedule CONFIG (for
 # mirror-registry staleness). Recomputed at every _load_config; compared against
 # the `schedule_hash` a devices.yaml `mirror:` block carried at stamp time.
 
@@ -392,13 +390,12 @@ REAPER_HOUR = 13            # nightly reaper runs at 13:00 local. Was 12:00 —
 # ── Layer 3: fail-closed escalation ───────────────────────────
 # When an intended-blocked screen stays observed-NOT-blocked for longer than
 # this grace, the reconciler escalates to a full-MAC pause as a last resort.
-# CRITICAL: this MUST be >= the Layer-2 conf-gen sentinel's heal cycle (20 min,
-# firewalla-confgen-sentinel.py) so a transient conf-gen wedge is auto-healed
-# (firemain restart) BEFORE we sacrifice the AppleTV's HomeKit hub by pausing
-# the whole MAC. 1200s = 20 min.
+# CRITICAL: leave time for a passing fault on the box (a stuck rule write) to end
+# BEFORE we pause the whole MAC,
+# because an Apple TV can also be the HomeKit hub. 1200s = 20 min.
 FAIL_CLOSED_GRACE_SECONDS = 1200
 
-# Box-SSH verification REMOVED 2026-06-08: conf-present + dnsmasq-purge now
+# No SSH to the box here: conf-present + dnsmasq-purge
 # verify/clean via the bridge encipher policy API (GET /policies, POST /unrules)
 # — no box SSH key, no hardcoded box IP, works on any Firewalla model.
 # See _firewalla_conf_present / _purge_dnsmasq_residual.
@@ -415,10 +412,9 @@ _activity_nudge_marks = {}
 #:   {"2026-04-20": {"jordan": 2}}
 _activity_divided_events = {}
 #: Per-member OPEN divided-attention episode (activity.thresholds
-#: DividedAttentionEpisode). Until 2026-12-11 the engine kept no such memory:
-#: every ~70 s tick that saw the overlap was sent to the parents as a new
-#: event (662 notices in 26 days for one child, which starved every other
-#: sender's phone budget). An episode is ONE event and one notice, plus one
+#: DividedAttentionEpisode). Without it, every ~70 s tick that sees the overlap
+#: would go to the parents as a new event.
+#: An episode is ONE event and one notice, plus one
 #: reminder an hour while it lasts.
 #: Keyed by member, NOT by day: an episode that runs past midnight is still
 #: the same episode, so the day rollover neither announces nor counts it again.
@@ -442,17 +438,17 @@ _activity_shadow_stopped = {}
 #: devices. Evicted at the day rollover by _activity_reset_state_for.
 #:   {"2026-06-27": {("jordan", "social"): 30}}
 _activity_bonus_minutes = {}
-#: SHADOW earn bookkeeping (2026-06-27). While educational-earn / activity-earn
+#: SHADOW earn bookkeeping. While educational-earn / activity-earn
 #: run UNARMED, we LOG the reward-minutes we WOULD grant and never write the
 #: credits ledger. Keyed by day so a stale would-grant cannot carry overnight.
 #:   {"2026-06-27": {("jordan", "educational"): 12, ("jordan", "steps"): 8}}
 _activity_earn_shadow = {}
-#: SHADOW anti-binge bookkeeping (2026-06-27). Per-day, per-(member, group)
+#: SHADOW anti-binge bookkeeping. Per-day, per-(member, group)
 #: highest continuous-session level already shadow-logged ("nudge"/"stop"),
 #: so a sustained binge does not re-log every tick. Evicted at the rollover.
 #:   {"2026-06-27": {("jordan", "video_streaming"): "stop"}}
 _activity_binge_shadow = {}
-#: SHADOW budget bookkeeping (v4, 2026-07-17). While per-child cross-device
+#: SHADOW budget bookkeeping. While per-child cross-device
 #: budgets run UNARMED (config budget_enforce falsy — the DEFAULT), an
 #: exhausted budget logs ONCE per LOGICAL day (noon boundary, see
 #: budgets.logical_day_start) what it would have done and never actuates.
@@ -539,7 +535,7 @@ def _is_exam_holiday_name(name):
     """True for exam-period calendar entries (English or French).
 
     Exam days open the afternoon after the exam ends (early wake + exam-focus hold),
-    NOT a 23:00 holiday bedtime on nights when exams are still ahead.
+    NOT a late holiday bedtime on nights when exams are still ahead.
     """
     text = (name or "").strip().casefold()
     if text in (
@@ -602,11 +598,10 @@ def _is_weekend_night(dt=None):
     """Check if this is a weekend NIGHT (Friday or Saturday evening) — by night,
     not by calendar day. Pre-noon hours belong to the night that STARTED the
     prior evening, so Sat 01:00 is still Friday night and Fri 06:00 is a school
-    morning (a weekday night), not a weekend one. Safe because every configured
-    curfew starts 20:00-23:00 and wakes 07:00-09:00, all clear of noon.
-    Fixes the calendar-day bug: Sat-night curfew lifting 2h early on Sun, and
-    Fri school-mornings getting the weekend schedule (over-block + false
-    'unknown device during curfew' pages)."""
+    morning (a weekday night), not a weekend one. Safe as long as
+    every curfew starts in the evening and ends before noon. By calendar day a
+    Saturday-night curfew would end too early on Sunday, and a Friday school
+    morning would get the weekend schedule."""
     if dt is None:
         dt = datetime.now()
     night = dt.date() if dt.hour >= 12 else (dt - timedelta(days=1)).date()
@@ -656,8 +651,8 @@ def _next_wake_datetime(info, dt):
     """Next moment this target's window opens.
 
     Named day layers (friday/saturday/sunday) each carry that calendar day's
-    open time, so Friday night's next wake is Saturday 10:00, not another
-    copy of Friday's 16:00. Devices without those keys keep the legacy
+    open time, so Friday night's next wake is the one of Saturday, not another
+    copy of Friday's. Devices without those keys keep the legacy
     'today's wake, else tomorrow at the same clock' rule.
     """
     if _schedule_has_named_days(info):
@@ -686,8 +681,6 @@ def _next_wake_unix(info, dt=None, buffer_seconds=3600):
     Used as a TTL fence on Firewalla rules so blocks auto-release if the
     enforcer crashes. Falls back to now+24h+buffer when the target has no
     schedule.
-
-    Recovered from cb6aba4~1 (3cda8da); dropped by the 2026-05-23 wip-snapshot.
     """
     if dt is None:
         dt = datetime.now()
@@ -738,9 +731,9 @@ def _phonebook_load():
     """Refresh (60s TTL) and return the columbo phonebook dict.
 
     LAST-KNOWN-GOOD: a read/parse failure NEVER discards a previously loaded
-    book (review 2026-07-18: clobbering to {} silently removed every pinned
-    console MAC from the enforce/hold/wake sets for the whole failure window
-    — under-enforcement at wake boundaries, and a pure-pinned screen lost its
+    book (to replace it with {} would silently remove every pinned
+    console MAC from the enforce/hold/wake sets for the whole failure window:
+    too little enforcement at wake boundaries, and a pure-pinned screen loses its
     only unblock path). On failure the stale book is served, a retry happens
     on a short 15s TTL, and the failure onset is tracked so status/alerts can
     surface prolonged blindness. Only a never-loaded cache starts empty."""
@@ -776,8 +769,7 @@ def _phonebook_member_macs(member):
     _MEMBER_PIN_PREV_DAYS, mirroring _phonebook_screen_macs: a phone that
     rotates mid-curfew must keep its just-demoted MAC in the enforce set, or
     the wake sweep never unblocks it and it stays paused until a human
-    notices. (Columbo grew member `prev` on 2026-08-09 with the Firewalla
-    identity pass; records written before that simply have no prev key.)"""
+    notices. (Older records have no prev key.)"""
     macs = set()
     horizon = time.time() - _MEMBER_PIN_PREV_DAYS * 86400
     for key, rec in _phonebook_load().items():
@@ -798,7 +790,7 @@ _SCREEN_PIN_PREV_DAYS = 14  # keep rotated-away MACs enforceable this long
 def _phonebook_screen_macs(screen_key):
     """Live MACs for a screen/console from the columbo phonebook's `_screens`
     section (DHCP-hostname-pinned identities — consoles don't advertise mDNS
-    device-info, but their lease hostnames are stable: XboxOne, PS5-FE3A2A,
+    device-info, but their lease hostnames are stable: XboxOne, PS5-000A10,
     steamdeck). Columbo re-pins hostname->MAC every pass, so consoles survive
     MAC rotation, extender re-translation, and board swaps without config
     edits. Returns the current pin PLUS previous MACs seen within
@@ -1027,9 +1019,9 @@ async def _bridge_rename_host(session, mac, name):
 def _mac_is_protected_from_screen_adopt(mac):
     """True if this MAC must never be enrolled as a kid screen.
 
-    2026-08-15: Mini en1 was flow-adopted as Meta Quest because the haus
-    brain itself had oculus.com flows; holiday curfew then paused the
-    enforcement host (Signal/Grok/WAN died). Infrastructure prefixes and
+    A server can open the same web addresses as a console. If it were adopted
+    as a screen, the curfew would pause the Mac that runs the curfew.
+    Infrastructure prefixes and
     this box's own NICs are not screens — classify them, do not curfew them.
     """
     mac_u = (mac or "").upper()
@@ -1041,16 +1033,11 @@ def _mac_is_protected_from_screen_adopt(mac):
     return category == "infrastructure"
 
 
-# ── Self-advertised identity guard (2026-09-27) ──────────────────────────────
+# ── Self-advertised identity guard ───────────────────────────────────────────
 # The adopter judged a device only by flow hosts and by Firewalla `name` — the
 # label this engine and Columbo WRITE — so one wrong adoption became evidence
-# for the next. On 2026-09-24 a single Steam-store page load from Dan's MBP
-# (USB-Ethernet private MAC F2:98:75:00:0A:10, dhcpName "Mac") enrolled the
-# laptop as "Steam Deck (Jordan)"; its "MacBook Pro" alias then pulled in a
-# second Mac, the curfew cut the laptop's internet 22:30->10:00 nightly, and
-# the 04:31 backup heartbeat got "connection refused". A generic "iPhone"
-# became the Basement Apple TV (substring of its "Jordans-iPhone" alias), and
-# both Living Room Sonos became the Den Room Apple TV.
+# for the next. One page load from a game store could enroll a parent's
+# laptop as a console and put it under a curfew.
 #
 # Columbo's phonebook reads what every device says about ITSELF (dhcpName,
 # then bonjourName under the same trust rules as its member pins) from the
@@ -1097,8 +1084,7 @@ def _fw_identity():
         _fw_identity_cache.update(mtime=mtime, doc=doc)
     doc = _fw_identity_cache["doc"]
     # An EMPTY host map is blind, not "nothing to refuse": a Firewalla read
-    # that failed must never look like a fresh oracle (review 2026-09-27 — the
-    # phonebook published exactly that when its ssh returned rc 255).
+    # that failed must never look like a fresh oracle.
     if not isinstance(doc, dict) or not isinstance(doc.get("hosts"), dict) \
             or not doc["hosts"]:
         return {}, None
@@ -1362,22 +1348,21 @@ async def _refused_adoption(session, skey, scr, mac_u, why, signal):
 
     Not enrolled. But the name is the kid's to set (a Deck renamed "iPad" on a
     fresh MAC says "ipad"), so a refusal must not become a silent curfew
-    bypass (review 2026-09-27): a device enrolled NOWHERE that hits the screen's
+    bypass: a device enrolled NOWHERE that hits the screen's
     identity during that screen's curfew is paused exactly like a curfew
-    stranger — the same outcome the old adopter gave that night, without a
-    permanent mis-enrollment — and a parent is told once a day. A device
-    already enrolled elsewhere (Dan's MBP under family.dan) is only logged."""
+    stranger, without a permanent mis-enrollment, and a parent is told once a
+    day. A device
+    already enrolled elsewhere (a parent's laptop) is only logged."""
     display = (scr or {}).get("name") or skey
     if _identity_throttled(f"refuse:{skey}:{mac_u}", 6 * 3600):
         log.warning(f"SCREEN IDENTITY ADOPT REFUSED {mac_u} → {skey} ({display}): "
                     f"{why}; signal was {signal}")
     if _is_yaml_or_pin_enrolled(mac_u):
         return False
-    # Only BEHAVIOUR earns the backstop (live 2026-09-28 00:12): a label match
-    # is the unreliable signal this guard exists to distrust. The moment the
-    # guard went live, the stale labels "Den Room Apple TV" / "Steam Deck
-    # (Jordan)" on two Sonos, an iPhone and a Mac matched their old screens and
-    # the backstop paused all four mid-curfew. A renamed console still gets
+    # Only BEHAVIOUR earns the backstop: a label match is the unreliable signal
+    # this guard exists to distrust. A speaker, a phone or a Mac with a stale
+    # label would match its old screen, and the backstop would pause a device
+    # that is no screen at all. A renamed console still gets
     # caught by what it DOES — its Steam/Nintendo/Oculus flows reach here as
     # "flow_host …"; a speaker named "Living Room Sonos" never will.
     if not str(signal).startswith("flow_host"):
@@ -1428,7 +1413,7 @@ _ARTICLE = {"iphone": "an iPhone", "ipad": "an iPad", "watch": "a Watch", "mac":
 
 async def _alert_screen_self_class(session):
     # The guard itself going blind is worth one page per episode, not just a log
-    # line: blind means adoption is back to the behaviour that curfewed the MBP.
+    # line: blind means that a parent's laptop can be adopted as a console again.
     if _identity_blind():
         await _page_once(
             session, "identity-blind-page", 7 * 86400,
@@ -1468,7 +1453,7 @@ async def _adopt_mac_to_screen(session, skey, mac, evidence="", reason=""):
         log.error(
             f"SCREEN IDENTITY ADOPT REFUSED {mac_u} → {skey}: "
             f"infrastructure or enforcement-host MAC "
-            f"(2026-08-15 Mini-as-Quest)"
+            f"(never a screen)"
         )
         return False
     screens = _config.setdefault("screens", {}) if _config is not None else {}
@@ -1480,7 +1465,7 @@ async def _adopt_mac_to_screen(session, skey, mac, evidence="", reason=""):
     newly = mac_u not in macs
 
     # A phone / tablet / watch / Mac / speaker is never a kid screen — ask the
-    # device, not our own label (2026-09-27, see _self_class_refusal).
+    # device, not our own label (see _self_class_refusal).
     if newly:
         why = _self_class_refusal(mac_u, scr)
         if why:
@@ -1753,8 +1738,8 @@ async def _reconcile_enrolled_labels(session, hosts):
             continue
         vendor = h.get("macVendor") or h.get("vendor") or h.get("nicVendor") or ""
         if _vendor_label_lie(want, vendor):
-            # Columbo names this NIC. Painting the enrollment back is how a
-            # Sonos spent the day as an Apple TV. The MAC stays enrolled.
+            # Columbo names this NIC. Painting the enrollment back would show a
+            # Sonos as an Apple TV. The MAC stays enrolled.
             log.warning(
                 f"LABEL RECONCILE SKIP: {mac} enrollment {want!r} "
                 f"contradicts NIC {vendor!r}"
@@ -1831,7 +1816,7 @@ def _is_known_mac(mac):
     family MAC must not be treated as a stranger (unknown-device-during-
     curfew would auto-pause it under the wrong label).
 
-    Horizon-aware (review 2026-07-18): screen pins count only within the
+    Horizon-aware: screen pins count only within the
     enforce horizon (_phonebook_screen_macs applies it), and member pins only
     if confirmed within 30 days — a MAC outside every enforce set must NOT
     stay whitelisted from the stranger backstop forever."""
@@ -1858,7 +1843,7 @@ def _is_known_mac(mac):
 
 
 def _schedule_hash(info):
-    """sha256 hex of a target's schedule CONFIG (v4 Task 10, mirror registry).
+    """sha256 hex of a target's schedule CONFIG (for the mirror registry).
 
     Hashes the full 4-layer `schedule` dict (weekday/weekend/holiday/
     study_mode) as sorted-keys JSON — NOT the day-resolved effective times,
@@ -1912,7 +1897,7 @@ def _load_config():
         for mac in screen.get("macs", []):
             _known_macs.add(mac.upper())
 
-    # v4 Task 10: per-target schedule hashes, stored at config load — the
+    # Per-target schedule hashes, stored at config load — the
     # current-side of the mirror-staleness comparison in /screen/status.
     _schedule_hashes = {}
     for member, info in _cfg("family").items():
@@ -1963,7 +1948,7 @@ def _init_db():
         );
         CREATE TABLE IF NOT EXISTS paused_macs (
             -- Ledger of MACs THIS ENGINE has paused and not yet verifiably
-            -- unpaused (review 2026-07-18). Wake/override paths unblock the
+            -- unpaused. Wake/override paths unblock the
             -- currently-resolvable enforce set; this ledger is what lets the
             -- orphan sweep release MACs that have since rotated away, aged
             -- out of the phonebook, or been evicted from a pin's history —
@@ -2054,7 +2039,7 @@ def _init_db():
     """)
     db.executescript(_ACTIVITY_SCHEMA_SQL)
     holds.init_schema(db)  # v4 holds + audit_log tables (idempotent)
-    # v4 Task 8: paired device agents (sha256 of the agent token only — the
+    # Paired device agents (sha256 of the agent token only — the
     # raw token is returned exactly once at register and never stored).
     db.executescript("""
         CREATE TABLE IF NOT EXISTS agent_devices (
@@ -2166,7 +2151,7 @@ def _persist_remove_override(target):
 # The `holds` table is the single source of truth for WHY a target is held
 # and until WHEN. Every put/release below ALSO dual-writes the v3
 # `blocked_state` row so a rollback to the old binary restores the same view
-# (spec 2026-07-17: rollback safety — the old code reads blocked_state).
+# (for a safe rollback: the old code reads blocked_state).
 
 _HOLD_PRIORITY = ("manual", "pause", "homework", "curfew")  # surfaced order
 _PIN_KINDS = ("manual", "pause")  # parent-pinned kinds the wake branches honor
@@ -2219,7 +2204,7 @@ def _recompute_pin_mirror(target, target_holds):
     """Recompute the _manual_blocks mirror entry for a target from its hold
     rows: the TOP-PRIORITY pin's expiry owns the value (manual > pause), so
     pausing an already-manually-blocked target never shortens the mirrored
-    expiry (review 2026-07-17, minor). No pin among the rows → entry removed.
+    expiry. No pin among the rows → entry removed.
     Callers decide which rows to pass (active-only for set/release; restore
     passes expired pins too — flags reflect box-side truth until the
     first-tick reaper resolves them)."""
@@ -2313,10 +2298,8 @@ def _mac_held_elsewhere(mac, releasing_target):
     MAC, or None.
 
     Wake paths must consult this before unpausing: a MAC can belong to two
-    targets with different schedules (the PS5 MAC is both a shared device
-    and the `ps5` screen), and on 2026-07-18 the 09:00 shared wake unpaused
-    it while the ps5 screen curfew ran until 10:00 — the reconciler won the
-    tug-of-war, but the console sat open for ~32s. One target's wake must
+    targets with different schedules (a console that is both a shared device
+    and a screen of its own). One target's wake must
     never open a box another target's hold still closes.
 
     Fail-closed: on a DB error, report the MAC as held ("?" sentinel) — the
@@ -2395,7 +2378,7 @@ def _hold_status_fields(holds_by_target, target):
 def _mirror_payload(info, target):
     """The /screen/status `mirror` object for a target, or None when no
     mirror is configured (absent config = feature off = no key, matching the
-    budget pattern — v4 Task 10).
+    budget pattern).
 
     stale = the schedule config changed since the platform mirror was
     stamped: the hash the mirror block carried at stamp time no longer
@@ -2427,8 +2410,8 @@ async def _reap_expired_holds(session):
     Whether the target then unblocks depends on what honestly remains: curfew
     active → the block converts to an honest kind='curfew' hold and the MACs
     stay paused; a surviving pin hold (manual Block Now alongside an expired
-    pause, or vice versa) → the MACs stay paused for the survivor (review
-    2026-07-17 MATERIAL: the reaper must never defeat a parent's still-active
+    pause, or vice versa) → the MACs stay paused for the survivor (the
+    reaper must never defeat a parent's still-active
     pin); otherwise the MACs are unblocked through the existing paths, with
     failures logged honestly — the curfew engine's wake branches retry, since
     the mirror entry is already gone.
@@ -2501,9 +2484,9 @@ async def _reap_expired_holds(session):
                         f"path retries next tick")
 
     # Orphaned schedule-holds: the wake branches iterate DEVICES, not holds,
-    # so a curfew hold on a target that resolves zero enforce-MACs (e.g. the
-    # v3-migrated personal hold for a child with no macpause devices — jordan,
-    # found 2026-07-18) is unreachable by any release path and shows the
+    # so a curfew hold on a target that resolves zero enforce-MACs (e.g. a
+    # migrated v3 hold for a child with no macpause devices) is unreachable
+    # by any release path and shows the
     # child as blocked forever. When its curfew is not active, release it for
     # status honesty. With no MACs there is nothing paused, so this can never
     # open a box.
@@ -2524,8 +2507,8 @@ def _override_restore_cap(now: datetime, kind: str | None) -> datetime:
 
     Minute grants, and any row with no kind (v3 and other foreign writers),
     stop at override_max_minutes. A parent clock-time grant (kind "until")
-    stops at override_until_max_hours. On 2026-07-17 a migrated v3 row
-    carried a 12h override that kept a console un-curfewed; those rows have
+    stops at override_until_max_hours. A migrated v3 row can
+    carry a 12h override; those rows have
     no kind, so they still clamp to the minute cap.
     """
     notes = _cfg("notifications") or {}
@@ -2658,10 +2641,9 @@ def _load_discovered_devices():
     """Restore the discovered-device registry from discovery_log on startup.
 
     The registry was in-memory only: every restart re-classified the ENTIRE
-    established network as "new". On 2026-06-09 22:00 a restart during an
-    active child curfew made the unknown-device auto-pause mac-block 17
-    infrastructure devices (Sonos, the printer, an Apple Watch — and the Mac
-    Mini running Sanctum itself). discovery_log was already written on every
+    established network as "new". A restart during an
+    active curfew would make the unknown-device auto-pause mac-block known
+    devices, even the host that runs Sanctum. discovery_log was already written on every
     discovery; this is the missing read-back, same pattern as
     _restore_blocked_state.
     """
@@ -2777,8 +2759,7 @@ def _get_bridge_token(force_refresh=False, allow_scrape=True):
     that also feeds the bridge's own launchd env) → a last-resort scrape of the
     running bridge's env. Cached after first success; pass force_refresh=True
     (done automatically on a 401/403) to re-read — the cache must never outlive
-    a token rotation, which is exactly what wedged force-flow on 2026-05-30
-    (a stale token cached at first call, never re-read, 4 h of HTTP 401).
+    a token rotation, or every call answers HTTP 401.
     """
     global _bridge_token
     if _bridge_token and not force_refresh:
@@ -2791,16 +2772,13 @@ def _get_bridge_token(force_refresh=False, allow_scrape=True):
             _bridge_token = ""
     if not _bridge_token and allow_scrape:
         # Last-resort: scrape the bearer token out of the running bridge's
-        # process environment via `ps eww`. This is an INSECURE path — a token
-        # in a process's env is readable by any same-uid process and can leak
-        # via a crash dump. It only fires when BOTH the env override and the
+        # process environment via `ps eww`. It only fires when BOTH the env override and the
         # secret file are absent (a misconfigured host). Surface it honestly so
         # the operator fixes the source-of-truth instead of silently leaning on
-        # the scrape. The default is left True (byte-identical live behaviour);
-        # flipping it to a hard fail is the deferred bridge-side half (roadmap).
+        # the scrape: any process of the same user can read a token there.
         log.warning(
-            "_get_bridge_token: env + %s both absent — falling back to scraping "
-            "the bridge process env (INSECURE). Provision %s to close this path.",
+            "_get_bridge_token: env + %s both absent, reading the token from "
+            "the running bridge instead, which is INSECURE. Create %s to stop this.",
             BRIDGE_TOKEN_FILE, BRIDGE_TOKEN_FILE,
         )
         try:
@@ -2819,9 +2797,8 @@ def _get_bridge_token(force_refresh=False, allow_scrape=True):
 
 # ── Bridge circuit breaker ────────────────────────────────────
 # The reconciler calls the bridge every 30 s. When the bridge is unreachable
-# or rejecting auth (the 2026-05-30 storm: a poisoned token + a Lima VM
-# shadowing 127.0.0.1:1984), the old helpers retried every tick forever —
-# 11 MB of stderr and a deduped critical alert each cycle. The breaker bounds
+# or rejecting auth (a wrong token, another process on the port),
+# plain helpers would retry and send an alert every tick forever. The breaker bounds
 # that: after CB_FAIL_THRESHOLD consecutive *classified* failures it OPENS,
 # the helpers short-circuit to None, and exactly ONE parent alert fires —
 # whose words match the cause (auth vs no-token vs transport vs global 5xx).
@@ -2830,19 +2807,18 @@ def _get_bridge_token(force_refresh=False, allow_scrape=True):
 # outage is loud ONCE and honest, and the recovery is equally honest.
 # HTTP 5xx from :1984 means the local Node process answered. Box-side
 # blips ("Initializing Firewalla Device, please try later", ENETUNREACH
-# to the box's encipher port, ECONNRESET) all surface as 500 — nightly
-# 22:30 winddown and the 2026-08-20 09:23 path flap. Those must not open
+# to the box's encipher port, ECONNRESET) all surface as 500. Those must not open
 # this breaker or page "unreachable". Only a dead/auth-rejecting local
 # process (connect refused to loopback :1984, or 401 after refresh) is
 # an enforcement outage.
 CB_FAIL_THRESHOLD = 3
-_CB_OPEN_SECONDS_DEFAULT = 300     # 5-min backoff while open (>= conf-gen heal cycle)
+_CB_OPEN_SECONDS_DEFAULT = 300     # 5-min backoff while open
 CB_OPEN_SECONDS = _CB_OPEN_SECONDS_DEFAULT
-# A flapping bridge (cutover week 2026-06-02..08) re-armed the "ONE critical"
-# on every open/close cycle — 39 criticals in a day to iphone+sonos+signal.
+# A flapping bridge would re-arm the "ONE critical"
+# on every open/close cycle.
 # Within this window a re-open pages once at WARN (silent channels) instead.
 CB_CRITICAL_REALERT_S = 4 * 3600
-# Boot settle (2026-07-30): force-flow and firewalla LaunchDaemons start in the
+# Boot settle: force-flow and firewalla LaunchDaemons start in the
 # same second, but :1984 is not accept()ing yet. Without grace, 3 connect
 # failures in ~8s open the breaker and page CRITICAL "enforcement DOWN" +
 # parachute churn on every reboot — the opposite of pristine. During grace we
@@ -2852,8 +2828,8 @@ CB_CRITICAL_REALERT_S = 4 * 3600
 _PROCESS_START_MONO = time.monotonic()
 BOOT_GRACE_SECONDS = int(os.environ.get("FORCE_FLOW_BOOT_GRACE_S", "300"))
 # Firewalla /hosts under boot storm or concurrent reconciler load routinely
-# exceeds 15s (observed 2026-07-30: TimeoutError storms while /health stayed
-# 19ms). 30s absorbs slow box SDK calls without tripping the breaker on a
+# exceeds 15s while /health still answers at once. 30s absorbs slow box SDK
+# calls without tripping the breaker on a
 # single heavy poll.
 BRIDGE_HTTP_TIMEOUT = float(os.environ.get("FORCE_FLOW_BRIDGE_TIMEOUT_S", "30"))
 _bridge_cb = {
@@ -2985,7 +2961,7 @@ def _bridge_restore_page(cause, paged_severity):
     else:
         message = "Bridge calls succeeding again. Curfew enforcement resumed."
     if paged_severity == "critical":
-        # Close-the-loop (2026-08-05): critical DOWN forces Signal on restore.
+        # Close-the-loop: critical DOWN forces Signal on restore.
         return (
             "Screen-time enforcement restored",
             message + " Back to normal.",
@@ -3019,7 +2995,7 @@ def _bridge_circuit_open():
     return time.time() < _bridge_cb["open_until"]
 
 
-# ── Content-feed circuit breaker (council fix 2026-06-27) ─────
+# ── Content-feed circuit breaker ─────
 # CRITICAL ISOLATION. The content-aware activity feed polls the bridge's /hosts
 # endpoint on its own ~60s cadence. It MUST NOT share the enforcement breaker
 # (_bridge_cb) or _bridge_request — otherwise a feed-only outage (slow /hosts,
@@ -3029,7 +3005,7 @@ def _bridge_circuit_open():
 # (_feed_bridge_get) so feed health and enforcement health are decoupled in BOTH
 # directions. The feed NEVER pages parents: "enforcement DOWN" is reserved for
 # the enforcement path, and a stale feed is not an enforcement outage (the
-# drift-sentinel covers persistent bridge outages separately).
+# circuit breaker of the bridge tells the parents about that).
 FEED_CB_FAIL_THRESHOLD = 3
 _FEED_CB_OPEN_SECONDS_DEFAULT = 120     # feed cadence ~60s; back off ~2 ticks
 FEED_CB_OPEN_SECONDS = _FEED_CB_OPEN_SECONDS_DEFAULT
@@ -3143,10 +3119,9 @@ async def _feed_bridge_get(session, path):
 
 # ── Shared HTTP session ──────────────────────────────────────
 # One keep-alive session for all loopback HTTP (bridge, self-notify).
-# Rationale (2026-07-17): 18 call sites each opened a throwaway
-# ClientSession, so every reconciler burst churned fresh loopback
-# connections; under whole-box port pressure the connects failed with
-# EADDRNOTAVAIL, the bridge 500'd, and the breaker flapped 63x/day.
+# Rationale: a new ClientSession for each call opens fresh loopback connections
+# in every reconciler burst. When the computer runs out of ports, the connects
+# fail with EADDRNOTAVAIL and the breaker opens for nothing.
 
 _http_session = None
 
@@ -3255,8 +3230,8 @@ async def _bridge_request(session, method, path, data=None):
             if transient and not retried_transient:
                 # One retry before scoring the breaker: EADDRNOTAVAIL bursts
                 # (loopback port pressure) and single slow requests recover in
-                # seconds — without this they flipped "enforcement DOWN" and
-                # spammed parents dozens of times a day.
+                # seconds. Without this they would open the breaker and send
+                # the parents a false "enforcement DOWN".
                 retried_transient = True
                 await asyncio.sleep(1.5)
                 continue
@@ -3327,7 +3302,7 @@ async def _bridge_note_failure(session, cause=None):
         _bridge_cb["alerted"] = True
         # Boot settle: open the breaker so we stop hammering a cold bridge, but
         # do NOT page parents. Every reboot otherwise produces a false critical
-        # "enforcement DOWN" within ~8s of force-flow start (2026-07-30).
+        # "enforcement DOWN" within ~8s of force-flow start.
         if _in_boot_grace():
             remaining = max(0.0, BOOT_GRACE_SECONDS - (time.monotonic() - _PROCESS_START_MONO))
             _bridge_cb["boot_suppressed"] = True
@@ -3389,13 +3364,13 @@ async def _bridge_delete(session, path):
 
 # ── vendor identity: the last line before "unknown" ──────────────────────────
 # Hostname hints only fire when a device advertises a name. Half the shared
-# hardware in a haus does not: an Apple TV that took its lease before anyone
+# hardware in a home does not: an Apple TV that took its lease before anyone
 # renamed it, an AV receiver, a Sonos unit not in infrastructure_prefixes, a
 # printer behind a Wi-Fi module whose OUI belongs to the module maker. Those all
 # fell through to "unknown" — and an "unknown" device that appears during curfew
 # is auto-paused as a presumed friend's phone (see the discovery handler). So a
-# nameless family TV joining at 21:35 got MAC-blocked and a parent got a
-# "device PAUSED during curfew" alert, every time.
+# nameless family TV that joins then would be MAC-blocked and a
+# parent would get a "device PAUSED during curfew" alert.
 #
 # Vendor string is the signal of last resort: unlike a hostname it is present on
 # every device, and unlike an OUI prefix list it survives a vendor shipping a
@@ -3481,20 +3456,19 @@ def _classify_mac(mac, hostname="", vendor=""):
         # Smart-TV panels stream by themselves — same governance as consoles.
         return "tv", "Smart TV"
     # Meta Quest hostnames / tokens. NOT "realitydevice" — that is Apple
-    # Vision Pro's default name (haus AVP is a parent device; mislabeling it
-    # as VR once enrolled it under the wrong mental model, 2026-08-04).
+    # Vision Pro's default name (a personal device, not a console).
     if any(k in hn for k in ["quest", "oculus", "vive"]):
         return "vr", "VR Headset"
     if "realitydevice" in hn or "vision pro" in hn or hn in ("avp", "apple vision pro"):
         return "apple_device", "Apple Vision Pro"
     # Printers advertise themselves clearly but their VENDOR is often the Wi-Fi
-    # module maker, not the brand: this haus's Brother MFC reports "CLOUD
-    # NETWORK TECHNOLOGY". Name first, vendor later, or it stays "unknown" and
+    # module maker, not the brand: a printer can report the maker of its
+    # Wi-Fi module. Name first, vendor later, or it stays "unknown" and
     # gets guest-quarantined the first time someone prints during curfew.
     if any(k in hn for k in ["brother", "mfc", "laserjet", "officejet",
                              "epson", "canon", "printer", "deskjet"]):
         return "printer", "Printer"
-    # A haus names its TVs "<Room> TV". Word-boundary so "tv" inside another
+    # A family names its TVs "<Room> TV". Word-boundary so "tv" inside another
     # word can't sweep an unrelated device in. This is the only thing that
     # identifies an Apple TV: Apple's vendor string is shared with every phone
     # and laptop in the house, so it is deliberately not a vendor signal.
@@ -3524,11 +3498,10 @@ def _classify_mac(mac, hostname="", vendor=""):
 # never pin it — it is invisible to every identity path we have EXCEPT its OUI
 # and its numeric adjacency to its twin.
 #
-# Left unhandled it becomes a curfew bypass: 2026-07-25 the Xbox's second NIC
-# (…B9:C9, two below the enrolled …B9:CB) was auto-filed into shared_devices,
-# which follows the earliest-child schedule rather than the xbox_one screen's
-# own four-layer one — so flipping the console from Wi-Fi to Ethernet swapped
-# which schedule governed it. Adopting the sibling into its twin's screen keeps
+# Left unhandled it becomes a curfew bypass: the second NIC of a console would be
+# auto-filed into shared_devices, which follows the earliest-child schedule
+# rather than the screen's own one, so a change from Wi-Fi to Ethernet would
+# change which schedule governs it. Adopting the sibling into its twin's screen keeps
 # ONE physical box under ONE schedule no matter which cable the kid picks.
 _NIC_SIBLING_MAX_DELTA = 4   # vendors allocate a device's NICs a few apart
 
@@ -3578,12 +3551,11 @@ def _dedupe_shared_against_screens(save=True):
     """Drop shared_devices entries whose MAC a screen already enforces.
 
     A MAC in both targets is not redundancy, it is a tug-of-war: the two
-    schedules differ, both sides block and wake independently, and on
-    2026-07-18 the shared 09:00 wake opened the PS5 while the ps5 screen's
-    curfew ran to 10:00. Worse, columbo's `protected_macs()` refuses to pin any
+    schedules differ, both sides block and wake independently, so the
+    wake of one can open a console while the curfew of the other still runs.
+    Worse, columbo's `protected_macs()` refuses to pin any
     MAC listed under shared_devices — so a duplicated console MAC silently
-    disabled that console's rotation-following pin entirely (verified
-    2026-07-25: the phonebook had no `ps5` entry at all).
+    disabled that console's rotation-following pin entirely.
 
     Screens win: they are the more specific target and own a real schedule.
     Returns the list of (slug, mac, screen_key) removed."""
@@ -3687,10 +3659,8 @@ def _is_private_mac(mac):
 # Tracking hides the device's real name. Matching one by substring against
 # ANY family member's device label means whichever member is listed FIRST
 # in devices.yaml silently "wins" ownership of every anonymous device in
-# the house. Scar (2026-08-09): Dan's iPad rotated to a bare "iPad"
-# hostname, substring-matched Jordan's "Jordan's iPad Pro" label (checked
-# first — plain family dict order), and was auto-written into Jordan's
-# personal_devices — inheriting his curfew. A bare generic hostname must
+# the house. A parent's tablet that reports only "iPad" would land in
+# the personal_devices of a child and follow that curfew. A bare generic hostname must
 # resolve to NO owner, never a guessed one; the normal new-device/discovery
 # path then surfaces it for a human to /screen/assign.
 _GENERIC_APPLE_HOSTNAMES = {
@@ -3704,7 +3674,7 @@ _GENERIC_APPLE_HOSTNAMES = {
 }
 
 # Same predicate as columbo.vendor_name_mismatch. An Apple-word label on a
-# known non-Apple NIC is a lie (a Sonos named "Den Room Apple TV"). A private
+# known non-Apple NIC is a lie (a speaker named "Living Room Apple TV"). A private
 # MAC has vendor Unknown and is NOT a lie: a kid can rename a console, and
 # that enrollment stays until a person removes it.
 _APPLE_LABEL_WORDS = ("iphone", "ipad", "macbook", "imac", "apple tv", "appletv",
@@ -3751,10 +3721,9 @@ def _find_owner_by_hostname(hostname):
         return None, None
     if hn in _GENERIC_APPLE_HOSTNAMES:
         return None, None
-    # Token-bounded, not raw substring (review 2026-09-27): "dan's iphone"
-    # IS a substring of "jordan's iphone", so Dan's correctly-named phone was
-    # claimed by JORDAN — the incident class of the night (an adult device on
-    # a child curfew). Apostrophes drop before tokenizing, so the DHCP form
+    # Token-bounded, not raw substring: a short name can stand inside a longer
+    # word, and the device would go to the wrong person. Apostrophes drop
+    # before tokenizing, so the DHCP form
     # "Jordans-iPhone" still equals "Jordan's iPhone" token for token.
     ht = _label_tokens(hostname)
 
@@ -3784,8 +3753,7 @@ def _find_owner_by_hostname(hostname):
         # "jordan"). A token must START with the member name — DHCP sanitizes
         # "Jordan's iPhone" to "Jordans-iPhone" and some devices run the words
         # together ("JordansiPad"), so a trailing remainder is fine — but a
-        # name buried inside another word is not: "dan" inside "jordans" made
-        # every Jordan device a candidate for Dan and vice versa (2026-09-27).
+        # name buried inside another word is not.
         m = _fold_label(member)
         if m and any(t.startswith(m) for t in ht):
             return member, None
@@ -3880,7 +3848,7 @@ async def _try_promote_columbo_personal_mac(session, mac, live_name="", vendor="
     once Columbo resolves its identity (phonebook member pin or fw-identity
     personal class + matching family device label).
 
-    Closes the delayed-Bonjour gap (2026-10-22 Dan's MBP BE:42:E0:00:0A:10):
+    Closes the delayed-Bonjour gap:
     on the first poll after Wi-Fi association, Firewalla's host name is often
     empty so first-discovery puts the private MAC into _discovered_devices as
     'unknown'. Minutes later Columbo identifies it from Bonjour/DHCP, but
@@ -3906,7 +3874,7 @@ async def _try_promote_columbo_personal_mac(session, mac, live_name="", vendor="
     if _vendor_label_lie(label, vendor) or _label_is_enrolled_screen_name(label):
         label = ""
 
-    # 1. Authoritative Columbo phonebook member pin (e.g. dan_macbook, dan_iphone)
+    # 1. Authoritative Columbo phonebook member pin (e.g. morgan_macbook, morgan_iphone)
     book = _phonebook_load()
     member_horizon = time.time() - 30 * 86400
     for key, rec in book.items():
@@ -3989,7 +3957,7 @@ async def _maybe_flush_pending_stranger_alert(session, mac, rec, host):
 
 async def _maybe_release_fw_exempt_guest(session, mac, host):
     """If Firewalla/Columbo moved a curfew-paused stranger into a trusted group
-    (e.g. AC, Dan, IoT, Wearables, Infra), release the guest pause cleanly."""
+    (e.g. Family, IoT, Wearables, Infra), release the guest pause cleanly."""
     exempt_grp = _fw_host_exempt_group(host)
     if not exempt_grp:
         return None
@@ -4131,7 +4099,7 @@ async def _check_new_devices(session, hosts):
         # matches a screen's hostname_patterns: that's a known console whose
         # MAC rotated before columbo's next pass. Adding it to shared_devices
         # would permanently pollute config with dead MACs and hand the screen's
-        # schedule fight to the shared target (review 2026-07-18). Columbo
+        # schedule fight to the shared target. Columbo
         # pins it to its screen within ~2 min; enforcement follows the pin.
         _screen_class = category in ("gaming", "valve", "streaming", "tv")
         # Sibling evidence is NOT gated on category. Matching an enrolled
@@ -4143,7 +4111,7 @@ async def _check_new_devices(session, hosts):
         # without this it would fall through to the guest-quarantine path and
         # get MAC-blocked as a presumed friend's phone.
         _sibling_key = _screen_for_nic_sibling(mac)
-        # Same self-class guard as _adopt_mac_to_screen (review 2026-09-27):
+        # Same self-class guard as _adopt_mac_to_screen:
         # a phone/Mac/speaker is never written into a screen by ANY path.
         if _sibling_key and _self_class_refusal(
                 mac, (_cfg("screens") or {}).get(_sibling_key) or {}):
@@ -4159,8 +4127,7 @@ async def _check_new_devices(session, hosts):
                      f"NOT auto-adding to shared_devices")
             # Don't WAIT for columbo's 120s timer: a console joining
             # mid-curfew on a fresh MAC would otherwise enjoy ~2-4 min of
-            # internet before the pin lands (2026-07-18 review: Deck at
-            # 23:30). Nudge an immediate pass; the pin then flows through
+            # internet before the pin lands. Nudge an immediate pass; the pin then flows through
             # the NORMAL curfew path (holds, notifications, ledger) on the
             # next tick — no new enforcement machinery, just less waiting.
             _nudge_columbo(f"new {skey}-pattern device {mac} during "
@@ -4226,14 +4193,14 @@ async def _check_new_devices(session, hosts):
             )
         elif category in _CURFEW_STRANGER_CATEGORIES and h.get("online"):
             # Private-MAC / OUI-miss rotation of an *enrolled* screen must
-            # never be treated as an intruder (2026-07-24 regression: Apple TV
-            # quarantine after rotation when the OUI classifier said
-            # "unknown"). Match hostname against screen identity labels /
+            # never be treated as an intruder (also not when the OUI
+            # classifier says "unknown" after a rotation).
+            # Match hostname against screen identity labels /
             # patterns — same path as gaming/tv + hostname_patterns above —
             # pin the MAC, do NOT guest-pause.
             skey = _hostname_matches_screen(hostname) if hostname else None
             # The label matcher is a substring test ("iPhone" ⊂ "Jordans-iPhone"):
-            # ask the device before pinning it (review 2026-09-27). A refused
+            # ask the device before pinning it. A refused
             # MAC falls through to the stranger branch below — paused mid-curfew,
             # reviewed off-curfew — exactly like any unknown device.
             if skey:
@@ -4266,11 +4233,10 @@ async def _check_new_devices(session, hosts):
             #
             # Off-curfew: dashboard-only review queue, not a phone-buzzing
             # alert. Operator reviews via Holocron at their leisure + assigns
-            # via /screen/assign. (Downgraded from "warn" 2026-05-24:
-            # "should not be P1, put them to review before going to bed".)
+            # via /screen/assign.
             #
-            # During-curfew (operator decision 2026-05-30): an unknown MAC
-            # joining mid-curfew is assumed to be a friend of Jordan and
+            # During-curfew: an unknown MAC joining mid-curfew is assumed
+            # to belong to a visitor and
             # auto-paused at the iptables MAC level (so DoH / Private Relay
             # / VPN can't bypass). Tracked in _guest_devices with
             # `auto_paused_curfew=True` so the wake-time sweep can unpause
@@ -4398,10 +4364,10 @@ async def _poll_presence(session):
     _all_hosts_cache = hosts
     _host_online_cache = {h["mac"].upper() for h in hosts if h.get("online")}
 
-    # Local ARP fallback — Firewalla's `online` flag has drifted to False-everyone
-    # on 2026-04-19 with the bridge SDK in a stale state. A kid physically on the
+    # Local ARP fallback: Firewalla's `online` flag can say False for every device
+    # when the bridge SDK is in a stale state. A kid physically on the
     # house WiFi must register as present regardless of what Firewalla thinks.
-    # We OR the Firewalla-online set with the Mini's own ARP cache.
+    # We OR the Firewalla-online set with this host's own ARP cache.
     arp_online = _arp_mac_set()
     combined_online = _host_online_cache | arp_online
     if arp_online - _host_online_cache:
@@ -4503,8 +4469,8 @@ def _host_blocked(host):
 
     A missing/None host is UNKNOWN, never "not blocked": kids' devices SLEEP
     during curfew, dropping out of the box host inventory, while the box-level
-    mac-block policy stays active. Reading missing-as-unblocked manufactured the
-    2026-06-09 every-tick DRIFT→ESCALATION storm. Callers must branch on
+    mac-block policy stays active. Reading missing-as-unblocked would report
+    a false DRIFT on every tick. Callers must branch on
     `is True` / `is False` and treat None as inconclusive.
     """
     if not host:
@@ -4579,8 +4545,8 @@ async def _unblock_mac(session, mac, reason="wake"):
     regardless of which target originally asked).
 
     A MAC under security quarantine is NEVER unpaused here. Box pauses are one
-    per MAC, so before 2026-09-22 a curfew wake (or the ledger sweep) silently
-    lifted a security quarantine placed on a child's device. The curfew's own
+    per MAC, so without this check a curfew wake (or the ledger sweep) would
+    silently lift a security quarantine. The curfew's own
     lift still counts as landed — the device stays paused for a different
     owner, which the log line and `kept_quarantined` say."""
     q = _quarantined_macs().get((mac or "").upper())
@@ -4680,7 +4646,7 @@ async def _paused_ledger_sweep(session):
 # (SDK login unreachable), a curfew must still hold. sanctum-fwblock writes a
 # sovereign, self-expiring block straight into the box's kernel over SSH, with
 # its own safety rails (protected-MAC wall, typo guard, 12h TTL, 24h dead-man
-# amnesty). See architecture/the-parachute. This layer fires ONLY when the
+# amnesty). This layer fires ONLY when the
 # bridge is genuinely SDK-down; the block auto-expires, so a vendor re-block on
 # cloud recovery merely overlaps it harmlessly.
 FWBLOCK_ENABLED = os.environ.get("SANCTUM_FWBLOCK_FALLBACK", "1").lower() in ("1", "true", "yes")
@@ -4712,8 +4678,8 @@ _PARACHUTE_ARMED = None
 async def _parachute_selftest():
     """Probe the Parachute once at startup with the read-only `status` verb.
 
-    The fallback only runs when the cloud is down, so a broken key stayed
-    invisible for months (every attempt failed, nothing ever said so). Probe,
+    The fallback only runs when the cloud is down, so a broken key would stay
+    invisible until the day it is needed. Probe,
     never assume: prove at boot that the service principal can reach the box,
     log the verdict ONCE, and publish it in the heartbeat for the pager."""
     global _PARACHUTE_ARMED
@@ -4832,7 +4798,7 @@ async def _block_mac_inner(session, mac, reason="curfew"):
         # severs Sanctum from the box — unrecoverable without physical access.
         log.error(
             f"BLOCK REFUSED {mac} — {reason}: enforcement host's own MAC; "
-            f"self-block is never correct (2026-06-09 22:00 incident)")
+            f"self-block is never correct")
         return None
 
     result = await _bridge_post(session, f"/host/{mac}/pause")
@@ -4847,8 +4813,8 @@ async def _block_mac_inner(session, mac, reason="curfew"):
 
     # The bridge's pause handler already re-reads the box policy list before
     # answering (`verified`). Trust that closed loop — a second GET here reads
-    # the host inventory, which drops SLEEPING devices and manufactured the
-    # 2026-06-09 false-drift storm.
+    # the host inventory, which drops SLEEPING devices and would report a
+    # false drift.
     if result.get("verified") is True:
         log.info(f"BLOCKED {mac} — {reason} (bridge closed-loop verified)")
         return result
@@ -4886,7 +4852,7 @@ def _unblock_result_is_already_clear(result) -> bool:
     'Error: Unknow target <MAC>' when the host is not in the box inventory
     (asleep / never seen this boot). That is not 'still blocked' — there is
     no target to keep blocking. Treat as already-clear so wake ticks stay
-    quiet (2026-07-30 nintendo_switch_1 UNBLOCK FAILED spam).
+    quiet.
     """
     if not isinstance(result, dict):
         return False
@@ -4916,13 +4882,11 @@ async def _unblock_mac_inner(session, mac, reason="wake"):
         #
         # ...but ONLY when this is genuinely an outage. Missing credentials are
         # not an outage: we never asked the box anything, so we know nothing
-        # about its state and must not claim to have changed it. On 2026-08-09
-        # a restart left this process unable to read the bridge token;
+        # about its state and must not claim to have changed it.
         # _bridge_sdk_ready cannot distinguish "SDK is down" from "I have no
         # token to ask with" (an unauthenticated /health answers 200 with no
-        # sdkReady field), so every wake unblock took the branch below and was
-        # written to enforcement_log as a success. 13 devices stayed blocked
-        # ~14 hours behind a clean-looking log. Credentials first, always.
+        # sdkReady field), so every wake unblock would take the branch below and
+        # be logged as a success. Credentials first, always.
         if not _bridge_token:
             log.error(
                 f"UNBLOCK FAILED {mac} — {reason}: no bridge token — enforcement "
@@ -4988,8 +4952,8 @@ async def _block_services(session, mac, services, reason="curfew", expire_at=Non
     """Block specific services on a device via DNS rules (keeps internet alive).
 
     `expire_at` is a unix timestamp at which the bridge-side rule auto-deletes.
-    Always pass it — leaving rules un-bounded was the root cause of the
-    2026-04-18 stale-rule accumulation. None is allowed only for legacy callers
+    Always pass it: a rule without an end stays on the box after the curfew.
+    None is allowed only for legacy callers
     and logs a warning.
     """
     if expire_at is None:
@@ -5023,16 +4987,15 @@ async def _unblock_services(session, mac, services, reason="wake"):
 
     Returns a dict {ok, cleaned, failures} so callers can tell partial drift
     from real success — reporting the union of bulk + fallback honestly. A
-    bare-True return (the activity fork's bug) hid the drift that left Jordan
-    without TV; _apply_unblock_macs and the reconciler depend on this dict.
+    bare-True return would hide a device that stays blocked;
+    _apply_unblock_macs and the reconciler depend on this dict.
     """
     result = await _bridge_post(session, f"/host/{mac}/unrules")
     if result and result.get("success"):
         cleaned = int(result.get("cleaned", 0) or 0)
-        # The bridge's MSP policy:delete is a LYING API for DNS-mode policies —
+        # The bridge's MSP policy:delete is not reliable for DNS-mode policies:
         # it returns success but leaves policy_N.conf on the box, so the device
-        # stays NXDOMAIN'd after wake (the recurring AppleTV-loses-streaming bug
-        # the r2d2 sweep papered over daily). Purge any residue so unblock is
+        # stays NXDOMAIN'd after wake. Purge any residue so unblock is
         # real, not nominal. No-op (0) when clean / box unreachable.
         purged = await asyncio.to_thread(_purge_dnsmasq_residual, mac, reason)
         if purged:
@@ -5071,7 +5034,7 @@ async def _unblock_services(session, mac, services, reason="wake"):
                 failures.append({"mac": mac, "stage": "delete", "pid": pid,
                                  "error": (del_result or {}).get("error", "no response")})
 
-    # Same lying-MSP-delete backstop as the success path: even when the bridge
+    # Same policy:delete backstop as the success path: even when the bridge
     # path fails, purge any dnsmasq confs that survived on the box so the device
     # is really unblocked. `failures` stays honest (bridge-delete failures are
     # real signal for the reconciler); the purge just removes residue.
@@ -5104,12 +5067,8 @@ def _unblock_landed(result) -> bool:
     `verified is False` is the Parachute reporting that it could not see or
     change the vendor policy (bridge SDK down). Neither is a lift.
 
-    On 2026-08-09 the screens wake discarded this answer entirely — it cleared
-    the blocked flag, released the hold and wrote a success to enforcement_log
-    without looking — while the personal-devices path checked and kept its
-    flag. Same event, two verdicts: Jordan's devices were correctly reported
-    "still paused, will retry", the TVs were reported unblocked and sat
-    blocked for 14 hours.
+    Every wake path must look at this answer before it clears the blocked flag,
+    releases the hold and writes a success to enforcement_log.
     """
     if result is None:
         return False
@@ -5122,7 +5081,7 @@ async def _apply_unblock_macs(session, macs, reason, drop_services=True):
     """Run _unblock_mac (and optionally _unblock_services) on each MAC.
 
     Returning the union of outcomes lets handlers tell partial Firewalla
-    drift from real success — the failure mode that left Jordan without TV.
+    drift from real success.
     """
     outcomes = []
     for mac in macs:
@@ -5267,8 +5226,8 @@ def _is_curfew_active(curfew_str, wake_str):
 def _is_any_child_curfew_active():
     """True if any child is currently within their curfew window. Used to
     gate the "unknown device joining during curfew → auto-pause" rule
-    (operator decision 2026-05-30: assume a new MAC mid-curfew is a friend
-    of Jordan and subject to the same curfew). Walks the same schedule
+    (a new MAC mid-curfew is assumed to belong to a visitor
+    and follows the same curfew). Walks the same schedule
     surface the shared-devices enforcement uses, so its judgement is
     consistent across the system."""
     # Walk the real family roster (there is no top-level "children" key — the
@@ -5302,8 +5261,8 @@ def _emit_heartbeat():
 
     Called once per enforcement-loop tick. Advances HEARTBEAT_PATH's mtime and
     records the last-tick ISO time + active-curfew count so an OFF-BOX reader
-    (roadmap R1) can page the parent when the mtime goes stale — closing the
-    "powered-off Mac silently stops the curfew" gap. Best-effort: a write error
+    can page the parent when the mtime goes stale, so a Mac that is off does
+    not stop the curfew unseen. Best-effort: a write error
     must never break the enforcement tick, so it is logged and swallowed.
     """
     try:
@@ -5312,19 +5271,16 @@ def _emit_heartbeat():
             "last_tick": datetime.now().isoformat(),
             "active_curfews": _count_active_curfews(),
             "pid": os.getpid(),
-            # A ticking loop that CANNOT ACT is not liveness. On 2026-08-09 a
-            # restart left force-flow unable to read the bridge token (service
-            # user vs a 0700 secrets dir); it logged "enforcement disabled"
-            # every 60s for 10.5 hours while this probe reported perfectly
-            # healthy, because the loop was still ticking. Two wake sweeps
-            # failed, 13 devices stayed blocked ~14h, and that night's curfew
-            # would not have fired. The pager can only page on what it can see.
+            # A ticking loop that CANNOT ACT is not liveness. When the
+            # process cannot read the bridge token (service user vs a 0700
+            # secrets dir), the loop still ticks but blocks nothing. The
+            # pager can only page on what it can see.
             "enforcement_ready": bool(_bridge_token),
             # Same lesson for the cloud-down fallback: None = not yet probed,
             # False = the Parachute cannot reach the box (see _parachute_selftest).
             "parachute_armed": _PARACHUTE_ARMED,
         }
-        # 0600 (W2-S05) plus a read-only ACL entry for the gate's account where it
+        # 0600 plus a read-only ACL entry for the gate's account where it
         # exists: the gate opens this file for its mtime (HEARTBEAT_ACL_READERS).
         _atomic_write_text(HEARTBEAT_PATH, json.dumps(payload), mode=0o600,
                            acl_readers=HEARTBEAT_ACL_READERS)
@@ -5403,7 +5359,7 @@ def _friendly_name(key):
 # ── Bedtime wind-down (Gold-class boxes) ─────────────────────────────
 # A child with `wind_down_minutes: N` gets their network-enforced personal
 # devices rate-limited (default 1 Mbit down) for the N minutes before their
-# EFFECTIVE curfew — a dimmer before the guillotine. Streaming/gaming degrade
+# EFFECTIVE curfew: the evening slows down before it stops. Streaming/gaming degrade
 # gracefully, messaging keeps working; at curfew the hard block takes over
 # and the throttle self-expires on the box. Requires the box QoS engine
 # (bridge capabilities.qos + qos_engine) — silently inert elsewhere.
@@ -5414,7 +5370,7 @@ _winddown_state = {}            # member -> {"key": "<date>:<curfew>"}
 _winddown_caps = {"at": 0.0, "ready": None}
 _WINDDOWN_CAPS_TTL_S = 600
 
-# ── v4 Task 11: the Slow Lane (spec P5) ──────────────────────────────
+# ── The Slow Lane ────────────────────────────────────────────────────
 # The winddown dimmer, put in the parent's hand: a manual QoS throttle on a
 # target with a MANDATORY expiry. NOT a block — no hold is recorded (the
 # audit row comes from the auth guard like every mutating /screen/* call);
@@ -5496,9 +5452,7 @@ async def _winddown_tick(session, member, info, macs, curfew_str, curfew_on):
     # wind-down on a 00:07 curfew gave 7 minutes), and expire_ts below — derived
     # from this same datetime — landed in the PAST, so the throttle lapsed the
     # moment it was applied. The agent-policy warn band already wrapped this way
-    # (see handle_screen_agent_policy); wind-down was the outlier. Found
-    # 2026-09-12 23:52 by the deploy gate refusing to ship: the suite's
-    # now+15min fixture crossed midnight and turned red.
+    # (see handle_screen_agent_policy); wind-down does the same.
     if curfew_dt <= now:
         curfew_dt += timedelta(days=1)
     # Key on the curfew OCCURRENCE, not on today's date: a window that spans
@@ -5526,10 +5480,10 @@ async def _winddown_tick(session, member, info, macs, curfew_str, curfew_on):
             log.info(f"WIND-DOWN: {member} -> {mbit}mbit until curfew {curfew_str} "
                      f"({len(macs)} device(s))")
             # Courtesy notice to the KID (opt-in via notify_imessage /
-            # notify_signal — iMessage preferred, Apple-native family): the
-            # system warns the person it affects, not just the warden.
+            # notify_signal, iMessage first): the
+            # system warns the person it affects, not only the parent.
             # Best-effort — chat failure never blocks enforcement.
-            notice = (f"🥱 Internet ralentit dans {wd} min — dodo à "
+            notice = (f"Internet ralentit dans {wd} min. Dodo à "
                       f"{curfew_str}. Les messages passent encore.")
             imsg_to = str(info.get("notify_imessage") or "").strip()
             sig_to = str(info.get("notify_signal") or "").strip()
@@ -5553,7 +5507,7 @@ async def _winddown_tick(session, member, info, macs, curfew_str, curfew_on):
             _winddown_state.pop(member, None)
         else:
             # Window exited withOUT curfew (override extended the night /
-            # schedule edit): lift the throttle, never strangle the evening.
+            # schedule edit): lift the throttle.
             for mac in macs:
                 await _bridge_post(session, f"/host/{mac}/unthrottle", {})
             _winddown_state.pop(member, None)
@@ -5563,7 +5517,7 @@ async def _winddown_tick(session, member, info, macs, curfew_str, curfew_on):
 def _personal_enforce_macs(info, member=None):
     """MACs of a member's personal Apple devices under network MAC-pause.
 
-    Doctrine (2026-08-05): network Wi-Fi curfew is the **floor** for a child's
+    Doctrine: network Wi-Fi curfew is the **floor** for a child's
     iPhone/iPad/Watch; Apple Screen Time is an **extra** layer (cellular +
     offline apps). Default for ``role: child`` is **macpause ON**.
 
@@ -5706,16 +5660,13 @@ def _stranger_rec_eligible(mac, rec, host=None):
     # snapshot taken at first discovery and then persisted, so a later
     # infrastructure_prefixes / oui_categories fix never reached devices already in the
     # registry — the config knob silently only worked for hardware bought after it.
-    # That is how 25 devices (routers, Brilliant wall panels, HVAC ESP32, the Lutron
-    # bridge, a HomePod that is also the HomeKit hub, and the HA Green itself) were
-    # MAC-paused 23:00->09:00 every night: all stamped "unknown" long ago, and adding
-    # their OUIs would have changed nothing without this.
+    # Without this, routers and smart home hubs that were stamped "unknown" long ago
+    # would be paused at every curfew.
     # Deliberately narrow, on two axes:
     #   1. MAC ONLY — no hostname, no vendor string. _classify_mac would otherwise apply
     #      hostname hints to rec["name"], and the name is attacker-controlled: renaming a
     #      console "Living Room TV" would classify it "tv", out of the stranger set, and
-    #      walk it straight out of the sweep. That is the 2026-07-18 evasion (a renamed,
-    #      MAC-spoofed console parked online before curfew) handed a second door. OUI is
+    #      walk it straight out of the sweep. OUI is
     #      hardware-rooted; a rename cannot move it.
     #   2. "infrastructure" ONLY — not "any non-stranger category". This rescues exactly
     #      the devices this fix is about and cannot quietly widen the exemption to
@@ -5783,7 +5734,7 @@ async def _maybe_pause_stranger_online_edge(session, mac, rec, host, prev_online
     First-discovery already pauses brand-new MACs mid-curfew. This closes
     the rejoin gap: a previously-seen unknown offline at curfew start
     (misses the rising-edge sweep) that returns later the same night must
-    still be paused (2026-08-03 Meta Quest / F6:2A:B9:00:0A:10).
+    still be paused.
 
     Parent unpause while the device stays online is respected — no rising
     edge, no re-pause. Parent-approved guests are skipped entirely.
@@ -5835,11 +5786,10 @@ async def _maybe_pause_stranger_online_edge(session, mac, rec, host, prev_online
 
 async def _curfew_start_guest_sweep(session):
     """Rising-edge sweep at curfew activation: extend the unknown-during-
-    curfew auto-pause to unknowns that joined BEFORE curfew (review 2026-07-18:
-    a deliberately-renamed, MAC-spoofed console parked online at 20:00 slept
-    through the join-time rule and stayed free all night). Same guest flow,
-    same wake-time release — a legit visitor's phone gets a curfew-window
-    blip identical to the one it would get joining at 23:05.
+    curfew auto-pause to unknowns that joined BEFORE curfew, which the
+    join-time rule alone would leave online all night. Same guest flow, same
+    wake-time release: a legit visitor's phone gets the same curfew-window
+    blip as one that joins during the curfew.
 
     Edge-triggered only for the *start* sweep: a parent manually unpausing a
     guest mid-curfew is respected until the NEXT curfew start (no per-tick
@@ -6136,7 +6086,7 @@ async def _enforce_curfews(session):
             # Fail-CLOSED: only mark blocked when EVERY MAC confirmed (_block_mac
             # returns None on bridge failure). Marking unconditionally left the
             # device unblocked-but-flagged-blocked on a flaky bridge at onset,
-            # so the next tick (is_blocked True) never retried — a kid won.
+            # so the next tick (is_blocked True) never retried.
             results = [await _block_mac(session, mac, "curfew") for mac in shared_macs]
             if all(r is not None for r in results):
                 _blocked_shared["shared"] = True
@@ -6163,10 +6113,8 @@ async def _enforce_curfews(session):
 
         elif not any_child_curfew_active and not is_blocked:
             # Per-MAC safety net: ensure Firewalla block is cleared for every
-            # MAC we haven't yet successfully unblocked today. Pre-2026-05-30
-            # this was target-scoped — one retry, then the whole target was
-            # marked done for the day; if the retry also failed, the device
-            # stayed blocked all day. Now: only MACs that confirmed success
+            # MAC we haven't yet successfully unblocked today. Only MACs that
+            # confirmed success
             # are marked verified-today; failed MACs retry on the next tick
             # until the day rolls over.
             day_map = _wake_verified.setdefault("shared", {})
@@ -6341,7 +6289,7 @@ async def _enforce_curfews(session):
                     break
 
 
-# ── Activity Tracking (Phase 2: byte-delta baseline) ──────────
+# ── Activity Tracking (byte-delta baseline) ───────────────────
 
 def _all_tracked_macs() -> set[str]:
     """Assemble the MAC allowlist the activity connector should observe.
@@ -6398,8 +6346,8 @@ def _activity_earn_enforce() -> bool:
 def _budget_enforce() -> bool:
     """Gate for per-child cross-device budgets (v4). DEFAULT FALSE = SHADOW:
     an exhausted budget LOGS a once-per-logical-day marker and never actuates.
-    Flip to true in devices.yaml (top-level `budget_enforce: true`) — Dan's
-    call, not tonight's. Armed, exhaustion routes through the EXISTING
+    Flip to true in devices.yaml (top-level `budget_enforce: true`) when you
+    are ready. Armed, exhaustion routes through the EXISTING
     activity hard-stop dispatcher path, which carries its own deeper
     activity_caps_enforce actuation gate (two independent switches; the
     deepest gate wins — see _activity_on_hard_stop)."""
@@ -6990,7 +6938,7 @@ async def _activity_binge_evaluate(session) -> dict:
     feed cannot silently reset the session.
 
     SHADOW-LOGGED ONLY in this slice: it never actuates a block (binge
-    enforcement is a deliberate follow-up). It gives Dan calibration logs before
+    enforcement is a deliberate follow-up). It gives calibration logs before
     anything is armed. Once-per-level-per-day logging avoids tick spam."""
     today = datetime.now().strftime("%Y-%m-%d")
     _activity_reset_state_for(today)
@@ -7106,7 +7054,7 @@ def _bridge_post_sync(path, data=None, timeout=15):
 def _screen_time_owned(p):
     """Is this rule screen-time's own, by the bridge's release test?
 
-    Since 2026-12-09 the bridge (sanctum-firewalla) releases only rules screen-time
+    The bridge releases only rules screen-time
     made, and GET /policies?mac= marks each pause or DNS-block candidate with
     `bridge_owned`: true for screen-time's own rule (stamped sanctum_owner=screen-time,
     or the pre-stamp shape made before the cutoff), false for a rule made by hand in
@@ -7129,7 +7077,7 @@ def _firewalla_conf_present(mac, services_or_domains):
     so presence in the policy list is the model-agnostic truth: it works on any
     Firewalla and needs no box SSH key. (The bridge's policy:delete is now fixed,
     so the old "conf-gen lied / leaked confs" failure that forced the SSH grep is
-    root-caused — see the firewalla-protocol-fix chapter.)
+    root-caused.)
 
     Only screen-time's own rules count (_screen_time_owned): a rule made by hand in
     the Firewalla app stays after a release, so counting it would read a released
@@ -7178,11 +7126,7 @@ def _purge_dnsmasq_residual(mac, reason="wake"):
     """After an unblock, confirm the box carries NO residual DNS-block policy for
     `mac`; if any survive, clear them via the bridge and report.
 
-    Historically this SSH'd the box to delete leaked policy_N.conf files that the
-    MSP delete lied about (the "AppleTV lost Netflix after curfew" bug the r2d2
-    sweep masked). With the bridge's policy:delete fixed to send the {policyID}
-    the box actually expects, that leak is ROOT-CAUSED — so this is now a
-    model-agnostic API read-back + clean: GET /policies?mac= to detect residue,
+    This is a model-agnostic API read-back + clean: GET /policies?mac= to detect residue,
     POST /host/<mac>/unrules to clear it (the bridge deletes via the encipher
     policy API, with retry). No box SSH, no hardcoded box IP.
 
@@ -7244,11 +7188,9 @@ async def _observed_screen_state(session, screen_key):
         services = screen.get("blocked_services", [])
         for mac in macs:
             present = _firewalla_conf_present(mac, services)
-            # 2026-05-30 fix: also consult ACL. The original guard avoided
-            # ACL in services-mode because ACL=True (allowed) would
-            # manufacture drift on a correctly-DNS-blocked HomeKit hub
-            # and over-pause it. That logic still holds — ACL=True does
-            # NOT contribute "blocked"; only the conf does. What we ADD:
+            # Also consult ACL. ACL=True (allowed) does NOT contribute
+            # "allowed" or "blocked" in services-mode; only the conf does,
+            # or a correctly-DNS-blocked HomeKit hub would be over-paused.
             # ACL=False (the MAC is paused, e.g. after a legitimate
             # fail-closed escalation) is treated as "blocked" so the
             # reconciler stops reporting drift on a device that IS in
@@ -7291,20 +7233,18 @@ async def _reconcile_screens(session):
 
     Layer 3 fail-closed: if an intended-blocked screen stays observed-NOT-blocked
     past FAIL_CLOSED_GRACE_SECONDS, escalate to a full-MAC pause (last resort)
-    plus a *critical* alert — once per drift episode. The grace is >= the
-    conf-gen sentinel's heal cycle so a transient wedge is healed before we pause.
+    plus a *critical* alert — once per drift episode. The grace leaves time for a
+    passing fault on the box to end before we pause.
 
     On convergence: clear drift state (incl. the escalation flag). The warn alarm
     and the fail-closed escalation each fire once per drift episode.
 
     Skipped silently when a pause-mode screen's bridge is unreachable (None
-    state) — avoids drowning the parent in alarms during a Firewalla outage like
-    2026-04-25.
+    state): a Firewalla outage must not bury the parent in alarms.
     """
     # Bridge circuit breaker open → auth/token/transport/global-5xx; we can
     # neither observe nor enforce. The breaker already fired the one parent
-    # page. No-op quietly until it recovers, instead of hammering every 30 s
-    # — the root of the 2026-05-30 11 MB / 4000-line storm.
+    # page. No-op quietly until it recovers, instead of hammering every 30 s.
     if _bridge_circuit_open():
         return
     now = datetime.now()
@@ -7317,7 +7257,7 @@ async def _reconcile_screens(session):
         # Direction-aware convergence on multi-MAC screens. A plain
         # `any(blocked)` masked partial drift: one blocked MAC made the whole
         # screen look blocked, so a sibling MAC that failed to block (or stayed
-        # paused after wake — this morning's incident) was never re-enforced.
+        # paused after wake) was never re-enforced.
         # When we intend to block, ALL MACs must be blocked to count as
         # converged; when we intend to allow, ANY residual block is drift.
         if intended_blocked:
@@ -7383,11 +7323,9 @@ async def _reconcile_screens(session):
                 )
                 st["escalated"] = True
             else:
-                # 2026-05-30 incident: partial pause success (2/3 Apple TV MACs
-                # paused, 1 got Connection-Reset) used to set escalated=True
-                # and never retry, leaving the device reachable via the
-                # rotated iCloud Private Address MAC. Now: escalated stays
-                # False so the NEXT reconciler tick re-attempts pause on the
+                # A partial pause (some MACs of the screen paused, 1 not) leaves
+                # the device reachable through the MAC that is left. So escalated stays
+                # False, and the NEXT reconciler tick re-attempts pause on the
                 # failed MACs. Alert is louder to surface the partial state.
                 log.error(
                     f"FAIL-CLOSED PARTIAL {screen_key}: pause failed on "
@@ -7410,7 +7348,7 @@ async def _reconcile_screens(session):
         #
         # Exponential backoff (60s → 900s cap, reset on convergence): a screen
         # that refuses to converge — e.g. the box's policy API degraded
-        # post-reboot (2026-06-09: truncated policy lists + create failures) —
+        # post-reboot (truncated policy lists, create failures) —
         # must not be hammered with ~50 policy:create calls per MAC every
         # pass. That feedback spiral loads the box API further and keeps the
         # observation flapping. Epoch floats (not datetimes) so
@@ -7450,8 +7388,8 @@ async def _reconcile_non_screens(session, tick_count=0):
       * ONE GET /hosts snapshot per pass — never a per-MAC GET storm;
       * nothing intended-blocked → no snapshot at all;
       * exponential re-enforce backoff per target (60s → 900s cap, reset on
-        convergence) — same doctrine as the screens reconciler's 2026-06-09
-        fix; only the DRIFTED MACs are re-blocked, converged siblings are
+        convergence), the same as the screens reconciler;
+        only the DRIFTED MACs are re-blocked, converged siblings are
         left alone.
 
     Semantics:
@@ -7460,7 +7398,7 @@ async def _reconcile_non_screens(session, tick_count=0):
         re-blocking here would resurrect the invisible-state class v4 kills).
       * tri-state observation via _host_blocked: a MAC absent from the
         snapshot (kids' devices SLEEP during curfew) observes None → skip,
-        never "allowed" (the 2026-06-09 storm class).
+        never "allowed".
       * under-enforcement only: an over-blocked target is the hold reaper's /
         wake path's job — the reconciler never opens a box on its own here.
       * drift alarm at DRIFT_ALARM_SECONDS, once per episode.
@@ -7594,7 +7532,7 @@ async def _reconcile_non_screens(session, tick_count=0):
                 st["escalated"] = True
             else:
                 # Partial pause: keep escalated=False so the next pass retries
-                # the failed MAC(s) — the 2026-05-30 lesson, same as screens.
+                # the failed MAC(s), same as screens.
                 log.error(
                     f"FAIL-CLOSED PARTIAL {target}: pause failed on "
                     f"{len(failed)}/{len(outcomes)} MACs ({', '.join(failed)}) — "
@@ -7611,7 +7549,7 @@ async def _reconcile_non_screens(session, tick_count=0):
             continue
 
         # Backoff-gated re-enforce of the drifted MACs only (see
-        # _reconcile_screens for the 2026-06-09 rationale; epoch floats so
+        # _reconcile_screens for the reason; epoch floats so
         # _drift_state_save stays JSON-safe).
         if now.timestamp() < float(st.get("next_reenforce", 0) or 0):
             continue
@@ -7629,9 +7567,9 @@ async def _reconcile_non_screens(session, tick_count=0):
 async def _reap_stale_rules(session):
     """Nightly sweep — delete screen-time's DNS-block rules on managed MACs that no
     schedule currently calls for. Catches rules from crashed enforcers and killed
-    override branches. Since 2026-12-09 it no longer removes rules made by hand in
-    the Firewalla app (it used to): a release deletes only screen-time's own rules
-    (_screen_time_owned), the rule Dan set that night.
+    override branches. It never removes rules made by hand in
+    the Firewalla app: a release deletes only screen-time's own rules
+    (_screen_time_owned).
 
     Runs once per day at REAPER_HOUR. Idempotent — re-call is no-op.
     Skips screens currently in _blocked_screens (those rules are intentional).
@@ -7685,7 +7623,7 @@ async def _screen_time_loop(app):
     _load_config()
     _load_holidays()
     _init_db()
-    _load_discovered_devices()   # restart amnesia closed — see 2026-06-09 22:00
+    _load_discovered_devices()   # restart amnesia closed
     _restore_blocked_state()
     _restore_credit_balances()   # rehydrate banked credits — restart amnesia closed
     _restore_overrides()
@@ -7696,7 +7634,7 @@ async def _screen_time_loop(app):
     # Wait for a *useful* bridge before the first enforcement tick.
     # /health alone is not enough: after a firewalla-bridge restart it returns
     # 200 with sdkReady=true while HostService.getAll / get:policies still 500
-    # for several seconds (2026-07-30 dual-restart). Require authenticated
+    # for several seconds. Require authenticated
     # GET /hosts 200 so the first reconciler burst does not open the circuit.
     # Cap at 120s; boot grace still suppresses parent pages after that.
     if BOOT_GRACE_SECONDS > 0:
@@ -7799,9 +7737,9 @@ async def _screen_time_loop(app):
 
                 # ─── Guest auto-unpause when curfew ends (every tick) ───
                 # If a guest was auto-paused during curfew and the curfew is
-                # now over, unblock the MAC. Operator preserves the freedom
-                # to NOT manually review every overnight visitor — a friend
-                # who slept over is back online at 07:00 automatically.
+                # now over, unblock the MAC. The operator does not have to
+                # review each visitor: the device of a guest is back online
+                # when the curfew ends.
                 if not _is_any_child_curfew_active():
                     for mac in list(_guest_devices):
                         gi = _guest_devices.get(mac, {})
@@ -7981,7 +7919,7 @@ async def handle_screen_status(request):
         "shared_override_until": _overrides.get("shared", "").isoformat() if "shared" in _overrides else None,
         "screens": screen_status,
         "recently_discovered": discovered[-10:],
-        # Provenance for the deploy writer and sentinel (bone, 2026-09-12). On
+        # Provenance for the deploy writer and sentinel. On
         # this token-gated route, not /screen/liveness: that allowlist is an
         # unauthenticated disclosure boundary and `tree` names a home directory.
         "build": BUILD,
@@ -8167,7 +8105,7 @@ async def handle_screen_override(request):
 
 
 async def handle_screen_block(request):
-    """POST /screen/block — {"target":"jordan"|"shared"|"basement_tv",
+    """POST /screen/block — {"target":"jordan"|"shared"|"living_room_tv",
                              "minutes": 45, "reason": "..."}
 
     v4: every manual block is a HOLD with a MANDATORY expiry — optional
@@ -8242,10 +8180,9 @@ async def handle_screen_block(request):
             {"error": f"No MACs configured for target: {target}"}, status=400)
 
     # Hub-safety: a manual Block-Now on a services-mode screen must stay
-    # DNS-only, exactly like its curfew. 2026-07-23 23:32 a manual block on
-    # first_floor_appletv (mode=services BECAUSE it is the HomeKit hub) took
-    # the full-MAC path and killed the hub until wake — the precise outage
-    # services-mode exists to prevent. Full pause remains the behavior for
+    # DNS-only, exactly like its curfew. A full-MAC block on
+    # a screen that is also a HomeKit hub (mode=services) would take the smart
+    # home offline until wake. Full pause remains the behavior for
     # pause-mode screens, member targets, and "shared". (The reconciler's
     # deliberate fail-closed escalation after FAIL_CLOSED_GRACE_SECONDS of
     # non-convergence is untouched — that trade-off is policy, not a path bug.)
@@ -8257,8 +8194,8 @@ async def handle_screen_block(request):
             if minutes is not None:
                 rule_expire = time.time() + minutes * 60
             else:
-                # Same bound the hold will get: the screen's next wake —
-                # un-expiring DNS rules were the 2026-04-18 stale-rule bug.
+                # Same bound the hold will get: the screen's next wake.
+                # A DNS rule without an end would stay on the box.
                 rule_expire = _next_wake_unix(screen)
             services = screen.get("blocked_services", [])
             outcomes = []
@@ -8296,8 +8233,7 @@ async def handle_screen_block(request):
 
 # Brief grace so a mid-curfew Unblock is not re-blocked by the next 30s tick.
 # MUST stay well under a typical pre-curfew window: a long post-unblock
-# override (historically 12h) skipped tonight's curfew after an E2E
-# block/release at 22:13 (2026-07-24 Den Room Apple TV / YouTube ~1GB).
+# override (historically 12h) would skip tonight's curfew.
 # Parents who want more time past curfew use POST /screen/override with an
 # explicit minute budget (capped by notifications.override_max_minutes).
 UNBLOCK_CURFEW_GRACE_MINUTES = 3
@@ -8332,7 +8268,7 @@ def _apply_unblock_override(target):
 
 
 async def handle_screen_unblock(request):
-    """POST /screen/unblock — {"target":"jordan"|"shared"|"basement_tv"}
+    """POST /screen/unblock — {"target":"jordan"|"shared"|"living_room_tv"}
 
     Honest contract: returns 200 only when every MAC's ACL flipped to allow
     AND its DNS service rules were cleared. Any drift → 502 with details.
@@ -8372,7 +8308,7 @@ async def handle_screen_unblock(request):
         # Override only blocks force-flow's own re-enforcement; it can't unstick
         # Firewalla drift. Set it only on full success so the next reconciler
         # tick keeps trying when bridge is sick. Duration is intentionally
-        # short / conditional — see _apply_unblock_override (2026-07-24).
+        # short / conditional: see _apply_unblock_override.
         extra = None
         if all_ok:
             _apply_unblock_override(target)
@@ -8420,7 +8356,7 @@ def _resolve_group_members(who):
 
 def _group_action_targets(members):
     """[(target, macs)] a group pause/resume touches — config-enumerated kid
-    surfaces ONLY: every haus screen, 'shared', and each selected child's
+    surfaces ONLY: every screen of the home, 'shared', and each selected child's
     enforce-MACs. Parents are structurally unreachable here: members are
     validated role=='child' upstream and a parent's personal devices are
     never screens or shared_devices. Targets with no MACs are skipped."""
@@ -8446,7 +8382,7 @@ async def handle_screen_pause(request):
                              "duration_minutes": 1-1440 | "until": "wake",
                              "reason": "..."}
 
-    The Pause Button (v4 group action): fans out over every haus screen +
+    The Pause Button (v4 group action): fans out over every screen of the home +
     'shared' + each selected child's enforce-MACs, blocking through the
     existing paths and recording a kind='pause' hold per target. Exactly ONE
     of duration_minutes / until:'wake' is REQUIRED — nothing indefinite
@@ -8978,7 +8914,7 @@ async def handle_homework_status(request):
 # ── Feature 5: Earned Screen Time Credits ─────────────────────
 
 async def handle_credit_grant(request):
-    """POST /screen/credit — {"target":"jordan","reason":"Chores","minutes":15,"granted_by":"dan"}"""
+    """POST /screen/credit — {"target":"jordan","reason":"Chores","minutes":15,"granted_by":"morgan"}"""
     try:
         data = await request.json()
     except Exception:
@@ -9249,8 +9185,7 @@ async def _send_weekly_digest(session):
 
         # Per-child lines — roster-driven (v4 fix): every `role: child`
         # member gets a blocked-nights line + bedtime average from ITS OWN
-        # rows. v3 hardcoded 'jordan' (presence query + message line), so a
-        # second kid never appeared and a renamed roster reported a ghost.
+        # rows, so a second child appears too.
         child_lines = []
         for member in sorted(m for m, i in _cfg("family").items()
                              if isinstance(i, dict) and i.get("role") == "child"):
@@ -9870,7 +9805,7 @@ async def handle_pwa_file(request):
     return web.json_response({"error": "not found"}, status=404)
 
 
-# ── One-App UI Serving (v4, ui-one-app plan Task 6 — engine side) ────
+# ── One-App UI Serving (engine side) ─────────────────────────────────
 #
 # The built React app (ui/dist) is served at /app/. The deploy script
 # copies the dist into ~/.sanctum/screen-time/ui-dist/ ($SCREEN_UI_DIST
@@ -9926,7 +9861,7 @@ async def handle_app_file(request):
     return web.FileResponse(index)
 
 
-# ── Write-side: devices.yaml mutation API (added 2026-05-25) ─────────
+# ── Write-side: devices.yaml mutation API ─────────────────────────────
 #
 # These endpoints let the Holocron parent UI edit screen-time settings
 # (study_mode, per-layer schedules, screen MAC lists) without manual yaml
@@ -9937,8 +9872,7 @@ async def handle_app_file(request):
 #   4. Round-trips the YAML to detect serialization drift
 #   5. Appends a JSONL audit line to ~/.sanctum/logs/devices-yaml-changes.jsonl
 #   6. Hot-reloads _config in-process (_load_config, as /screen/reload does).
-#      It used to schedule a launchctl kickstart of a retired gui/ label,
-#      which silently did nothing — see the note at the end of the function.
+#      It does not restart the program: see the note at the end of the function.
 #
 # Auth: gated by screen_auth_guard (loopback OR parent control token) like every
 # other /screen/* route — do NOT re-introduce a no-auth posture here; a kid is
@@ -9946,18 +9880,6 @@ async def handle_app_file(request):
 
 YAML_CHANGE_LOG = Path.home() / ".sanctum" / "logs" / "devices-yaml-changes.jsonl"
 FORCE_FLOW_LAUNCHD_LABEL = "com.sanctum.force-flow"
-
-# The 6 distraction screens that mirror Jordan's study_mode lockdown
-# (shipped 2026-05-25). Used as the default `screens:` list in
-# POST /screen/study-mode when the caller omits it.
-DISTRACTION_SCREENS_DEFAULT = [
-    "gaming_pc",
-    "nintendo_switch_1",
-    "nintendo_switch_2",
-    "steam_deck",
-    "basement_appletv",
-    "first_floor_appletv",
-]
 
 # Time format = HH:MM, 24-hour (00:00 – 23:59).
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -9997,7 +9919,7 @@ def _sq(s):
     """Wrap a string as a single-quoted YAML scalar so ruamel emits 'X' instead
     of bare X.
 
-    Why: HH:MM strings (`23:45`), ISO dates (`2026-06-25`), and MAC addresses
+    Why: HH:MM strings (`23:45`), ISO dates (`2026-01-31`), and MAC addresses
     (`AA:BB:...`) all look like YAML 1.1 sexagesimal numbers or special types
     when emitted unquoted. The existing devices.yaml quotes them as `'23:45'`.
     Wrapping in SingleQuotedScalarString preserves that style on round-trip
@@ -10016,8 +9938,8 @@ def _sq(s):
 
 # Snapshot retention: every devices.yaml write copies the file to a
 # .bak-<op>-<ts> sibling for operator recovery, but nothing ever pruned them —
-# an UNBOUNDED on-disk failure mode on the family-critical enforcement host
-# (15+ stale .bak files were sitting in the working tree). A write-loop or just
+# an UNBOUNDED on-disk failure mode on the family-critical enforcement host.
+# A write-loop or just
 # steady parent edits would grow the dir without limit and could exhaust the
 # volume Force Flow runs on. Bound it: keep the most-recent DEVICES_BAK_KEEP
 # snapshots, delete the rest. Recovery intent is preserved (the freshest
@@ -10207,12 +10129,8 @@ def _apply_devices_yaml_change(mutate_fn, *, op):
     _prune_devices_snapshots()
     # Apply the write NOW, in-process — the same _load_config() /screen/reload
     # runs (we are on the event-loop thread; every caller is a sync call inside
-    # an async handler). This used to arm _delayed_kickstart, which targets
-    # gui/<uid>/com.sanctum.force-flow: a retired label in the wrong domain
-    # since force-flow became system/haus.sanctum.force-flow (user sanctum).
-    # launchctl failed silently (rc unchecked), so every parent-UI edit —
-    # curfew, study mode, screens — landed on disk and stayed INERT until the
-    # next unrelated restart. Found 2026-09-22.
+    # an async handler). A restart through launchctl could fail silently, and
+    # then a change of the parents stays on disk without effect.
     _load_config()
 
     return {"snapshot_path": str(snapshot), "summary": summary}
@@ -10221,8 +10139,8 @@ def _apply_devices_yaml_change(mutate_fn, *, op):
 # ── Endpoint 1: POST /screen/study-mode/<child> ──────────────────────
 #
 # Updates family.<child>.schedule.study_mode AND mirrors the same study_mode
-# block onto a list of distraction screens (the 6 shipped 2026-05-25 by
-# default; caller can override via `screens: [list]`).
+# block onto the shared screens: all of them, unless the caller names some
+# in `screens: [list]`.
 #
 # Body keys (all optional — only present ones are merged into the existing
 # study_mode block; this preserves keys the caller doesn't touch):
@@ -10230,7 +10148,7 @@ def _apply_devices_yaml_change(mutate_fn, *, op):
 #   curfew:  "HH:MM"
 #   wake:    "HH:MM"
 #   until:   "YYYY-MM-DD"
-#   screens: list[str]  — which screens to mirror onto (default = 6 distraction)
+#   screens: list[str]  — which screens to mirror onto (default = every screen)
 
 async def handle_screen_study_mode(request):
     """POST /screen/study-mode/<child>"""
@@ -10274,9 +10192,8 @@ async def handle_screen_study_mode(request):
         )
 
     screens_list = data.get("screens")
-    if screens_list is None:
-        screens_list = list(DISTRACTION_SCREENS_DEFAULT)
-    elif not isinstance(screens_list, list) or not all(isinstance(s, str) for s in screens_list):
+    if screens_list is not None and (
+            not isinstance(screens_list, list) or not all(isinstance(s, str) for s in screens_list)):
         return web.json_response({"error": "screens must be a list of strings"}, status=400)
 
     # Pre-check target existence against on-disk YAML (not in-memory _config)
@@ -10290,6 +10207,8 @@ async def handle_screen_study_mode(request):
             status=400,
         )
     screens = on_disk.get("screens") or {}
+    if screens_list is None:
+        screens_list = list(screens)
     unknown_screens = [s for s in screens_list if s not in screens]
     if unknown_screens:
         return web.json_response(
@@ -10444,9 +10363,9 @@ async def handle_screen_schedule_write(request):
     })
 
 
-# ── v4 Task 10: POST /screen/mirror/<target> — mirror registry stamp ──
+# ── POST /screen/mirror/<target> — mirror registry stamp ──────────────
 #
-# Rung 2 of the enforcement ladder (spec P4): platform-native parental
+# Rung 2 of the enforcement ladder: platform-native parental
 # controls (Apple Downtime, Quest Family Center, Switch/Steam/Xbox family
 # apps) enforce their own copy of our schedule. We don't fight closed APIs —
 # we record WHEN each target's mirror was configured and against WHICH
@@ -10664,13 +10583,13 @@ async def handle_screen_macs(request):
 
 # ── Registration ──────────────────────────────────────────────
 
-# ─── Feature 9 (2026-05-30): grandma-friendly add/remove + holidays ─────────
+# ─── Feature 9: add or remove a device, and holidays ─────────
 #
 # Goal: a parent (or grandparent) can add a new device, remove one, or fix
 # the school calendar from the Holocron UI in one click each — never
 # touching YAML. Apple-way: auto-classify from the name so the operator
 # doesn't have to know the difference between "screen" / "shared" /
-# "personal". Military-grade: same atomic ruamel write + audit trail +
+# "personal". It has the same atomic ruamel write + audit trail +
 # round-trip validation as the other yaml-mutation endpoints; strict
 # input validation (MAC regex, name length, slug normalization, child
 # existence); idempotent retry semantics (duplicate add is detected and
@@ -10679,12 +10598,12 @@ async def handle_screen_macs(request):
 # Auto-classify ladder — name patterns → category, in priority order.
 # Each entry: (compiled_regex, category, owner_required, label_for_ui)
 # `owner_required=True` means we'll ask the operator which child the
-# device belongs to (Jordan by default if only one child exists).
+# device belongs to (the only child by default, if there is just 1).
 _DEVICE_CLASS_RULES = [
     # Personal: per-kid wearables/phones/tablets. Owner required.
     (re.compile(r"\b(iphone|ipad|airpods?|watch|macbook|imac)\b", re.I),
      "personal", True, "personal device"),
-    # Shared: gaming consoles + handhelds. No owner — anyone in the haus.
+    # Shared: gaming consoles + handhelds. No owner: anyone in the home.
     (re.compile(r"\b(ps[345]|playstation|switch|xbox|steam\s*deck|nintendo)\b", re.I),
      "shared", False, "gaming device"),
     # Screens: TVs + monitors + projectors. No owner.
@@ -10695,9 +10614,8 @@ _DEVICE_CLASS_RULES = [
 
 def _classify_device_from_name(name):
     """Return ('screen'|'shared'|'personal', owner_required: bool, label: str).
-    Default to 'shared' if nothing matches — safest for grandma-friendly
-    onboarding: a stranger's device gets the shared-curfew treatment,
-    not personal-Jordan-belongs."""
+    Default to 'shared' if nothing matches, the safest choice: an unknown
+    device gets the shared curfew and no owner."""
     for rule, category, owner_req, label in _DEVICE_CLASS_RULES:
         if rule.search(name or ""):
             return (category, owner_req, label)
@@ -10711,7 +10629,7 @@ def _slugify_for_yaml(s):
 
 
 def _all_known_macs(cfg):
-    """Walk the on-disk devices.yaml dict and yield every MAC the haus
+    """Walk the on-disk devices.yaml dict and yield every MAC that a parent
     has classified, with its slot label. Used for duplicate detection.
 
     Format reminder: family.<kid>.personal_devices is a LIST of dicts
@@ -10776,7 +10694,7 @@ async def handle_screen_devices_classify(request):
 #
 # Returns 200 with the slug + slot + classification reason on success.
 # Returns 409 with the existing slot on duplicate-MAC.
-# Returns 400 on validation failure with a grandma-friendly message.
+# Returns 400 on validation failure with a message in plain words.
 
 async def handle_screen_devices_add(request):
     """POST /screen/devices/add"""
@@ -10840,7 +10758,7 @@ async def handle_screen_devices_add(request):
     if existing_slot:
         return web.json_response(
             {
-                "error": "this MAC is already assigned in the haus",
+                "error": "this MAC is already assigned",
                 "existing_slot": existing_slot,
             },
             status=409,
@@ -10979,8 +10897,8 @@ async def handle_screen_devices_remove(request):
 # Format on disk:
 #   holidays:
 #     - name: "Congé de Noël"
-#       start: "2025-12-22"
-#       end:   "2026-01-02"     # optional; single-day holidays omit end
+#       start: "2025-12-23"
+#       end:   "2026-01-06"     # optional; single-day holidays omit end
 #
 # Same security model as devices: ruamel round-trip, atomic write, audit.
 
@@ -11070,7 +10988,7 @@ def _quote_holiday_name(name):
 
 async def handle_screen_holidays_list(request):
     """GET /screen/holidays — list every holiday currently configured.
-    Read-only; no auth past the haus-network trust the rest of /screen/* uses."""
+    Read-only; the same guard as the rest of /screen/*."""
     try:
         on_disk = yaml.safe_load(HOLIDAYS_PATH.read_text()) or {}
         return web.json_response({
@@ -11288,17 +11206,11 @@ async def handle_screen_holidays_remove(request):
 
 
 # ── Security: authenticate the /screen/* control plane ────────────────
-# force_flow binds 127.0.0.1:4077 ONLY — nothing off-box opens a socket to it
-# (an earlier version of this comment claimed a 0.0.0.0 bind; two monitors
-# almost certainly got their dead LAN-address pager URL from believing it, and
-# every page they sent went nowhere). What reaches this API from elsewhere comes
-# through a proxy that terminates on our loopback: the Tailscale Serve HTTP
-# handler (`tailscale serve --http=4077`, tailnet devices, by MagicDNS name
-# only — the raw tailnet IP 404s at Serve) and
-# haus.sanctum.pq-terminator.4078 (0.0.0.0:4078 -> 127.0.0.1:4077, reachable
-# from the plain LAN). So a KID ON THE HOME WI-FI can still reach this API, and
-# the "private haus app on a trusted LAN" assumption is still wrong: the kid is
-# on the LAN. We gate every /screen/* route with a POSITIVE auth check — a
+# The program binds 127.0.0.1:4077, until you change --host. What reaches this
+# API from elsewhere comes
+# through a proxy that terminates on our loopback, for example Tailscale
+# Serve or a TLS terminator. So a child on the home Wi-Fi can open a
+# connection. We gate every /screen/* route with a POSITIVE auth check — a
 # genuine on-box caller is trusted, every other peer must present the parent
 # control token. A loopback socket peer is not by itself proof of an on-box
 # caller: both proxies stamp X-Forwarded-For, and loopback-plus-forwarding-
@@ -11315,7 +11227,7 @@ def _resolve_self_ips():
     TCP source (it could not complete the handshake), so exempting them is safe.
 
     Union of (1) the current primary outbound IP — tracks the live Wi-Fi/subnet,
-    so it follows a Bell<->Orbi switch — and (2) the resolver-declared lan/ts/
+    so it follows a change of network — and (2) the resolver-declared lan/ts/
     bridge IPs for this host. No hardcoded literals; empty on a host without the
     resolver, in which case only true loopback is exempt.
     """
@@ -11348,17 +11260,15 @@ def _resolve_self_macs():
     """All interface MACs of the host running enforcement (uppercased).
 
     Used as an UNBLOCKABLE floor in _block_mac: mac-pausing the enforcement
-    host severs Sanctum from the Firewalla and is unrecoverable remotely. The
-    2026-06-09 22:00 restart-amnesia sweep did exactly that (paused the Mac
-    Mini's own MAC as an "unknown device").
+    host severs Sanctum from the Firewalla and is unrecoverable remotely.
     """
     import re as _re
     import subprocess as _sp
     macs: set[str] = set()
     try:
         # launchd PATH for the sanctum daemon is often /usr/bin:/bin — ifconfig
-        # lives in /sbin. A PATH miss left _SELF_MACS empty and the 2026-06-09
-        # unblockable floor did not fire when Mini en1 was Quest-adopted.
+        # lives in /sbin. A PATH miss leaves _SELF_MACS empty, and then
+        # nothing protects this host from its own block.
         ifconfig = "/sbin/ifconfig" if Path("/sbin/ifconfig").exists() else "ifconfig"
         out = _sp.run([ifconfig], capture_output=True, text=True, timeout=5).stdout
         for m in _re.finditer(r"ether ([0-9a-f]{2}(?::[0-9a-f]{2}){5})", out):
@@ -11389,8 +11299,8 @@ def _is_loopback_peer(remote):
 
 
 # Tailscale Serve in HTTP mode reaches this app from 127.0.0.1 but adds these
-# headers. A raw TCP forward added none, so every tailnet device looked like an
-# on-box process and walked past the token (found 2026-09-12). Any of them on a
+# headers. A raw TCP forward adds none: behind one, every tailnet device would
+# look like an on-box process and need no token. Any of them on a
 # loopback connection means the real caller is elsewhere; a local process that
 # forges one only makes itself stricter.
 _FORWARDING_HEADERS = ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded")
@@ -11725,9 +11635,8 @@ async def screen_cors(request, handler):
 # ── v4 auth hardening: failed-auth rate limit ────────────────────────
 # Per-peer-IP sliding window: more than AUTH_FAIL_MAX failed auths on
 # /screen/* inside AUTH_FAIL_WINDOW_SECONDS trips an AUTH_LOCKOUT_SECONDS
-# lockout for that IP. The lockout is TRUE — a valid token presented during
-# it is still refused (a brute-forcer who finally guesses right gains
-# nothing until the window ends). Loopback/self IPs are NEVER rate-limited:
+# lockout for that IP. The lockout refuses WRONG tokens only: a right token
+# still works. Loopback/self IPs are NEVER rate-limited:
 # the engine, Holocron, and HA must be structurally unable to lock
 # themselves out. In-proc state only (mirrors _bridge_cb): a restart clears
 # it, which fails open — acceptable, the token itself is still required.
@@ -11772,14 +11681,13 @@ def _auth_record_failure(remote, now=None):
 def _auth_presented_credential(request):
     """True when the caller actually PRESENTED something to authenticate with.
 
-    Council 2026-09-13 (Decision 2): the lockout exists to throttle GUESSING,
+    The lockout exists to throttle GUESSING,
     and a request with no Authorization header at all has guessed nothing. This
     guard already draws that exact line one case over — a valid agent token used
     outside its scope is "not a brute-force guess" and deliberately never feeds
     the limiter, "an agent bug must not lock its LAN peer out". A client that
-    forgot the header is the same kind of bug, and it cost a real outage: nine
-    call sites in the parent PWA sent no token, so ordinary tab-switching would
-    have locked the parent's own phone out of enforcement control for 300 s.
+    forgot the header is the same kind of bug: a page that sends no token would
+    lock the parent's own phone out of enforcement control for 300 s.
 
     Anything PRESENTED still counts — a wrong token, an empty `Bearer `, a
     `Basic` header, any non-empty value — because to guess you must offer a
@@ -11884,7 +11792,7 @@ async def screen_auth_guard(request, handler):
     carries a forwarding header is a proxied remote caller (_forwarded_client).
 
     v4 hardening: repeated failed auths from one peer IP trip a 300s lockout
-    (429 — even for a subsequently valid token; loopback/self never limited),
+    (429 for a wrong token, never for a right one; loopback/self never limited),
     and every mutating request writes an audit_log row (see _audit_mutation).
     """
     if request.path == "/screen/liveness":
@@ -11897,11 +11805,10 @@ async def screen_auth_guard(request, handler):
     peer = _request_peer(request)
     rate_limitable = not _request_is_local(request)
     # A lockout throttles WRONG credentials; it never refuses a right one.
-    # Security policy (2026-09-13): "counting" and
-    # "refusing" are two knobs, not one. Refusing a valid token turned a client
-    # bug into a 5-minute outage on the one device a parent needs under
-    # pressure. The guessing defence is the per-IP rate limit plus a 48-char
-    # token, not the extra 300 s a successful guesser would have waited.
+    # "Counting" and "refusing" are two knobs, not one. To refuse a right token
+    # would shut a parent out for 5 minutes after a client bug. The defence
+    # against guessing is the per-IP rate limit plus a long random token, not
+    # the extra 300 s a successful guesser would have to wait.
     if (rate_limitable and _auth_lockout_remaining(peer) > 0
             and not _screen_request_authorized(request)):
         log.warning(
@@ -11970,7 +11877,7 @@ async def screen_auth_guard(request, handler):
             resp = web.json_response({"error": "unauthorized"}, status=401)
         await _audit_mutation(request, resp.status)
         return resp
-    # Parent unlock: interactive POST/DELETE need an open haus unlock session
+    # Parent unlock: interactive POST/DELETE need an open unlock session
     # when policy is enabled (Holocron UI / browser). Daemon loopback + bearer
     # control token still pass. GETs stay open after normal auth.
     if request.method in ("POST", "DELETE", "PUT", "PATCH") and not _screen_parent_write_allowed(request):
@@ -12020,8 +11927,8 @@ async def handle_screen_audit(request):
         return web.json_response({"error": str(e)}, status=500)
 
 
-# ── v4 Agent API (Task 8): device agents — pairing, register, policy, beat ──
-# The on-device rung (spec P3): a Rust agent on a kid's PC pairs once via a
+# ── Agent API: device agents — pairing, register, policy, beat ───────────────
+# The on-device rung: a Rust agent on a kid's PC pairs once via a
 # parent-minted single-use code, then polls its policy and posts heartbeats
 # with a per-device token. Token scoping is structural: an agent token
 # authorizes ONLY _AGENT_TOKEN_PATHS (guard enforces), and only a sha256 of
@@ -12602,19 +12509,19 @@ async def handle_screen_apple_push(request):
     })
 
 
-# ── Holocron-facing routes (2026-06-11): compat / app-usage / wind-down ──
+# ── Holocron-facing routes: compat / app-usage / wind-down ───────────────
 # The panel never holds the bridge token; these proxy/assess server-side.
 
 _COMPAT_KNOWN_MODELS = frozenset(
     {"red", "blue", "blueplus", "purple", "purplese", "navy", "gold", "gse", "goldpro", "pse"})
-_COMPAT_CAPACITY = {"red": 1000}   # platform/*/Platform.js, verified on-box 2026-06-10
+_COMPAT_CAPACITY = {"red": 1000}   # platform/*/Platform.js
 _COMPAT_DEFAULT_CAPACITY = 3000
 
 
 async def handle_screen_compat(request):
     """GET /screen/compat — can the paired box enforce what Sanctum promises?
 
-    Mirrors sanctum-cli's assess_compat (keep the two in sync) + a qos check
+    Checks the model and its limits, and does the qos check that
     the Holocron wind-down control gates on. Always 200 with an honest
     verdict — the panel renders state, never an error wall.
     """
@@ -12782,10 +12689,10 @@ def _slowlane_target_macs(target):
 
 
 async def handle_screen_slowlane(request):
-    """POST /screen/slowlane — {"target": "jordan"|"shared"|"basement_tv",
+    """POST /screen/slowlane — {"target": "jordan"|"shared"|"living_room_tv",
                                 "mbit": 1-50, "duration_minutes": 1-480}
 
-    v4 Task 11 (spec P5): the manual slow lane. Throttles every MAC of the
+    The manual slow lane. Throttles every MAC of the
     target through the box QoS path (POST /host/<mac>/throttle {mbit,
     expire}) with a MANDATORY expiry — duration_minutes is required, the box
     TTL is authoritative and lifts the throttle even if this engine dies.
@@ -12885,11 +12792,10 @@ async def handle_screen_slowlane_clear(request):
     return web.json_response({"status": "slowlane_cleared", "target": target})
 
 
-# ── Honest coverage report (2026-06-15) ──────────────────────────────────
+# ── Honest coverage report ───────────────────────────────────────────────
 #
-# docs/ENFORCEMENT-MODEL.md promised a `/screen/coverage` endpoint: "reports
-# each personal device as `hard-pause` when enforced, `presence-only` when not"
-# — but it was never implemented, leaving the doc and the API out of contract.
+# docs/ENFORCEMENT-MODEL.md describes this route: it reports each personal
+# device as `hard-pause` when enforced and `presence-only` when not.
 # This is the read-only honesty surface a parent must consult BEFORE trusting a
 # curfew. It makes no bridge call and mutates nothing — it reads in-memory state
 # only, so a None ("UNKNOWN") last-verified-block is reported truthfully when a
@@ -13008,10 +12914,10 @@ async def handle_screen_coverage(request):
 
 async def handle_screen_flow(request):
     """GET /screen/flow — the one-glance aggregate behind Holocron's Screen
-    Flow hero (2026-07-05 flagship). Answers, in one payload and zero MACs:
+    Flow hero. Answers, in one payload and zero MACs:
     who is present -> awake -> on which screens -> what content group is
     flowing -> minutes remaining today -> when curfew lands (with wind-down
-    phase + homework state), plus the haus pulse (screens on, quiet state,
+    phase + homework state), plus the pulse of the home (screens on, quiet state,
     7-day rhythm). Read-only; same auth posture as the rest of /screen/*."""
     now = datetime.now()
     now_ts = time.time()
@@ -13105,7 +13011,7 @@ async def handle_screen_flow(request):
         # A screen counts as ON when content actually FLOWED through it in the
         # last 15 min — not when its MAC merely answers ARP. Apple TVs hold
         # network presence 24/7 while asleep; equating that with "screen on"
-        # would keep the haus permanently "awake" and the quiet state
+        # would keep the home permanently "awake" and the quiet state
         # unreachable. Network presence is still exposed as `online`.
         screens = []
         screens_on = 0
@@ -13124,7 +13030,7 @@ async def handle_screen_flow(request):
                 "blocked": key in _blocked_screens,
             })
 
-        # 7-day haus rhythm: total active minutes across all family devices,
+        # 7-day rhythm: total active minutes across all family devices,
         # one bucket per local day (oldest first). Powers the week sparkline.
         rhythm = []
         day_start = datetime(now.year, now.month, now.day)
@@ -13215,7 +13121,7 @@ def register_screen_routes(app):
     app.router.add_get("/screen/compat", handle_screen_compat)
     app.router.add_get("/screen/app-usage", handle_screen_app_usage)
     app.router.add_post("/screen/winddown", handle_screen_winddown)
-    # v4 Task 11: manual slow lane (QoS throttle with mandatory expiry)
+    # Manual slow lane (QoS throttle with mandatory expiry)
     app.router.add_post("/screen/slowlane", handle_screen_slowlane)
     app.router.add_delete("/screen/slowlane/{target}", handle_screen_slowlane_clear)
     app.router.add_post("/screen/override", handle_screen_override)
@@ -13227,7 +13133,7 @@ def register_screen_routes(app):
     app.router.add_get("/screen/report", handle_screen_report)
     # v4 auth hardening: mutation audit trail (rows written by the guard)
     app.router.add_get("/screen/audit", handle_screen_audit)
-    # v4 Task 8: device-agent surface (pairing/register/policy/beat)
+    # Device-agent surface (pairing/register/policy/beat)
     app.router.add_post("/screen/agent/pairing", handle_screen_agent_pairing)
     app.router.add_post("/screen/agent/register", handle_screen_agent_register)
     app.router.add_get("/screen/agent/policy", handle_screen_agent_policy)
@@ -13255,14 +13161,14 @@ def register_screen_routes(app):
     app.router.add_post("/screen/activity/steps", handle_screen_activity_steps)
     # Pillar (e): scoped read-only kid view of earned/remaining time
     app.router.add_get("/screen/limits", handle_screen_limits)
-    # Feature 8 (2026-05-25): write-side yaml mutation API for Holocron UI
+    # Write-side yaml mutation API for Holocron UI
     app.router.add_post("/screen/study-mode/{child}", handle_screen_study_mode)
     app.router.add_post("/screen/schedule/{target}", handle_screen_schedule_write)
-    # v4 Task 10: mirror registry — stamp a platform-native parental-control
+    # Mirror registry: stamp a platform-native parental-control
     # mirror against the target's current schedule hash.
     app.router.add_post("/screen/mirror/{target}", handle_screen_mirror_stamp)
     app.router.add_post("/screen/screens/{screen}/macs", handle_screen_macs)
-    # Feature 9 (2026-05-30): grandma-friendly add/remove device + holidays
+    # Feature 9: add or remove a device, and holidays
     app.router.add_post("/screen/devices/add", handle_screen_devices_add)
     app.router.add_delete("/screen/devices/{mac}", handle_screen_devices_remove)
     app.router.add_get("/screen/devices/classify", handle_screen_devices_classify)
@@ -13273,7 +13179,7 @@ def register_screen_routes(app):
     app.router.add_get("/", handle_pwa_index)
     app.router.add_get("/pwa/", handle_pwa_index)
     app.router.add_get("/pwa/{filename}", handle_pwa_file)
-    # v4 one-app UI (ui-one-app plan Task 6): built React app at /app/ —
+    # One-app UI: built React app at /app/ —
     # static with index fallback; NOT auth-gated (guard covers /screen/* only).
     app.router.add_get("/app", handle_app_index)
     app.router.add_get("/app/", handle_app_index)
@@ -13292,9 +13198,8 @@ LOOP_RESTART_DELAY_S = 60
 
 
 async def _supervise_screen_time_loop(app):
-    # Fail-LOUD supervisor (2026-08-08 incident): the loop died at _init_db
-    # under the wave-1 service user and the exception sat unretrieved in the
-    # bare task while the sibling HTTP coroutine kept /health green for 24h.
+    # Fail-LOUD supervisor: when the loop dies in a bare task, nobody sees the
+    # exception, and the sibling HTTP coroutine keeps /health green.
     # Every death gets a CRITICAL traceback and a restart after
     # LOOP_RESTART_DELAY_S; a persistent death-loop leaves the liveness
     # heartbeat stale, which external liveness probes watch.
@@ -13320,9 +13225,9 @@ def _psn_holiday_window(now=None):
     """Return (wake_min, curfew_min, use_weekend_limit) for PS5 on holidays/exam days.
 
     Sony PSN Family only holds a static Mon-Sun weekly schedule, so weekday
-    holidays stay locked until 16:00 with the 2h school daily cap unless
+    holidays keep the school-day hours and the school-day cap unless
     aligned for today. Sets ``use_weekend_limit=True`` on true school holiday
-    days off (mirroring Sony's 4h weekend cap) and ``False`` on exam days /
+    days off (the same cap as Sony's weekend) and ``False`` on exam days /
     ordinary nights. Returns None on school/regular weekend days, during study
     mode, or whenever a parent hold or manual screen block is active.
     """

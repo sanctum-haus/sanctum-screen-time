@@ -1,37 +1,33 @@
 #!/usr/bin/env python3
-"""Columbo member-identity pinning contracts (2026-08-09).
+"""Columbo member-identity pinning contracts.
 
-Scars pinned here:
+Rules pinned here:
 
-1. Phone pinning never worked. The mDNS-only pass required iOS to be awake
-   and advertising _companion-link during a 14s browse; a live probe saw 28
-   instances and not one iPhone/iPad, and the log read "NEVER SEEN" for every
-   phone key across 9,722 lines. sanctum-screen-time unions these pins into a
-   child's enforce set, so an empty book meant a rotated Private Wi-Fi Address
-   silently escaped curfew. fw_identity_pass pins from Firewalla's always-on
+1. mDNS alone cannot pin a phone: iOS must be awake and advertise
+   _companion-link while the browse runs. sanctum-screen-time unions these pins
+   into a child's enforce set, so with an empty book a rotated Private Wi-Fi
+   Address escapes the curfew. fw_identity_pass pins from Firewalla's always-on
    Bonjour/DHCP view instead.
 
-2. Bonjour names contaminate across devices here: the Basement Apple TV
-   broadcasts dhcpName AND bonjourName "Jordans-iPhone". Pinning it as
-   jordan_iphone would MAC-pause the HomeKit hub at curfew.
+2. Bonjour names contaminate across devices: a TV can broadcast the dhcpName
+   AND bonjourName of a phone. Pinning it as that phone would MAC-pause the TV,
+   and a HomeKit hub that runs on it, at curfew.
 
-3. `name`/`bname` are display labels, not identity — both read "Jordan's
-   iPhone" on the Lutron bridge and on a kitchen ESP sensor. Only dhcpName
-   and bonjourName may pin.
+3. `name`/`bname` are display labels, not identity: a light bridge or a sensor
+   can carry the name of a phone there. Only dhcpName and bonjourName may pin.
 
-4. The old dan_iphone regex `\\bdan.s.*iphone` could not match the
-   DHCP-sanitized "Dans-iPhone" the device actually broadcasts.
+4. A phone can broadcast the DHCP-sanitized name "Morgans-iPhone", so the
+   pattern must not ask for a sign between the name and the "s".
 
-Runs standalone: python3 test_phonebook_identity.py
+Runs standalone: python3 test_columbo_phonebook_identity.py
 """
 import importlib.util
 import os
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-# Canonical lives at ~/.sanctum/bin/columbo/phonebook.py; the byte-identical
-# mirror inside sanctum-screen-time is named deployed/columbo-phonebook.py.
-# Resolve either so this one test file is valid in both trees.
+# The module beside this file is named columbo-phonebook.py here and phonebook.py
+# where it is installed. Take the one that exists.
 _CANDIDATES = [os.path.join(_HERE, n)
                for n in ("phonebook.py", "columbo-phonebook.py")]
 _TARGET = next((p for p in _CANDIDATES if os.path.exists(p)), None)
@@ -65,14 +61,14 @@ def test_bare_rotation_pins_jordan_iphone():
     _no_protection()
     book = {}
     changed = pb.fw_identity_pass(book, [
-        _host("12:2f:e8:00:0a:10", dhcp="iPhone", bonjour="Jordans-iPhone"),
+        _host("02:00:00:00:0a:10", dhcp="iPhone", bonjour="Jordans-iPhone"),
     ])
-    assert book.get("jordan_iphone", {}).get("mac") == "12:2f:e8:00:0a:10", book
-    assert ("jordan_iphone", "12:2f:e8:00:0a:10", "Jordans-iPhone", "pin") in changed
+    assert book.get("jordan_iphone", {}).get("mac") == "02:00:00:00:0a:10", book
+    assert ("jordan_iphone", "02:00:00:00:0a:10", "Jordans-iPhone", "pin") in changed
 
 
 def test_apple_tv_broadcasting_jordans_iphone_is_refused():
-    """Contamination guard: the Basement Apple TV must never become a phone."""
+    """Contamination guard: a TV must never become a phone."""
     pb.member_protected_macs = lambda: {"aa:bb:cc:dd:ee:02"}
     book = {}
     pb.fw_identity_pass(book, [
@@ -83,11 +79,11 @@ def test_apple_tv_broadcasting_jordans_iphone_is_refused():
 
 
 def test_display_label_alone_never_pins():
-    """`name`/`bname` are untrusted — the Lutron bridge reads 'Jordan's iPhone'."""
+    """`name`/`bname` are untrusted: a light bridge can carry the name of a phone."""
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("ec:24:b8:00:0a:10", dhcp="Lutron-016672a4",
+        _host("00:00:00:00:0a:15", dhcp="Lutron-0a1b2c3d",
               bonjour="Lutron Status", name="Jordan's iPhone",
               bname="Jordan’s iPhone"),
     ])
@@ -95,15 +91,15 @@ def test_display_label_alone_never_pins():
 
 
 def test_esp_sensor_broadcasting_jordans_iphone_is_refused():
-    """THE first-live-run scar (2026-08-09): Kitchen 5 is an ESP sensor whose
-    bonjourName is literally "Jordan's iPhone" while dhcpName reads
-    "ESP_5A5E60". It is NOT a screen/shared device so member_protected_macs
+    """An ESP sensor can broadcast the bonjourName "Jordan's iPhone" while its
+    dhcpName reads "ESP_A1B2C3".
+    It is NOT a screen/shared device so member_protected_macs
     cannot catch it — dhcpName must overrule bonjourName."""
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("f4:cf:a2:00:0a:50", dhcp="ESP_5A5E60", bonjour="Jordan’s iPhone",
-              name="Kitchen 5", bname="Jordan’s iPhone"),
+        _host("f4:cf:a2:00:0a:50", dhcp="ESP_A1B2C3", bonjour="Jordan’s iPhone",
+              name="Sensor 5", bname="Jordan’s iPhone"),
     ])
     assert "jordan_iphone" not in book, (
         f"an ESP sensor was pinned as a phone — MAC-paused at curfew: {book}")
@@ -115,12 +111,12 @@ def test_real_phone_wins_over_fresher_contaminated_host():
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("f4:cf:a2:00:0a:50", dhcp="ESP_5A5E60", bonjour="Jordan’s iPhone",
+        _host("f4:cf:a2:00:0a:50", dhcp="ESP_A1B2C3", bonjour="Jordan’s iPhone",
               age_d=0),
-        _host("12:2f:e8:00:0a:10", dhcp="iPhone", bonjour="Jordans-iPhone",
+        _host("02:00:00:00:0a:10", dhcp="iPhone", bonjour="Jordans-iPhone",
               age_d=1),
     ])
-    assert book.get("jordan_iphone", {}).get("mac") == "12:2f:e8:00:0a:10", book
+    assert book.get("jordan_iphone", {}).get("mac") == "02:00:00:00:0a:10", book
 
 
 def test_dhcpless_idevice_still_pins_from_private_mac():
@@ -129,36 +125,37 @@ def test_dhcpless_idevice_still_pins_from_private_mac():
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("3a:41:70:00:0a:10", dhcp="", bonjour="Jordans-iPad"),
+        _host("02:00:00:00:0a:1b", dhcp="", bonjour="Jordans-iPad"),
     ])
-    assert book.get("jordan_ipad", {}).get("mac") == "3a:41:70:00:0a:10", book
+    assert book.get("jordan_ipad", {}).get("mac") == "02:00:00:00:0a:1b", book
 
 
 def test_dhcpless_vendor_oui_echo_is_refused():
     """...but a vendor-OUI box with no dhcpName echoing a phone name is not
-    a phone (8c:aa:b5 is an ESP advertising "Dan's iPad Pro M4")."""
+    a phone (an ESP board can advertise the name of an iPad)."""
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("8c:aa:b5:00:0a:10", dhcp="", bonjour="Dan’s iPad Pro M4"),
+        _host("8c:aa:b5:00:0a:10", dhcp="", bonjour="Morgan’s iPad Pro M4"),
     ])
-    assert "dan_ipad" not in book, f"vendor-OUI echo pinned as an iPad: {book}"
+    assert "morgan_ipad" not in book, f"vendor-OUI echo pinned as an iPad: {book}"
 
 
-def test_sanitized_possessive_pins_dan_iphone():
-    """Regression: '\\bdan.s.*iphone' could not match 'Dans-iPhone'."""
+def test_sanitized_possessive_pins_morgan_iphone():
+    """Regression: '\\bmorgan.s.*iphone' could not match 'Morgans-iPhone'."""
     _no_protection()
     book = {}
-    pb.fw_identity_pass(book, [_host("aa:bb:cc:dd:ee:01", bonjour="Dans-iPhone")])
-    assert book.get("dan_iphone", {}).get("mac") == "aa:bb:cc:dd:ee:01", book
+    pb.fw_identity_pass(book, [_host("aa:bb:cc:dd:ee:01", bonjour="Morgans-iPhone")])
+    assert book.get("morgan_iphone", {}).get("mac") == "aa:bb:cc:dd:ee:01", book
 
 
-def test_jordan_name_does_not_pin_dan():
-    """`\\b` on the bare-dan patterns: 'Jordans-iPhone' is not Dan's."""
+def test_a_name_inside_a_longer_word_does_not_pin():
+    """A phone goes to its own owner and to nobody else."""
     _no_protection()
     book = {}
-    pb.fw_identity_pass(book, [_host("aa:bb:cc:dd:ee:02", bonjour="Jordans-iPhone")])
-    assert "dan_iphone" not in book, f"jordan's phone pinned as dan's: {book}"
+    pb.fw_identity_pass(book, [_host("aa:bb:cc:dd:ee:02", bonjour="Jordans-iPhone"),
+                               _host("aa:bb:cc:dd:ee:03", bonjour="Glenmorgans-iPhone")])
+    assert "morgan_iphone" not in book, f"a longer name pinned as morgan's: {book}"
     assert book.get("jordan_iphone", {}).get("mac") == "aa:bb:cc:dd:ee:02"
 
 
@@ -216,50 +213,49 @@ def test_fw_unreachable_changes_nothing():
     assert pb.fw_pool(book, {}, None) is None, "pool must keep previous state"
 
 
-def test_rotated_macbook_pro_pins_dan_macbook():
-    """2026-10-22 scar: Dan's MBP rotated to private MAC be:42:e0:00:0a:10
-    (dhcpName 'Mac', bonjourName 'Dans-MacBook-Pro-M4-Max-128GB') and was
-    auto-paused during curfew because phonebook only tracked iPhone/iPad."""
+def test_rotated_macbook_pro_pins_morgan_macbook():
+    """A laptop on a private MAC (dhcpName 'Mac') pins by its bonjourName.
+    Without the pin, the curfew would stop it as an unknown device."""
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("be:42:e0:00:0a:10", dhcp="Mac",
-              bonjour="Dans-MacBook-Pro-M4-Max-128GB"),
+        _host("02:00:00:00:0a:15", dhcp="Mac",
+              bonjour="Morgans-MacBook-Pro"),
     ])
-    assert book.get("dan_macbook", {}).get("mac") == "be:42:e0:00:0a:10", book
+    assert book.get("morgan_macbook", {}).get("mac") == "02:00:00:00:0a:15", book
 
 
-def test_esp_sensor_broadcasting_dans_macbook_is_refused():
-    """ESP_307EA0 echoing a MacBook bonjourName must never pin as a MacBook."""
+def test_esp_sensor_broadcasting_morgans_macbook_is_refused():
+    """An ESP board that echoes a MacBook bonjourName must never pin as a MacBook."""
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("40:f5:20:00:0a:10", dhcp="ESP_307EA0",
-              bonjour="Dans-MacBook-Pro-M4-Max-128GB"),
+        _host("40:f5:20:00:0a:10", dhcp="ESP_A1B2C3",
+              bonjour="Morgans-MacBook-Pro"),
     ])
-    assert "dan_macbook" not in book, book
+    assert "morgan_macbook" not in book, book
 
 
-def test_jordans_macbook_air_pins_jordan_not_dan():
-    """Jordans-Macbook-Air pins jordan_macbook and never dan_macbook."""
+def test_jordans_macbook_air_pins_jordan_not_morgan():
+    """Jordans-Macbook-Air pins jordan_macbook and never morgan_macbook."""
     _no_protection()
     book = {}
     pb.fw_identity_pass(book, [
-        _host("0a:47:4c:00:0a:10", dhcp="Mac", bonjour="Jordans-Macbook-Air"),
+        _host("02:00:00:00:0a:1c", dhcp="Mac", bonjour="Jordans-Macbook-Air"),
     ])
-    assert book.get("jordan_macbook", {}).get("mac") == "0a:47:4c:00:0a:10", book
-    assert "dan_macbook" not in book, book
+    assert book.get("jordan_macbook", {}).get("mac") == "02:00:00:00:0a:1c", book
+    assert "morgan_macbook" not in book, book
 
 
 def test_env_with_sbin_guarantees_arp_and_route_reachability():
-    """2026-11-13 scar: stripped launchd PATH crashed a secondary node on 'arp' and broke route."""
+    """launchd gives a short PATH; `arp` and `route` must still be found."""
     env = pb._env_with_sbin({"PATH": "/opt/homebrew/bin:/usr/bin:/bin"})
     parts = env["PATH"].split(":")
     assert "/usr/sbin" in parts and "/sbin" in parts, env["PATH"]
 
 
 def test_reexec_venv_is_loop_safe_and_selects_executable_venv():
-    """2026-11-13 scar: /opt/homebrew/bin/python3 lost zeroconf on bump to 3.15.2."""
+    """A Homebrew python3 can lose zeroconf when its version changes."""
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         fake_py = os.path.join(d, "python")
@@ -298,18 +294,18 @@ def test_persist_mdns_seen_atomic_and_prunes_stale():
                                   "last_seen": now - 20 * 86400}
         }}, open(p, "w"))
         orig_mac = pb.mac_for_ip
-        pb.mac_for_ip = lambda ip: "e6:38:46:00:0a:10" if ip == "192.0.2.101" else None
-        pb._LAST_MDNS_META = {"Lucas's iPhone": "iPhone17,1"}
+        pb.mac_for_ip = lambda ip: "02:00:00:00:0a:1d" if ip == "192.0.2.101" else None
+        pb._LAST_MDNS_META = {"Guest iPhone": "iPhone17,1"}
         try:
-            res = pb.persist_mdns_seen({"Lucas's iPhone": "192.0.2.101"}, path=p, now=now)
+            res = pb.persist_mdns_seen({"Guest iPhone": "192.0.2.101"}, path=p, now=now)
         finally:
             pb.mac_for_ip = orig_mac
             pb._LAST_MDNS_META = {}
-        assert res == {"192.0.2.101": "e6:38:46:00:0a:10"}, res
+        assert res == {"192.0.2.101": "02:00:00:00:0a:1d"}, res
         doc = json.load(open(p))
         assert "aa:bb:cc:00:0a:a8" not in doc["hosts"], doc
-        assert doc["hosts"]["e6:38:46:00:0a:10"]["instance"] == "Lucas's iPhone"
-        assert doc["hosts"]["e6:38:46:00:0a:10"]["model"] == "iPhone17,1"
+        assert doc["hosts"]["02:00:00:00:0a:1d"]["instance"] == "Guest iPhone"
+        assert doc["hosts"]["02:00:00:00:0a:1d"]["model"] == "iPhone17,1"
         assert stat.S_IMODE(os.stat(p).st_mode) == 0o664
 
 
@@ -328,9 +324,9 @@ def test_trim_log_bounds_in_place():
 
 
 def test_ifscope_arp_an_and_home_subnet_preference():
-    """2026-11-13 scar: dual-NIC haus stores ARP as `ifscope` (`arp -n <ip>`
-    says `-- no entry`, breaking every mDNS pin since 2026-08), and multi-homed
-    MBP advertises WireGuard 10.0.5.2 ahead of LAN 192.0.2.126."""
+    """A Mac with two network cards stores ARP as `ifscope` (`arp -n <ip>` says
+    `-- no entry`), and a Mac on a VPN can advertise its VPN address ahead of its
+    LAN address."""
     assert pb._pick_best_lan_v4(["0.0.0.0", "127.0.0.1", "169.254.1.2"]) is None
     old_sub = os.environ.get("SANCTUM_LAN_SUBNET"); os.environ["SANCTUM_LAN_SUBNET"] = "192.0.2.0/24"
     try:
@@ -340,7 +336,7 @@ def test_ifscope_arp_an_and_home_subnet_preference():
         else: os.environ["SANCTUM_LAN_SUBNET"] = old_sub
     arp_an = (
         "? (192.0.2.202) at a8:51:ab:00:0a:10 on en1 ifscope [ethernet]\n"
-        "? (192.0.2.114) at a:47:4c:0:a:10 on en1 ifscope [ethernet]\n"
+        "? (192.0.2.114) at 2:0:0:0:a:1c on en1 ifscope [ethernet]\n"
     )
     class R:
         def __init__(self, out):
@@ -348,7 +344,7 @@ def test_ifscope_arp_an_and_home_subnet_preference():
     orig = pb.sh
     pb.sh = lambda cmd, **_k: R(arp_an) if cmd == ["arp", "-an"] else R("192.0.2.114 -- no entry\n")
     try:
-        assert pb.mac_for_ip("192.0.2.114") == "0a:47:4c:00:0a:10"
+        assert pb.mac_for_ip("192.0.2.114") == "02:00:00:00:0a:1c"
     finally:
         pb.sh = orig
 

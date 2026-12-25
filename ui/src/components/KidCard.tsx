@@ -1,5 +1,5 @@
 /*
- * KidCard — one child on the Home screen (plan Task 3): status dot
+ * KidCard — one child on the Home screen: status dot
  * (ok/warn/bad from blocked/winddown state), time remaining until curfew,
  * budget bar if configured, next-event line, quick actions.
  *

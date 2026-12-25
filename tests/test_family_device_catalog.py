@@ -1,4 +1,4 @@
-"""Family-device recognition catalog (2026-07-18): OUI + hostname coverage
+"""Family-device recognition catalog: OUI + hostname coverage
 for the devices a normal family owns, and the 'tv' category's parity with
 gaming/streaming in the auto-assign path."""
 import re
@@ -38,18 +38,17 @@ def test_oui_catalog(oui_config, mac, expect_cat, expect_mfr):
 
 @pytest.mark.parametrize("hostname,expect_cat", [
     ("XboxOne", "gaming"),
-    ("PS5-FE3A2A", "gaming"),
+    ("PS5-A1B2C3", "gaming"),
     ("steamdeck", "gaming"),
-    ("amazon-8e4059421", "streaming"),
+    ("amazon-1a2b3c4d5", "streaming"),
     ("Chromecast-Kitchen", "streaming"),
     ("LGwebOSTV", "tv"),
     ("hisense-bedroom", "tv"),
     ("Quest3-jordan", "vr"),
     # "RealityDevice" is Apple Vision Pro's DEFAULT name, not a Meta Quest.
-    # Classifying it "vr" once enrolled the haus AVP — a parent's device —
-    # under the wrong mental model (2026-08-04), so _classify_mac deliberately
-    # excludes it from the quest/oculus/vive branch and returns apple_device.
-    # This expectation predated that decision.
+    # "vr" would put a parent's headset under the rules for game headsets, so
+    # _classify_mac excludes it from the quest/oculus/vive branch and returns
+    # apple_device.
     ("RealityDevice", "apple_device"),
     ("LAPTOP-ROGStrix", "computer"),
     ("Taylors-iPad", "apple_device"),
@@ -65,7 +64,7 @@ def test_tv_included_in_auto_assign_source():
 
     Was a count of a repeated source literal; that broke the moment the gate
     was hoisted into a single `_screen_class` variable feeding all three
-    discovery branches (NIC-sibling adoption, 2026-07-25) — a refactor that
+    discovery branches (NIC-sibling adoption) — a refactor that
     strengthened the very invariant the test guards. Assert the gate itself
     instead: whatever spelling it uses, every self-streaming category must be
     in it and no personal-device category may be."""

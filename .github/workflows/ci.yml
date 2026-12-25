@@ -65,6 +65,43 @@ jobs:
           pytest -q --cov=holds --cov=budgets --cov-report=term-missing
           --cov-fail-under=90 tests/test_holds.py tests/test_budgets.py
 
+  bridge:
+    name: Firewall Bridge Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Run the bridge's Node tests
+        run: node --test --test-timeout=60000 tests/*.mjs tests/*.js
+
+  web-app:
+    name: Web App Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   windows-agent:
     name: Windows Agent
     runs-on: windows-latest

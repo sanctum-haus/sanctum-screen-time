@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
 // same wiring the Playwright smoke and docs-shots pipelines use.
 const DEMO_API = process.env.DEMO_API ?? 'http://127.0.0.1:8484';
 
-// Served by Force Flow at /app/ (legacy /pwa/ untouched — plan Global Constraints).
+// Served by Force Flow at /app/ (the older pages at /pwa/ stay).
 export default defineConfig({
   base: '/app/',
   plugins: [react()],

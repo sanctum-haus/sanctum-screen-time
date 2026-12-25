@@ -135,8 +135,7 @@ def _seed(stt, category, minutes, mac="AA:BB:CC:DD:EE:01"):
         # put most buckets in YESTERDAY during the first hour of a new day, so
         # the daily aggregation (activity/aggregator.py: minute_bucket >= local
         # midnight, no upper bound) saw almost nothing and this suite went red
-        # every night between 00:00 and ~01:00 — which blocks the deploy gate
-        # that runs it. Found 2026-09-13 00:05 by exactly that refusal.
+        # every night between 00:00 and ~01:00.
         base = int(datetime.now().replace(hour=0, minute=0, second=0,
                                           microsecond=0).timestamp() // 60)
         rows = [(base + i, mac, category, 60, 0, 0, "test") for i in range(minutes)]
@@ -169,9 +168,9 @@ async def test_limits_kid_token_scopes_to_own_member(patched_module):
     stt._config["family"]["jordan"]["limits_token"] = "kid-secret-tok"
     stt._config["family"]["jordan"]["activity_limits"] = {
         "social": {"daily_minutes": 60, "hard_stop_at": 60}}
-    # A kid token that tries to spoof ?member=dan must still resolve to jordan.
+    # A kid token that tries to spoof ?member=morgan must still resolve to jordan.
     req = _Req(headers={"Authorization": "Bearer kid-secret-tok"},
-               query={"member": "dan"})
+               query={"member": "morgan"})
     resp = await stt.handle_screen_limits(req)
     body = json.loads(resp.text)
     assert body["member"] == "jordan"  # spoofed query ignored

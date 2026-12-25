@@ -9,15 +9,15 @@ def _child():
     return {
         "role": "child",
         "schedule": {
-            "weekday": {"wake": "16:00", "curfew": "21:30"},
-            "friday": {"wake": "16:00", "curfew": "23:00"},
-            "saturday": {"wake": "10:00", "curfew": "23:00"},
-            "sunday": {"wake": "10:00", "curfew": "21:30"},
-            "weekend": {"wake": "10:00", "curfew": "22:30"},
-            "holiday": {"wake": "09:00", "curfew": "23:00"},
+            "weekday": {"wake": "15:30", "curfew": "20:30"},
+            "friday": {"wake": "15:30", "curfew": "22:00"},
+            "saturday": {"wake": "09:30", "curfew": "22:00"},
+            "sunday": {"wake": "09:30", "curfew": "20:30"},
+            "weekend": {"wake": "08:30", "curfew": "22:15"},
+            "holiday": {"wake": "08:30", "curfew": "22:15"},
             "study_mode": {
                 "enabled": False,
-                "until": "2026-06-25",
+                "until": "2026-06-12",
                 "wake": "07:00",
                 "curfew": "20:00",
             },
@@ -25,11 +25,11 @@ def _child():
     }
 
 
-def test_friday_afternoon_is_closed_until_sixteen():
+def test_friday_afternoon_is_closed_until_the_wake():
     now = datetime(2026, 11, 27, 15, 0)
     row = hs.decide(_child(), now)
     assert row["layer"] == "friday"
-    assert (row["wake"], row["curfew"]) == ("16:00", "23:00")
+    assert (row["wake"], row["curfew"]) == ("15:30", "22:00")
     assert row["blocked"] is True
     assert row["because"] == "friday"
 
@@ -40,7 +40,7 @@ def test_an_until_clock_opens_without_changing_the_standing_layer():
     assert row["blocked"] is False
     assert row["because"] == "until"
     assert row["layer"] == "friday"
-    assert row["curfew"] == "23:00"
+    assert row["curfew"] == "22:00"
 
 
 def test_study_mode_beats_friday_and_a_date_object_expires():
@@ -57,7 +57,7 @@ def test_study_mode_beats_friday_and_a_date_object_expires():
 def test_holiday_night_beats_a_named_day():
     now = datetime(2026, 11, 27, 18, 0)
     curfew, wake, layer = hs.effective_schedule(_child(), now, holiday_night=True)
-    assert (curfew, wake, layer) == ("23:00", "09:00", "holiday")
+    assert (curfew, wake, layer) == ("22:15", "08:30", "holiday")
 
 
 def test_unquoted_yaml_clock_still_parses():

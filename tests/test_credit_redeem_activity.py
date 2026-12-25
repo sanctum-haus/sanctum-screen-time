@@ -1,7 +1,7 @@
 """E2E: earn -> redeem must clear the content-aware activity hard-stop AND
 unblock the kid's PERSONAL devices.
 
-Bug (council UX): handle_credit_redeem lifted only _overrides['shared'] and
+Bug: handle_credit_redeem lifted only _overrides['shared'] and
 unblocked the SHARED devices — it never touched the per-MAC activity-category
 hard-stop that _activity_on_hard_stop placed on the kid's PERSONAL devices when
 they hit a content cap (e.g. 60 min social). So a kid who hit a content cap,
@@ -21,7 +21,7 @@ threshold logic + REAL sqlite, with content-aware enforcement turned ON:
     -> re-run the evaluator: assert NO re-block (the cap EXTENSION holds, so the
        still-over-pre-cap kid is not immediately re-stopped).
 
-Contracts-at-the-Boundary: the ONLY mocks are _block_services / _unblock_services
+The ONLY mocks are _block_services / _unblock_services
 (the actuation calls that would hit the live Firewalla) and the parent/Sonos
 notifiers. Everything between the credit endpoint and those calls — the override,
 the bonus/cap-extension, the hard-stop bookkeeping, the threshold evaluation, the
@@ -61,8 +61,7 @@ def _seed_social_minutes(st, minutes):
         # put most buckets in YESTERDAY during the first hour of a new day, so
         # the daily aggregation (activity/aggregator.py: minute_bucket >= local
         # midnight, no upper bound) saw almost nothing and this suite went red
-        # every night between 00:00 and ~01:00 — which blocks the deploy gate
-        # that runs it. Found 2026-09-13 00:05 by exactly that refusal.
+        # every night between 00:00 and ~01:00.
         base = int(datetime.now().replace(hour=0, minute=0, second=0,
                                           microsecond=0).timestamp() // 60)
         rows = [(base + i, "AA:BB:CC:DD:EE:01", "tiktok", 60, 0, 0, "test")
@@ -100,7 +99,7 @@ def _install_actuation_spies(st, monkeypatch):
 
 async def _earn_and_redeem(st, minutes, payload_extra=None):
     grant = await st.handle_credit_grant(_FakeJsonReq(
-        {"target": "jordan", "reason": "chores", "minutes": minutes, "granted_by": "dan"}))
+        {"target": "jordan", "reason": "chores", "minutes": minutes, "granted_by": "morgan"}))
     assert grant.status == 200, grant.text
     payload = {"target": "jordan", "minutes": minutes}
     if payload_extra:
@@ -189,7 +188,7 @@ async def test_redeem_with_explicit_category_lifts_only_that_group(patched_modul
         db.execute(
             "INSERT INTO credits (timestamp, member, reason, minutes, granted_by) "
             "VALUES (?,?,?,?,?)",
-            (datetime.now().isoformat(), "jordan", "chores", 30, "dan"))
+            (datetime.now().isoformat(), "jordan", "chores", 30, "morgan"))
         db.commit()
     finally:
         db.close()

@@ -11,9 +11,8 @@ the MSP REST API. This test asserts the actual contract pilots will rely on:
   → every host has mac + name (or hostname)
   → count >= 1 (household has at least one device)
 
-If this test fails, the bridge is silently broken from a pilot UX standpoint
-even if /health reports sdkReady — pilots cannot enforce schedules without
-real host data flowing.
+If this test fails, the bridge is broken, also when /health reports sdkReady:
+without the real list of devices nobody can enforce a schedule.
 
 Uses stdlib urllib (no new test deps).
 """

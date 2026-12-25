@@ -40,7 +40,7 @@ private final class DeliveryBox: @unchecked Sendable {
 /// 1. Verifies HMAC-SHA256 using the Keychain `agentToken` (rejects forged/stale pushes).
 /// 2. Immediately applies or clears `ManagedSettingsStore` shields.
 /// 3. Installs a local `DeviceActivityCenter` expiry schedule (fail-safe expiry invariant:
-///    never an indefinite lockout if haus goes dark).
+///    never an indefinite lockout if the Mac goes dark).
 /// 4. Posts a bounded confirmation beat with `push_id` and `source: "push_ext"`
 ///    so `GET /screen/apple` reaches `confirmed` (closed-loop canary invariant).
 final class NotificationService: UNNotificationServiceExtension {

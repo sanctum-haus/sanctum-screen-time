@@ -170,7 +170,7 @@ export function StudyModeCard({ child, status, initial, targetedScreens }: Study
             <p className="mt-0.5 text-xs text-gray-500">
               {form.enabled
                 ? `Active until ${formatUntil(form.until || null)} · ${computedTargets.length} screen${computedTargets.length === 1 ? '' : 's'} affected`
-                : 'Highest-precedence override for the end-of-school crunch.'}
+                : 'Stricter hours for an exam period. They win over every other schedule.'}
             </p>
           </div>
         </div>

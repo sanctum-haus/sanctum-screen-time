@@ -24,16 +24,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # production. Any code still running then — a background enforcement task
 # outliving its fixture, a lazily-triggered reload — would write the real file.
 #
-# That hole was harmless while _load_config() was read-only. It stopped being
-# theoretical on 2026-07-26, when _load_config() gained a write side-effect (the
-# shared/screen reconciler): the suite now has a code path that rewrites
-# whatever DEVICES_PATH points at, merely by loading config.
-#
-# NOTE ON EVIDENCE: a bisect did flag three modules as mutating the live file,
-# but that run was CONFOUNDED — an unidentified external writer was reconciling
-# devices.yaml every few seconds during the same window, and the flagged set
-# changed between runs. So this guard is defense-in-depth against a real and
-# reachable hazard, NOT a fix for a proven test-suite bug. Do not cite it as one.
+# _load_config() can write (the shared/screen reconciler): the suite has a code
+# path that rewrites whatever DEVICES_PATH points at, merely by loading config.
 #
 # Rebind ONCE at import, before collection, with no teardown to restore: within
 # a test session the production path is simply never the value of DEVICES_PATH.
@@ -56,16 +48,11 @@ def _registry_stays_sandboxed():
         "test repointed DEVICES_PATH at the live family registry"
 
 
-# ── the live tree is off-limits to the engine's state writer (2026-12-13) ────
-# _DRIFT_STATE_PATH was never repointed. Every test that ran the reconciler
-# (_reconcile_non_screens saves the drift episodes) wrote the LIVE
-# ~/.sanctum/force-flow/drift_state.json as dan, mode 0600. deploy-screen-time.sh
-# runs this suite as dan and then restarts the daemon, which runs as sanctum and
-# could no longer read its own file: 8 "_drift_state_load: [Errno 13] Permission
-# denied" warnings in /var/log/sanctum/force-flow.stderr.log, 2026-11-30 to
-# 2026-12-11, and the drift episodes were lost each time. Had the file been
-# readable, the daemon would have loaded the tests' own episodes as real ones.
-# Runbook PQC-NSA-PP-26-4956, S-20 side finding.
+# ── the live tree is off-limits to the engine's state writer ─────────────────
+# A test that runs the reconciler (_reconcile_non_screens) saves the drift
+# episodes. Without this guard it would write them into the real
+# ~/.sanctum/force-flow/drift_state.json. The daemon would then read the
+# episodes of a test, or fail on a file that another user owns.
 #
 # Two parts. The path is rebound once at import, like DEVICES_PATH above. And
 # _atomic_write_text, the writer of drift_state.json, devices.yaml and
@@ -140,7 +127,7 @@ def sample_config():
                     ],
                 },
             },
-            "dan": {
+            "morgan": {
                 "role": "parent",
                 "phone_mac": "BB:CC:DD:00:0A:30",
                 "personal_devices": [],
@@ -263,11 +250,11 @@ def patched_module(tmp_config_dir, tmp_db):
     st.HOLIDAYS_PATH = tmp_config_dir / "holidays.yaml"
     st.DB_PATH = tmp_db
     st.PWA_DIR = tmp_config_dir / "pwa"
-    # v4 one-app UI (2026-07-17, Task 12): point the dist dir at a tmp path
+    # The one-app UI: point the dist dir at a tmp path
     # that does NOT exist — the default test posture is "not deployed", and
     # a real ~/.sanctum/screen-time/ui-dist must never leak into tests.
     st.UI_DIST_DIR = tmp_config_dir / "ui-dist"
-    # Self-advertised identity guard (2026-09-27): the live Columbo oracle must
+    # Self-advertised identity guard: the live Columbo oracle must
     # never leak in. Absent by default = the guard is blind and adoption behaves
     # as before; tests that exercise the guard write this file themselves.
     st.FW_IDENTITY_PATH = tmp_config_dir / "fw-identity.json"
@@ -304,52 +291,52 @@ def patched_module(tmp_config_dir, tmp_db):
     st._activity_divided_events = {}
     st._activity_divided_episode = {}
     st._activity_hard_stopped = {}
-    # Content-aware activity caps (2026-06-27): reset the lazily-built connector
+    # Content-aware activity caps: reset the lazily-built connector
     # list + the shadow-mode once-per-day bookkeeping so a connector/state built
     # in one test can't leak into the next.
     st._activity_connectors = None
     st._activity_shadow_stopped = {}
-    # Redeemed-credit per-category cap bonuses (2026-06-27): reset so a bonus
+    # Redeemed-credit per-category cap bonuses: reset so a bonus
     # written by a redeem test can't leak a raised cap into the next test.
     st._activity_bonus_minutes = {}
-    # Pillars slice (2026-06-27): shadow earn + anti-binge bookkeeping —
+    # Shadow earn + anti-binge bookkeeping —
     # reset so a would-grant / binge level logged in one test cannot leak.
     st._activity_earn_shadow = {}
     st._activity_binge_shadow = {}
-    # v4 budgets (2026-07-17): once-per-logical-day shadow marker — reset so
+    # Budgets: once-per-logical-day shadow marker — reset so
     # an "exhausted" logged in one test can't suppress the marker in the next.
     st._budget_shadow_logged = {}
-    # v4 auth hardening (2026-07-17, Task 7): failed-auth rate limiter — reset
+    # Failed-auth rate limiter — reset
     # so a lockout tripped in one test can't 429 an unrelated test's requests,
     # and stale failure windows can't order-couple.
     st._auth_fail_log = {}
     st._auth_lockouts = {}
-    # v4 agent API (2026-07-17, Task 8): in-flight single-use pairing codes —
+    # Agent API: in-flight single-use pairing codes —
     # reset so a code minted in one test can't be redeemed (or counted) in the
     # next. agent_devices rows live in the per-test tmp DB and need no reset.
     st._agent_pairing_codes = {}
-    # v4 mirror registry (2026-07-17, Task 10): per-target schedule hashes —
+    # Mirror registry: per-target schedule hashes —
     # repopulated by _load_config below, but reset explicitly so a hash from a
     # previous test's config can never leak a false stale/fresh verdict.
     st._schedule_hashes = {}
-    # v4 slow lane (2026-07-17, Task 11): in-memory mirror of live box-side
+    # Slow lane: in-memory mirror of live box-side
     # throttles (box TTL authoritative) — reset so a throttle recorded in one
     # test can't surface in another test's /screen/status.
     st._slowlane = {}
-    # Bridge circuit breaker (2026-05-30) — reset so an open breaker left by a
+    # Bridge circuit breaker: reset so an open breaker left by a
     # bridge-failure test doesn't make _reconcile_screens early-return (skipping
     # all escalation) in the next test. Same order-coupling guard as above.
     st._bridge_cb = {"consecutive_failures": 0, "open_until": 0.0,
                      "opened_at": 0.0, "alerted": False}
     st.CB_OPEN_SECONDS = st._CB_OPEN_SECONDS_DEFAULT
-    # Content-feed breaker (council fix 2026-06-27) — isolated from _bridge_cb.
+    # Content-feed breaker — isolated from _bridge_cb.
     # Reset so an open feed breaker / stale stamp from one test can't leak into
     # the next (same order-coupling guard as the enforcement breaker above).
     st._feed_cb = {"consecutive_failures": 0, "open_until": 0.0,
                    "opened_at": 0.0, "alerted": False}
     st._feed_last_success_ts = 0.0
     st.FEED_CB_OPEN_SECONDS = st._FEED_CB_OPEN_SECONDS_DEFAULT
-    # Shared HTTP session (2026-07-17): the module-global survives across
+    # Shared HTTP session: the module-global survives across
     # per-test event loops, and .closed stays False after its owning loop
     # dies — a later test would silently reuse a dead-loop session. Drop it;
     # the next _shared_session() use lazily re-creates it on the live loop.

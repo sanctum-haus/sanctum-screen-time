@@ -5,8 +5,8 @@ so every /screen/* curfew-control route was open to anything the engine read as
 a local caller — which included a kid's phone on the home Wi-Fi.
 
 TODAY: force_flow binds 127.0.0.1:4077 only, and off-box callers arrive through
-a proxy that terminates on that loopback (Tailscale Serve on :4077, the
-pq-terminator on :4078). A loopback socket peer is therefore no longer proof of
+a proxy that terminates on that loopback (for example Tailscale Serve). A
+loopback socket peer is therefore no longer proof of
 an on-box caller, so this gate requires a GENUINE on-box caller or the parent
 control token, and a loopback peer carrying a forwarding header counts as
 remote. Fail-closed: no token configured means no remote access at all.
@@ -48,7 +48,7 @@ class TestIsLoopbackPeer:
 class TestSelfIpExemption:
     """A process ON this box may call force-flow via the host's own LAN/TS/bridge
     IP (not 127.0.0.1) — e.g. a cron/sentinel using the resolver, or after a
-    Bell<->Orbi switch. That source IP is self and must be exempt; an off-box
+    change of network. That source IP is self and must be exempt; an off-box
     peer can't forge the host's own IP as its TCP source."""
 
     def test_self_lan_ip_is_exempt(self, monkeypatch):

@@ -1,4 +1,4 @@
-//! Sanctum Screen Time v4 — Windows agent binary (plan Task 4).
+//! Sanctum Screen Time v4: Windows agent binary.
 //!
 //! The 60s poll/beat loop: fetch policy → decide (pure state machine) →
 //! enforce through the [`Enforcer`] trait → beat with accumulated active
@@ -6,7 +6,7 @@
 //! unit-tested on any host); this file only wires the platform pieces
 //! together, so nothing here needs Windows to validate.
 //!
-//! Fail-safe shape (plan Global Constraints):
+//! Fail-safe shape:
 //! - fetch failure ⇒ keep the last known policy; `policy::decide` degrades
 //!   to `Release` once it is 24h stale — a dead engine never bricks the PC.
 //! - beat failure ⇒ active minutes stay pending and ride the next success.

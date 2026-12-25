@@ -1,5 +1,5 @@
 /*
- * Playwright config for the docs screenshot pipeline (plan Task 8).
+ * Playwright config for the docs screenshot pipeline.
  * Run: npm run docs:shots   (from ui/)
  *
  * Same wiring as the e2e smoke config — built app via `vite preview` at

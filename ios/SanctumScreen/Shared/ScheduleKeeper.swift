@@ -43,7 +43,7 @@ enum ScheduleKeeper {
         }
 
         // 2. One-shot hold expiry schedule (fail-safe expiry invariant: always lifts
-        //    offline at holdExpiresAt even if haus is unreachable).
+        //    offline at holdExpiresAt even if the Mac is unreachable).
         if let holdExp = AgentStore.holdExpiresAt, holdExp > now {
             if installOneShot(
                 name: .sanctumHold,
