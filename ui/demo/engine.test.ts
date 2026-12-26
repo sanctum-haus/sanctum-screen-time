@@ -1,0 +1,95 @@
+/*
+ * The demo engine gives the same answers as the real one.
+ *
+ * The real engine recorded one evening in ../contract/engine.json. This test
+ * plays it again on the demo, request by request, until the recorded clock
+ * moves on. An answer that differs in one value is red.
+ */
+
+import { describe, expect, it } from 'vitest';
+import recorded from '../contract/engine.json' with { type: 'json' };
+import { answer, devicesFor, makeDemoState } from './engine';
+
+interface Exchange {
+  method: string;
+  path: string;
+  body?: unknown;
+  setup?: { refuses?: string[]; slow_lane?: boolean; clock?: string };
+  status: number;
+  reply: unknown;
+}
+
+const evening = Object.entries(recorded.exchanges as unknown as Record<string, Exchange>);
+const clockMoves = evening.findIndex(([, exchange]) => exchange.setup?.clock !== undefined);
+const played = evening.slice(0, clockMoves);
+
+/** As it goes over the network, without the engine's own checksum. */
+function wire(reply: unknown): unknown {
+  return JSON.parse(JSON.stringify(reply, (key, value) => (key === 'schedule_hash' ? 'x' : value)));
+}
+
+describe('the recorded evening, played on the demo', () => {
+  const state = makeDemoState();
+
+  it('covers the evening until the curfew', () => {
+    expect(played.length).toBeGreaterThan(55);
+  });
+
+  it.each(played)('%s', (_name, exchange) => {
+    state.refuses = new Set(exchange.setup?.refuses);
+    state.slowLane = exchange.setup?.slow_lane ?? true;
+    const got = answer(state, exchange.method, exchange.path, exchange.body ?? null);
+    expect(got.http).toBe(exchange.status);
+    expect(wire(got.body)).toStrictEqual(wire(exchange.reply));
+  });
+});
+
+describe('what the recorded evening does not show', () => {
+  const post = (path: string, body: unknown, state = makeDemoState()) => answer(state, 'POST', path, body);
+
+  it('refuses a stranger in a pause, with the words of the engine', () => {
+    expect(post('/screen/pause', { who: ['papa'], duration_minutes: 5 })).toEqual({
+      http: 400,
+      body: { error: 'not child members: papa (only role: child members can be paused)' },
+    });
+  });
+
+  it.each([
+    ['/screen/pause', { who: 'kids', until: 'noon' }, 'until must be "wake"'],
+    ['/screen/pause', { who: 'kids', duration_minutes: 1441 }, 'duration_minutes must be 1-1440'],
+    ['/screen/pause', { who: 'kids', duration_minutes: 'x' }, 'duration_minutes must be an integer'],
+    ['/screen/override', { target: 'Alex', minutes: 5, until: '23:00' }, 'pass minutes or until, not both'],
+    ['/screen/homework', { target: 'Alex', action: 'x' }, 'action must be start or stop'],
+    ['/screen/mirror/Alex', { platform: ' ' }, 'platform required (non-empty string)'],
+    ['/screen/block', { target: 'nobody' }, 'Unknown target: nobody'],
+  ])('POST %s %o is refused', (path, body, error) => {
+    expect(post(path, body)).toEqual({ http: 400, body: { error } });
+  });
+
+  it('a Friday of its own replaces the weekend, and Saturday follows the weekend', () => {
+    const state = makeDemoState();
+    post('/screen/schedule/Sam', { layer: 'friday', curfew: '21:15', wake: '15:00' }, state);
+    const { body } = answer(state, 'GET', '/screen/status');
+    expect(body).toMatchObject({
+      children: [{}, { schedule_type: 'friday', curfew: '21:15', next_wake: '2026-07-18T07:00:00' }],
+    });
+  });
+
+  it('an unknown route is a 404', () => {
+    expect(answer(makeDemoState(), 'GET', '/screen/nothing').http).toBe(404);
+  });
+
+  it('names the devices of a request in the order of the engine', () => {
+    expect(devicesFor('/screen/pause', { who: ['Sam'] })).toEqual([
+      '02:00:00:00:00:03',
+      '02:00:00:00:00:04',
+      '02:00:00:00:00:05',
+      '02:00:00:00:00:06',
+      '02:00:00:00:00:02',
+    ]);
+    const both = ['02:00:00:00:00:04', '02:00:00:00:00:05'];
+    expect(devicesFor('/screen/block', { target: 'console' })).toEqual(both);
+    expect(devicesFor('/screen/slowlane/console', null)).toEqual(both);
+    expect(devicesFor('/screen/status', null)).toEqual([]);
+  });
+});

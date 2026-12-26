@@ -1,40 +1,62 @@
 /*
  * QuickActions — per-kid one-tap row:
- * «+15 min» · «+30 min» · «Devoirs» · «Dodo maintenant».
- * The parent screen owns the API calls and optimistic state; a button
- * disables while its action (or any action for this kid) is in flight.
+ * «+15 min» · «+30 min» · «Devoirs» · «Dodo maintenant», or the one button
+ * that helps a child who is paused or blocked.
+ * The parent screen owns the API calls and optimistic state; all buttons
+ * disable while an action is in flight.
  */
 
 import { t } from '../i18n';
+import type { ChildStatus } from '../types';
 
-export type QuickActionId = 'plus15' | 'plus30' | 'homework' | 'bedtime';
+export type QuickActionId =
+  | 'plus15'
+  | 'plus30'
+  | 'homework'
+  | 'homeworkStop'
+  | 'bedtime'
+  | 'resume'
+  | 'unblock';
 
-export const QUICK_ACTIONS: { id: QuickActionId; labelKey: `quick.${QuickActionId}` }[] = [
-  { id: 'plus15', labelKey: 'quick.plus15' },
-  { id: 'plus30', labelKey: 'quick.plus30' },
-  { id: 'homework', labelKey: 'quick.homework' },
-  { id: 'bedtime', labelKey: 'quick.bedtime' },
-];
+/**
+ * The actions that do something for this child now. More time does not open the
+ * devices of a child who is paused or blocked, so those buttons are not there.
+ */
+export function quickActions(child: ChildStatus, homeworkRuns: boolean): QuickActionId[] {
+  const homework = homeworkRuns ? 'homeworkStop' : 'homework';
+  if (child.hold_kind === 'pause') return ['resume', homework];
+  // Blocked by a parent, or still closed because the device missed a release.
+  const closed = child.personal_blocked && !child.curfew_active;
+  if (child.hold_kind === 'manual' || closed) return ['unblock', homework];
+  return ['plus15', 'plus30', homework, 'bedtime'];
+}
 
 export interface QuickActionsProps {
   kid: string;
-  /** Action currently in flight for this kid, if any. */
+  actions: QuickActionId[];
+  /** The action of this kid that is in flight, if any. */
   busyAction: QuickActionId | null;
+  disabled: boolean;
   onAction: (action: QuickActionId) => void;
 }
 
-export function QuickActions({ kid, busyAction, onAction }: QuickActionsProps) {
+function buttonClass(action: QuickActionId, busy: boolean): string {
+  const main = action === 'resume' || action === 'unblock';
+  return ['quick-btn', main && 'quick-btn-main', busy && 'quick-btn-busy'].filter(Boolean).join(' ');
+}
+
+export function QuickActions({ kid, actions, busyAction, disabled, onAction }: QuickActionsProps) {
   return (
     <div className="quick-row" role="group" aria-label={t('quick.aria', { name: kid })}>
-      {QUICK_ACTIONS.map((a) => (
+      {actions.map((action) => (
         <button
-          key={a.id}
+          key={action}
           type="button"
-          className={busyAction === a.id ? 'quick-btn quick-btn-busy' : 'quick-btn'}
-          disabled={busyAction !== null}
-          onClick={() => onAction(a.id)}
+          className={buttonClass(action, busyAction === action)}
+          disabled={disabled}
+          onClick={() => onAction(action)}
         >
-          {t(a.labelKey)}
+          {t(`quick.${action}`)}
         </button>
       ))}
     </div>

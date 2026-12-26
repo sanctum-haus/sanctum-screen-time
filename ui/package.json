@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "demo": "node demo/server.mjs",
-    "demo:pinned": "DEMO_NOW=2026-07-17T20:45 node demo/server.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

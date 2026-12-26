@@ -1,5 +1,5 @@
 /*
- * Schedule screen behavior tests.
+ * Schedule screen behavior tests. ../testEngine.ts answers the requests.
  *
  * Gates:
  *  - the standing week per kid (semaine, vendredi, samedi, dimanche,
@@ -13,68 +13,27 @@
  *  - honesty: 502 → red ErrorBanner, sheet stays open, values unchanged
  */
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  applyScheduleWrite,
-  buildSchedule,
-  injected502,
-  makeDemoState,
-  type DemoState,
-  type Reply,
-} from '../../demo/fixtures';
-import { setLocale } from '../i18n';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as api from '../api';
+import { BROKEN, startTestEngine } from '../testEngine';
+import type { MemberSchedule, ScheduleResponse } from '../types';
 import { layerLine, layerNote, Schedule } from './Schedule';
 
-const NOW = new Date('2026-07-17T20:45:00');
+const engine = startTestEngine();
+afterEach(() => vi.restoreAllMocks());
 
-let state: DemoState;
-let failWith: Reply | null = null;
-const fetchMock = vi.fn<typeof fetch>();
+const week = () => api.apiGet<ScheduleResponse>('/screen/schedule');
 
-function json(reply: Reply): Response {
-  return new Response(JSON.stringify(reply.body), {
-    status: reply.http,
-    headers: { 'Content-Type': 'application/json' },
+/** The engine's week, with another state for Sam. */
+function withSam(change: Partial<MemberSchedule>): void {
+  const real = api.apiGet;
+  vi.spyOn(api, 'apiGet').mockImplementation(async <T,>(path: string) => {
+    const reply = (await real(path)) as ScheduleResponse;
+    Object.assign(reply.schedules['Sam']!, change);
+    return reply as T;
   });
 }
-
-function installRoutes(): void {
-  fetchMock.mockImplementation(async (input, init) => {
-    const url = String(input);
-    const method = init?.method ?? 'GET';
-    const path = url.split('?')[0] ?? url;
-    const body = (init?.body ? JSON.parse(String(init.body)) : {}) as Record<string, unknown>;
-    const actor = new Headers(init?.headers).get('X-Sanctum-Actor') ?? 'test';
-
-    if (method === 'GET' && path === '/screen/schedule') {
-      return json({ http: 200, body: buildSchedule(state, NOW) });
-    }
-    if (method === 'POST' && failWith !== null) {
-      return json(failWith);
-    }
-    if (method === 'POST' && path.startsWith('/screen/schedule/')) {
-      const target = decodeURIComponent(path.slice('/screen/schedule/'.length));
-      return json(applyScheduleWrite(state, actor, NOW, target, body));
-    }
-    return json({ http: 404, body: { error: `not found: ${method} ${path}` } });
-  });
-}
-
-beforeEach(() => {
-  setLocale('fr-CA');
-  state = makeDemoState(NOW);
-  failWith = null;
-  vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockReset();
-  installRoutes();
-  window.localStorage.clear();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
 
 async function renderSchedule() {
   render(<Schedule />);
@@ -83,11 +42,12 @@ async function renderSchedule() {
 }
 
 describe('layerLine (pure)', () => {
-  it('formats set layers and reads «Pas défini» for unset ones', () => {
-    const alex = state.schedules['Alex']!;
+  it('formats set layers and reads «Pas défini» for unset ones', async () => {
+    const { schedules } = await week();
+    const alex = schedules['Alex']!;
     expect(layerLine(alex, 'friday')).toBe('Couvre-feu 22 h 00 · réveil 15 h 00');
     expect(layerLine(alex, 'weekend')).toBe('Couvre-feu 22 h 00 · réveil 7 h 30');
-    const sam = state.schedules['Sam']!;
+    const sam = schedules['Sam']!;
     expect(layerLine(sam, 'friday')).toBe('Pas défini');
     expect(layerLine(sam, 'study_mode')).toBe('Pas défini');
     expect(layerNote(sam, 'weekend')).toContain("n'est pas défini");
@@ -98,7 +58,7 @@ describe('layerLine (pure)', () => {
 describe('standing week', () => {
   it('marks Friday for a named week and weekend when the named days are absent', async () => {
     await renderSchedule();
-    expect(screen.getByText("Aujourd'hui — vendredi 17 juillet")).toBeTruthy();
+    expect(screen.getByText("Aujourd'hui : vendredi 17 juillet")).toBeTruthy();
 
     const alex = screen.getByTestId('schedule-Alex');
     const order = ['Semaine', 'Vendredi', 'Samedi', 'Dimanche', 'Fin de semaine', 'Congés', 'Études'];
@@ -114,9 +74,11 @@ describe('standing week', () => {
     expect(friday.textContent).toContain('Couvre-feu 22 h 00 · réveil 15 h 00');
     expect(screen.getByTestId('layer-Alex-weekend').textContent).not.toContain('En vigueur');
     expect(screen.getByTestId('layer-Alex-weekend').textContent).toContain(
-      "Seulement si vendredi, samedi ou dimanche n'est pas défini.",
+      "Seulement si vendredi ou samedi n'est pas défini.",
     );
-    expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain('Lundi au jeudi.');
+    expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
+      "Lundi au jeudi, et dimanche s'il n'est pas défini.",
+    );
 
     // Sam has no named days: Friday night still falls through to weekend.
     expect(screen.getByTestId('layer-Sam-friday').textContent).toContain('Pas défini');
@@ -125,12 +87,10 @@ describe('standing week', () => {
   });
 
   it('marks Études when the engine reports study, and shows the until date', async () => {
-    const sam = state.schedules['Sam']!;
-    sam.schedule_type = 'study';
-    sam.effective_curfew = '20:00';
-    sam.effective_wake = '07:00';
-    sam.study_mode = { curfew: '20:00', wake: '07:00', enabled: true, until: '2026-07-20' };
-
+    withSam({
+      schedule_type: 'study',
+      study_mode: { curfew: '20:00', wake: '07:00', enabled: true, until: '2026-07-20' },
+    });
     await renderSchedule();
     const study = screen.getByTestId('layer-Sam-study_mode');
     expect(study.textContent).toContain('En vigueur');
@@ -139,9 +99,7 @@ describe('standing week', () => {
   });
 
   it('does not call a past study date active', async () => {
-    const sam = state.schedules['Sam']!;
-    sam.study_mode = { curfew: '20:00', wake: '07:00', enabled: true, until: '2026-06-25' };
-
+    withSam({ study_mode: { curfew: '20:00', wake: '07:00', enabled: true, until: '2026-06-25' } });
     await renderSchedule();
     const study = screen.getByTestId('layer-Sam-study_mode');
     expect(study.textContent).toContain('La date est passée.');
@@ -153,9 +111,9 @@ describe('standing week', () => {
 describe('layer edit (POST /screen/schedule/{target})', () => {
   it('posts {layer, curfew, wake} and settles on engine truth', async () => {
     await renderSchedule();
-    fireEvent.click(screen.getByRole('button', { name: 'Modifier — Alex — Semaine' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier, Alex, Semaine' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Alex — Semaine' });
+    const dialog = screen.getByRole('dialog', { name: 'Alex · Semaine' });
     const curfew = within(dialog).getByLabelText('Couvre-feu');
     const wake = within(dialog).getByLabelText('Réveil');
     // Prefilled from the current layer.
@@ -166,14 +124,9 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const post = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/screen/schedule/Alex') && init?.method === 'POST',
-    )!;
-    expect(JSON.parse(String(post[1]?.body))).toEqual({
-      layer: 'weekday',
-      curfew: '21:00',
-      wake: '07:00',
-    });
+    expect(engine.actions).toEqual([
+      ['POST', '/screen/schedule/Alex', { layer: 'weekday', curfew: '21:00', wake: '07:00' }],
+    ]);
     expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
       'Couvre-feu 21 h 00 · réveil 7 h 00',
     );
@@ -181,9 +134,9 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
 
   it('posts a Friday layer and keeps that row in effect', async () => {
     await renderSchedule();
-    fireEvent.click(screen.getByRole('button', { name: 'Modifier — Alex — Vendredi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier, Alex, Vendredi' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Alex — Vendredi' });
+    const dialog = screen.getByRole('dialog', { name: 'Alex · Vendredi' });
     const curfew = within(dialog).getByLabelText('Couvre-feu');
     const wake = within(dialog).getByLabelText('Réveil');
     expect((curfew as HTMLInputElement).value).toBe('22:00');
@@ -193,14 +146,9 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const post = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/screen/schedule/Alex') && init?.method === 'POST',
-    )!;
-    expect(JSON.parse(String(post[1]?.body))).toEqual({
-      layer: 'friday',
-      curfew: '22:30',
-      wake: '15:00',
-    });
+    expect(engine.actions).toEqual([
+      ['POST', '/screen/schedule/Alex', { layer: 'friday', curfew: '22:30', wake: '15:00' }],
+    ]);
     const friday = screen.getByTestId('layer-Alex-friday');
     expect(friday.textContent).toContain('En vigueur');
     expect(friday.textContent).toContain('Couvre-feu 22 h 30 · réveil 15 h 00');
@@ -208,8 +156,8 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
 
   it('requires both times before save', async () => {
     await renderSchedule();
-    fireEvent.click(screen.getByRole('button', { name: 'Modifier — Sam — Études' }));
-    const dialog = screen.getByRole('dialog', { name: 'Sam — Études' });
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier, Sam, Études' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sam · Études' });
     const save = within(dialog).getByRole('button', { name: 'Enregistrer' });
     // Unset layer → empty inputs → save disabled + hint shown.
     expect((save as HTMLButtonElement).disabled).toBe(true);
@@ -223,18 +171,17 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
 
   it('502 on save → red ErrorBanner, sheet stays open, times unchanged', async () => {
     await renderSchedule();
-    failWith = injected502();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Modifier — Alex — Semaine' }));
-    const dialog = screen.getByRole('dialog', { name: 'Alex — Semaine' });
+    engine.broken = 'actions';
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier, Alex, Semaine' }));
+    const dialog = screen.getByRole('dialog', { name: 'Alex · Semaine' });
     fireEvent.change(within(dialog).getByLabelText('Couvre-feu'), { target: { value: '19:00' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
 
     const banner = await screen.findByRole('alert');
     expect(banner.className).toBe('error-banner');
-    expect(banner.textContent).toContain('injected server error (demo)');
-    // The sheet stays open; the read view still shows engine truth.
-    expect(screen.getByRole('dialog', { name: 'Alex — Semaine' })).toBeTruthy();
+    expect(banner.textContent).toContain(BROKEN);
+    // The sheet stays open with the reason; the read view still shows engine truth.
+    expect(dialog.contains(banner)).toBe(true);
     expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
       'Couvre-feu 20 h 30 · réveil 7 h 00',
     );

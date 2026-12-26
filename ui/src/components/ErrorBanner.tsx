@@ -6,33 +6,42 @@
 
 import { ApiError } from '../api';
 import { t } from '../i18n';
+import type { Names } from '../names';
+import type { Failure } from '../types';
 
 export interface ErrorBannerProps {
   error: ApiError;
+  /** The home's names, so that a failure names the TV and not only its code. */
+  names?: Names | undefined;
   onDismiss?: (() => void) | undefined;
   onRetry?: (() => void) | undefined;
 }
 
-export function ErrorBanner({ error, onDismiss, onRetry }: ErrorBannerProps) {
+/** «Télé du salon · 02:00:00:00:00:03 · block_failed» */
+export function failureLine(failure: Failure, names?: Names): string {
+  const { target, mac, error } = failure;
+  const name = names?.get(target ?? '') ?? names?.get(mac ?? '') ?? target;
+  return [name, mac, error].filter(Boolean).join(' · ') || '?';
+}
+
+export function ErrorBanner({ error, names, onDismiss, onRetry }: ErrorBannerProps) {
   return (
     <div className="error-banner" role="alert">
       <p className="error-banner-headline">{t(`error.${error.kind}`)}</p>
-      {/* The engine's own message — specific, never swallowed. */}
-      <p className="error-banner-detail">{error.message}</p>
-      {error.failures.length > 0 && (
+      {error.failures.length > 0 ? (
         <div className="error-banner-failures">
           <p className="error-banner-failures-title">
             {t('error.failuresTitle', { count: error.failures.length })}
           </p>
           <ul>
-            {error.failures.map((f, i) => (
-              <li key={`${f.mac ?? f.target ?? 'leg'}-${i}`}>
-                <code>{f.mac ?? f.target ?? '?'}</code>
-                {f.error ? ` — ${f.error}` : null}
-              </li>
+            {error.failures.map((failure, i) => (
+              <li key={`${failure.mac ?? failure.target ?? ''}-${i}`}>{failureLine(failure, names)}</li>
             ))}
           </ul>
         </div>
+      ) : (
+        /* The engine's own message — specific, never swallowed. */
+        <p className="error-banner-detail">{error.message}</p>
       )}
       {(onRetry || onDismiss) && (
         <div className="error-banner-actions">

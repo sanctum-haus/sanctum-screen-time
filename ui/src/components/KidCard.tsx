@@ -10,41 +10,42 @@ import type { ChildStatus } from '../types';
 import { t } from '../i18n';
 import { formatClock, formatDuration, formatWallClock } from '../time';
 import { BudgetBar } from './BudgetBar';
-import { QuickActions, type QuickActionId } from './QuickActions';
+import { QuickActions, quickActions, type QuickActionId } from './QuickActions';
 
 export type KidTone = 'ok' | 'warn' | 'bad';
 
 function inWinddown(c: ChildStatus): boolean {
-  return (
-    c.wind_down_minutes !== null &&
-    c.minutes_until_curfew > 0 &&
-    c.minutes_until_curfew <= c.wind_down_minutes
-  );
+  return c.minutes_until_curfew > 0 && c.minutes_until_curfew <= c.wind_down_minutes;
+}
+
+/**
+ * More time opens a curfew, in the engine's next round: 30 seconds at most.
+ * It does not open what a parent paused or blocked.
+ */
+function bonusRuns(c: ChildStatus): boolean {
+  return c.override_until !== null && c.hold_kind !== 'pause' && c.hold_kind !== 'manual';
 }
 
 /** Status dot: bad when blocked, warn inside the wind-down window, else ok. */
 export function kidTone(c: ChildStatus): KidTone {
-  if (c.personal_blocked || c.curfew_active) return 'bad';
+  if ((c.personal_blocked || c.curfew_active) && !bonusRuns(c)) return 'bad';
   if (inWinddown(c)) return 'warn';
   return 'ok';
 }
 
 /**
- * The one-line "what happens next" sentence. Precedence: hold/curfew block
- * → homework → bonus override → wind-down → curfew countdown → no curfew.
+ * The one-line "what happens next" sentence. Precedence: pause, block or
+ * curfew → homework → bonus time → wind-down → curfew countdown → no curfew.
  */
 export function nextEventLine(c: ChildStatus, homeworkUntil: string | null): string {
-  if (c.personal_blocked || c.curfew_active) {
-    if (c.hold) {
-      return c.hold.expires_at === null
-        ? t('kid.pausedUntilWake')
-        : t('kid.pausedUntil', { time: formatClock(c.hold.expires_at) });
+  if (kidTone(c) === 'bad') {
+    const end = c.hold_expires_at ?? c.next_wake;
+    const time = formatClock(end);
+    if (c.hold_kind === 'pause') {
+      return t(end === c.next_wake ? 'kid.pausedUntilWake' : 'kid.pausedUntil', { time });
     }
-    if (c.curfew_active) {
-      return c.wake
-        ? t('kid.curfewActive', { time: formatWallClock(c.wake) })
-        : t('kid.curfewActiveNoWake');
-    }
+    if (c.hold_kind === 'manual') return t('kid.blockedUntil', { time });
+    if (c.curfew_active) return t('kid.curfewActive', { time: formatClock(c.next_wake) });
     return t('kid.status.bad');
   }
   if (homeworkUntil !== null) {
@@ -66,13 +67,14 @@ export function nextEventLine(c: ChildStatus, homeworkUntil: string | null): str
 
 export interface KidCardProps {
   child: ChildStatus;
-  /** Local homework window (engine has no status field for it yet). */
+  /** End of the homework time, or null while none runs. */
   homeworkUntil: string | null;
   busyAction: QuickActionId | null;
+  disabled: boolean;
   onQuickAction: (action: QuickActionId) => void;
 }
 
-export function KidCard({ child, homeworkUntil, busyAction, onQuickAction }: KidCardProps) {
+export function KidCard({ child, homeworkUntil, busyAction, disabled, onQuickAction }: KidCardProps) {
   const tone = kidTone(child);
   const showRemaining = tone !== 'bad' && child.curfew !== null && child.minutes_until_curfew > 0;
 
@@ -88,7 +90,13 @@ export function KidCard({ child, homeworkUntil, busyAction, onQuickAction }: Kid
       </header>
       <p className="kid-next">{nextEventLine(child, homeworkUntil)}</p>
       {child.budget && <BudgetBar budget={child.budget} />}
-      <QuickActions kid={child.name} busyAction={busyAction} onAction={onQuickAction} />
+      <QuickActions
+        kid={child.name}
+        actions={quickActions(child, homeworkUntil !== null)}
+        busyAction={busyAction}
+        disabled={disabled}
+        onAction={onQuickAction}
+      />
     </article>
   );
 }

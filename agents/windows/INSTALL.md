@@ -132,9 +132,9 @@ create it from the parent's elevated terminal instead, add
 that user is logged on; schtasks prompts for the kid account's password).
 
 **Limit:** the agent runs in the account of the child, so it is not the only
-rung. When it stops, the device's `last_seen` on the engine goes stale within
-minutes (visible in the UI), and the Firewalla rung keeps enforcing curfew at
-the network layer.
+rung. When it stops, the engine gets no more beats (`last_seen` in its table
+`agent_devices` stands still), and the Firewalla rung keeps enforcing curfew
+at the network layer.
 
 ### Option B — Windows service via `sc.exe` (recorded, NOT usable yet)
 

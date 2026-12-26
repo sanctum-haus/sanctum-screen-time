@@ -2,12 +2,11 @@
  * Honest-transport contract tests:
  *   401 → auth · 502 → server · {failures:[...]} → partial · fetch reject → network
  *   + token from localStorage['sanctum.screen.token']
- *   + X-Sanctum-Actor: app header on every request
  *   + a non-2xx NEVER resolves as success.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, apiGet, apiPost, TOKEN_STORAGE_KEY } from './api';
+import { api, ApiError, apiGet, apiPost, asApiError, TOKEN_STORAGE_KEY } from './api';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -56,7 +55,7 @@ describe('error classification', () => {
 
   it('classifies a bare 502 as server', async () => {
     fetchMock.mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }));
-    const err = await classify(apiPost('/screen/pause', { target: 'all' }));
+    const err = await classify(apiPost('/screen/pause', { who: 'kids', until: 'wake' }));
     expect(err.kind).toBe('server');
     expect(err.status).toBe(502);
   });
@@ -74,7 +73,7 @@ describe('error classification', () => {
       { mac: '02:00:00:00:00:02', ok: false, error: 'policy stuck' },
     ];
     fetchMock.mockResolvedValueOnce(
-      jsonResponse({ status: 'block_partial', target: 'shared', failures }, 502),
+      jsonResponse({ status: 'blocked_partial', target: 'shared', failures }, 502),
     );
     const err = await classify(apiPost('/screen/block', { target: 'shared' }));
     expect(err.kind).toBe('partial');
@@ -82,17 +81,18 @@ describe('error classification', () => {
     expect(err.failures).toEqual(failures);
   });
 
-  it('classifies a 200 carrying failures[] as partial — never success', async () => {
-    const failures = [{ mac: '02:00:00:00:00:01', ok: false, error: 'unreachable' }];
-    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok', failures }, 200));
-    const err = await classify(apiPost('/screen/unblock', { target: 'tv' }));
+  it.each([200, 207])('classifies a %i carrying failures[] as partial — never success', async (status) => {
+    const failures = [{ target: 'tv', mac: '02:00:00:00:00:01', error: 'block_failed' }];
+    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'paused_partial', failures }, status));
+    const err = await classify(apiPost('/screen/pause', { who: 'kids', until: 'wake' }));
     expect(err.kind).toBe('partial');
+    expect(err.status).toBe(status);
     expect(err.failures).toEqual(failures);
   });
 
   it('treats an empty failures[] on a 200 as clean success', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok', failures: [] }, 200));
-    await expect(apiPost('/screen/resume', { target: 'all' })).resolves.toEqual({
+    await expect(apiPost('/screen/resume', { who: 'kids' })).resolves.toEqual({
       status: 'ok',
       failures: [],
     });
@@ -105,6 +105,12 @@ describe('error classification', () => {
     expect(err.status).toBeNull();
   });
 
+  it('asApiError keeps a classified error, and shows any other one', () => {
+    const known = new ApiError('auth', 'no');
+    expect(asApiError(known)).toBe(known);
+    expect(asApiError(new TypeError('x is undefined')).message).toBe('TypeError: x is undefined');
+  });
+
   it('never resolves on ANY non-2xx (honesty gate: no silent success)', async () => {
     for (const status of [400, 404, 409, 429, 500, 502, 503]) {
       fetchMock.mockResolvedValueOnce(jsonResponse({ error: `status ${status}` }, status));
@@ -114,14 +120,6 @@ describe('error classification', () => {
 });
 
 describe('request shaping', () => {
-  it('sends X-Sanctum-Actor: app on every request', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
-    await apiGet('/screen/status');
-    const [, init] = fetchMock.mock.calls[0]!;
-    const headers = new Headers(init?.headers);
-    expect(headers.get('X-Sanctum-Actor')).toBe('app');
-  });
-
   it("injects the bearer token from localStorage['sanctum.screen.token']", async () => {
     window.localStorage.setItem(TOKEN_STORAGE_KEY, 'secret-abc');
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
@@ -152,13 +150,13 @@ describe('request shaping', () => {
 
   it('POSTs JSON with Content-Type and serialized body', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok' }));
-    await apiPost('/screen/pause', { target: 'all', minutes: 60 });
+    await apiPost('/screen/pause', { who: 'kids', duration_minutes: 60 });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/screen/pause');
     expect(init?.method).toBe('POST');
     const headers = new Headers(init?.headers);
     expect(headers.get('Content-Type')).toBe('application/json');
-    expect(init?.body).toBe(JSON.stringify({ target: 'all', minutes: 60 }));
+    expect(init?.body).toBe(JSON.stringify({ who: 'kids', duration_minutes: 60 }));
   });
 
   it('returns the parsed body on clean 2xx', async () => {

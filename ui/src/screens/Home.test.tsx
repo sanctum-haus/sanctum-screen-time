@@ -1,364 +1,370 @@
 /*
- * Home screen behavior tests.
- *
- * The fetch mock speaks the SAME contract as demo/server.mjs by reusing
- * demo/fixtures.ts (typed against src/types.ts) as an in-test engine:
- * GET /screen/status is built from live DemoState, mutations apply to it
- * honestly, and failure cases reuse the injected 502/partial replies.
+ * Home screen behavior tests. ../testEngine.ts answers the requests.
  *
  * Gates:
  *  - KidCard per child from the roster (nothing hardcoded)
  *  - status dot ok/warn/bad from blocked/wind-down state
- *  - budget bar only when configured
- *  - Pause flow: armed --bad button → ConfirmSheet → REQUIRED duration →
- *    optimistic flip → engine truth
- *  - honesty: 502/partial → revert + red ErrorBanner (failures listed),
+ *  - budget bar only when configured, and it says when it only counts
+ *  - Pause flow: armed --bad button → sheet → REQUIRED duration → engine truth
+ *  - a pause can be ended, for all and for one child
+ *  - a paused or blocked child gets the one button that helps
+ *  - honesty: a refusal → old state + red ErrorBanner (devices named),
  *    NEVER success UI
- *  - quick actions post the right payloads (+15/+30 override, bedtime
- *    until_wake pause, homework start)
+ *  - quick actions post the right payloads
  *  - fr-CA copy by default («Pause internet», «Jusqu'au réveil»)
  */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  applyHomework,
-  applyOverride,
-  applyPause,
-  buildStatus,
-  injected502,
-  injectedPartial,
-  makeDemoState,
-  type DemoState,
-  type Reply,
-} from '../../demo/fixtures';
-import { setLocale, t } from '../i18n';
-import { formatClock } from '../time';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { setLocale } from '../i18n';
+import { BROKEN, startTestEngine } from '../testEngine';
 import type { ChildStatus } from '../types';
 import { kidTone, nextEventLine } from '../components/KidCard';
-import { Home } from './Home';
+import { pauseRequest } from '../components/PauseSheet';
+import { quickActions } from '../components/QuickActions';
+import { Home, stillBlockedLine } from './Home';
 
-// Same pinned instant the demo server uses — fixtures are TZ-independent.
-const NOW = new Date('2026-07-17T20:45:00');
-
-let state: DemoState;
-const fetchMock = vi.fn<typeof fetch>();
-
-function json(reply: Reply): Response {
-  return new Response(JSON.stringify(reply.body), {
-    status: reply.http,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-/** Route table: mutations marked failing reply injected, state untouched. */
-let failWith: Reply | null = null;
-
-function installRoutes(): void {
-  fetchMock.mockImplementation(async (input, init) => {
-    const url = String(input);
-    const method = init?.method ?? 'GET';
-    const path = url.split('?')[0] ?? url;
-    const body = (init?.body ? JSON.parse(String(init.body)) : {}) as Record<string, unknown>;
-    const actor = new Headers(init?.headers).get('X-Sanctum-Actor') ?? 'test';
-
-    if (method === 'GET' && path === '/screen/status') {
-      return json({ http: 200, body: buildStatus(state, NOW) });
-    }
-    if (method === 'POST' && failWith !== null) {
-      return json(failWith); // injected failure — state NEVER mutates
-    }
-    if (method === 'POST' && path === '/screen/pause') {
-      return json(applyPause(state, actor, NOW, body));
-    }
-    if (method === 'POST' && path === '/screen/override') {
-      return json(applyOverride(state, actor, NOW, body));
-    }
-    if (method === 'POST' && path === '/screen/homework') {
-      return json(applyHomework(state, actor, NOW, body));
-    }
-    return json({ http: 404, body: { error: `not found: ${method} ${path}` } });
-  });
-}
-
-beforeEach(() => {
-  setLocale('fr-CA');
-  state = makeDemoState(NOW);
-  failWith = null;
-  vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockReset();
-  installRoutes();
-  window.localStorage.clear();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+const engine = startTestEngine();
 
 async function renderHome() {
   render(<Home />);
-  // Wait for the roster to land (fixture kids, never hardcoded names).
   await screen.findByTestId('kid-card-Alex');
-  await screen.findByTestId('kid-card-Sam');
 }
 
-function alexFixture(): ChildStatus {
-  const c = state.children.find((k) => k.name === 'Alex');
-  if (!c) throw new Error('fixture kid Alex missing');
-  return c;
+const card = (kid: string) => screen.getByTestId(`kid-card-${kid}`);
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+/** The buttons of one child. */
+const quick = (kid: string) => within(screen.getByRole('group', { name: `Actions rapides pour ${kid}` }));
+const labels = (kid: string) => quick(kid).getAllByRole('button').map((b) => b.textContent);
+const tap = (kid: string, name: string) => fireEvent.click(quick(kid).getByRole('button', { name }));
+
+function pauseForSupper(): void {
+  fireEvent.click(button('Pause internet'));
+  pick('Souper 1 h');
+  fireEvent.click(button('Mettre en pause'));
 }
+
+function child(name: string, change: Partial<ChildStatus> = {}): ChildStatus {
+  const found = engine.status().children.find((c) => c.name === name);
+  if (!found) throw new Error(`no child ${name}`);
+  return { ...found, ...change };
+}
+
+const PAUSED: Partial<ChildStatus> = {
+  personal_blocked: true,
+  hold_kind: 'pause',
+  held_by: 'parent',
+  held_since: '2026-07-17T20:45:00',
+  hold_expires_at: '2026-07-17T21:45:00',
+};
+const BLOCKED: Partial<ChildStatus> = {
+  ...PAUSED,
+  hold_kind: 'manual',
+  hold_expires_at: '2026-07-18T08:30:00',
+};
+const CURFEW: Partial<ChildStatus> = {
+  personal_blocked: true,
+  curfew_active: true,
+  hold_kind: 'curfew',
+  held_by: 'system',
+  minutes_until_curfew: 0,
+};
+const BONUS: Partial<ChildStatus> = { override_until: '2026-07-17T21:15:00' };
 
 describe('kidTone / nextEventLine (pure)', () => {
+  const line = (change: Partial<ChildStatus>, homework: string | null = null) =>
+    nextEventLine(child('Alex', change), homework);
+
   it('classifies ok / warn (wind-down) / bad (blocked)', () => {
-    const alex = alexFixture(); // 75 min out, 30 min wind-down → ok
-    expect(kidTone(alex)).toBe('ok');
-
-    const sam = state.children.find((k) => k.name === 'Sam')!; // 15 min out → warn
-    expect(kidTone(sam)).toBe('warn');
-
-    expect(kidTone({ ...alex, personal_blocked: true })).toBe('bad');
-    expect(kidTone({ ...alex, curfew_active: true })).toBe('bad');
+    expect(kidTone(child('Alex'))).toBe('ok'); // 75 min out, 30 min wind-down
+    expect(kidTone(child('Sam'))).toBe('warn'); // 15 min out
+    expect(kidTone(child('Alex', { personal_blocked: true }))).toBe('bad');
+    expect(kidTone(child('Alex', { curfew_active: true }))).toBe('bad');
+    expect(kidTone(child('Alex', { wind_down_minutes: 0, minutes_until_curfew: 0 }))).toBe('ok');
   });
 
-  it('next-event precedence: hold > bonus > wind-down > curfew countdown', () => {
-    const alex = alexFixture();
-    setLocale('fr-CA');
+  it('more time opens a curfew, not a pause and not a block', () => {
+    expect(kidTone(child('Alex', { ...CURFEW, ...BONUS }))).toBe('ok');
+    expect(kidTone(child('Alex', { ...PAUSED, ...BONUS }))).toBe('bad');
+    expect(kidTone(child('Alex', { ...BLOCKED, ...BONUS }))).toBe('bad');
+  });
 
-    expect(nextEventLine(alex, null)).toBe('Couvre-feu dans 1 h 15');
-
-    const paused: ChildStatus = {
-      ...alex,
-      personal_blocked: true,
-      hold: {
-        target: 'Alex',
-        created_by: 'app',
-        created_at: '2026-07-17T20:45:00',
-        expires_at: '2026-07-17T21:45:00',
-        reason: 'pause',
-      },
-    };
-    expect(nextEventLine(paused, null)).toBe(
-      t('kid.pausedUntil', { time: formatClock('2026-07-17T21:45:00') }),
+  it('says what comes next: what closes the child first, then homework, bonus, curfew', () => {
+    expect(line({})).toBe('Couvre-feu dans 1 h 15');
+    expect(line(PAUSED)).toBe("En pause jusqu'à 21 h 45");
+    expect(line({ ...PAUSED, hold_expires_at: '2026-07-18T08:30:00' })).toBe(
+      "En pause jusqu'au réveil, 8 h 30",
     );
+    expect(line(BLOCKED)).toBe("Bloqué par un parent jusqu'à 8 h 30");
+    expect(line(CURFEW)).toBe('Couvre-feu, de retour à 8 h 30');
+    expect(line({ personal_blocked: true })).toBe('Bloqué');
+    expect(line({ ...PAUSED, ...BONUS }, '2026-07-17T22:45:00')).toBe("En pause jusqu'à 21 h 45");
 
-    const untilWake: ChildStatus = { ...paused, hold: { ...paused.hold!, expires_at: null } };
-    expect(nextEventLine(untilWake, null)).toBe("En pause jusqu'au réveil");
+    expect(line(BONUS, '2026-07-17T22:45:00')).toBe("Devoirs jusqu'à 22 h 45");
+    expect(line(BONUS)).toBe("Temps bonus jusqu'à 21 h 15");
+    expect(nextEventLine(child('Sam'), null)).toBe('Ralenti avant le dodo, couvre-feu à 21 h 00');
+    expect(line({ minutes_until_curfew: 0 })).toBe('Couvre-feu à 22 h 00');
+    expect(line({ curfew: null, minutes_until_curfew: 0 })).toBe("Pas de couvre-feu aujourd'hui");
+  });
+});
 
-    const bonus: ChildStatus = { ...alex, override_until: '2026-07-17T21:15:00' };
-    expect(nextEventLine(bonus, null)).toBe(
-      t('kid.bonusUntil', { time: formatClock('2026-07-17T21:15:00') }),
-    );
+describe('quickActions (pure)', () => {
+  it.each([
+    ['open', {}, ['plus15', 'plus30', 'homework', 'bedtime']],
+    ['in a curfew', CURFEW, ['plus15', 'plus30', 'homework', 'bedtime']],
+    ['paused', PAUSED, ['resume', 'homework']],
+    ['blocked', BLOCKED, ['unblock', 'homework']],
+    ['still closed after a missed release', { personal_blocked: true }, ['unblock', 'homework']],
+  ])('a child who is %s', (_when, change, expected) => {
+    expect(quickActions(child('Alex', change), false)).toEqual(expected);
+  });
+});
 
-    expect(nextEventLine(alex, '2026-07-17T22:45:00')).toBe(
-      t('kid.homeworkUntil', { time: formatClock('2026-07-17T22:45:00') }),
-    );
-
-    const sam = state.children.find((k) => k.name === 'Sam')!;
-    expect(nextEventLine(sam, null)).toBe(
-      t('kid.winddown', { time: formatClock('2026-07-17T21:00:00') }),
-    );
+describe('pauseRequest (pure)', () => {
+  it('always has an end, within the limits of the engine', () => {
+    expect(pauseRequest('kids', null, '')).toBeNull();
+    expect(pauseRequest('kids', 'dinner', '')).toEqual({ who: 'kids', duration_minutes: 60 });
+    expect(pauseRequest(['Sam'], 'until_wake', '')).toEqual({ who: ['Sam'], until: 'wake' });
+    expect(pauseRequest('kids', 'custom', '1440')).toEqual({ who: 'kids', duration_minutes: 1440 });
+    for (const minutes of ['', '0', '1441', '7.5', 'x']) {
+      expect(pauseRequest('kids', 'custom', minutes)).toBeNull();
+    }
   });
 });
 
 describe('rendering from the roster', () => {
   it('renders a KidCard per child with status dots and fr-CA copy', async () => {
     await renderHome();
-    expect(screen.getByTestId('kid-card-Alex').dataset['tone']).toBe('ok');
-    expect(screen.getByTestId('kid-card-Sam').dataset['tone']).toBe('warn');
+    expect(card('Alex').dataset['tone']).toBe('ok');
+    expect(card('Sam').dataset['tone']).toBe('warn');
     // THE pause button, fr default («Pause internet»), not armed yet.
-    const pause = screen.getByRole('button', { name: 'Pause internet' });
-    expect(pause.className).toBe('pause-button');
+    expect(button('Pause internet').className).toBe('pause-button');
+    expect(screen.queryByRole('button', { name: 'Reprendre internet' })).toBeNull();
   });
 
-  it('shows the budget bar only for the kid with a configured budget', async () => {
+  it('shows the budget only for the child who has one, and that it only counts', async () => {
     await renderHome();
-    const alexCard = screen.getByTestId('kid-card-Alex');
-    const samCard = screen.getByTestId('kid-card-Sam');
-    expect(alexCard.querySelector('.budget')).not.toBeNull();
-    expect(samCard.querySelector('.budget')).toBeNull();
-    // 36 min remaining out of 120.
-    expect(alexCard.textContent).toContain("Il reste 36 min aujourd'hui");
+    expect(card('Sam').querySelector('.budget')).toBeNull();
+    expect(card('Alex').textContent).toContain("Il reste 36 min aujourd'hui · compté, pas appliqué");
   });
 });
 
-describe('pause flow (ConfirmSheet)', () => {
+describe('pause flow', () => {
   it('arms the button (--bad class) while the sheet is open and requires a duration', async () => {
     await renderHome();
-    const pause = screen.getByRole('button', { name: 'Pause internet' });
-    fireEvent.click(pause);
-
-    // Armed: --bad only while armed.
-    expect(pause.className).toBe('pause-button pause-armed');
+    fireEvent.click(button('Pause internet'));
+    expect(button('Pause internet').className).toBe('pause-button pause-armed');
 
     const dialog = screen.getByRole('dialog', { name: 'Pause internet' });
-    expect(dialog).toBeTruthy();
-    // Who: «Tous les enfants» preselected + one option per roster kid.
-    expect(screen.getByRole('radio', { name: 'Tous les enfants' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('radio', { name: 'Alex' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Sam' })).toBeTruthy();
-
-    // REQUIRED duration: confirm disabled until one is chosen.
-    const confirm = screen.getByRole('button', { name: 'Mettre en pause' });
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: 'Souper 1 h' }));
-    expect((confirm as HTMLButtonElement).disabled).toBe(false);
-
-    // Custom requires a positive integer.
-    fireEvent.click(screen.getByRole('radio', { name: 'Personnalisé' }));
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('Durée (minutes)'), { target: { value: '45' } });
-    expect((confirm as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('confirm posts pause, flips cards optimistically, then settles on engine truth', async () => {
-    await renderHome();
-    fireEvent.click(screen.getByRole('button', { name: 'Pause internet' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Souper 1 h' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Mettre en pause' }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull(); // closed on success only
-    });
-    // Disarmed: --bad was only for the armed state.
-    expect(screen.getByRole('button', { name: 'Pause internet' }).className).toBe('pause-button');
-
-    const pausePost = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/screen/pause') && init?.method === 'POST',
+    expect(dialog.textContent).toContain(
+      "Les écrans et les appareils partagés s'arrêtent aussi, pour tout le monde.",
     );
-    expect(pausePost).toBeTruthy();
-    expect(JSON.parse(String(pausePost![1]?.body))).toEqual({ target: 'all', minutes: 60 });
+    // Who: «Tous les enfants» preselected + one option per roster kid.
+    expect(screen.getByRole('radio', { name: 'Tous les enfants', checked: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Alex', checked: false })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Sam', checked: false })).toBeTruthy();
 
-    // Engine truth: both kids blocked with the app-owned hold.
-    expect(screen.getByTestId('kid-card-Alex').dataset['tone']).toBe('bad');
-    expect(screen.getByTestId('kid-card-Sam').dataset['tone']).toBe('bad');
-    const until = t('kid.pausedUntil', { time: formatClock('2026-07-17T21:45:00') });
-    expect(screen.getByTestId('kid-card-Alex').textContent).toContain(until);
+    expect(button('Mettre en pause').disabled).toBe(true);
+    pick('Souper 1 h');
+    expect(button('Mettre en pause').disabled).toBe(false);
+    pick('Personnalisé');
+    expect(button('Mettre en pause').disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Durée (1 à 1440 minutes)'), { target: { value: '45' } });
+    expect(button('Mettre en pause').disabled).toBe(false);
   });
 
-  it("«Jusqu'au réveil» posts until_wake:true for a single kid", async () => {
+  it('pauses all children, and says what else stopped', async () => {
     await renderHome();
-    fireEvent.click(screen.getByRole('button', { name: 'Pause internet' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Sam' }));
-    fireEvent.click(screen.getByRole('radio', { name: "Jusqu'au réveil" }));
-    fireEvent.click(screen.getByRole('button', { name: 'Mettre en pause' }));
+    pauseForSupper();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); // closed on success only
 
+    expect(engine.actions).toEqual([
+      ['POST', '/screen/pause', { who: 'kids', duration_minutes: 60 }],
+    ]);
+    expect(button('Pause internet').className).toBe('pause-button'); // disarmed
+    for (const kid of ['Alex', 'Sam']) {
+      expect(card(kid).dataset['tone']).toBe('bad');
+      expect(card(kid).textContent).toContain("En pause jusqu'à 21 h 45");
+    }
+    expect(screen.getByRole('status').textContent).toBe(
+      'En pause aussi, pour tout le monde : Télé du salon, Console du sous-sol, Ordi de la famille.',
+    );
+  });
+
+  it("«Jusqu'au réveil» for one child ends at that child's own hour", async () => {
+    await renderHome();
+    fireEvent.click(button('Pause internet'));
+    pick('Sam');
+    pick("Jusqu'au réveil");
+    fireEvent.click(button('Mettre en pause'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const post = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/screen/pause') && init?.method === 'POST',
-    )!;
-    expect(JSON.parse(String(post[1]?.body))).toEqual({ target: 'Sam', until_wake: true });
 
-    expect(screen.getByTestId('kid-card-Sam').textContent).toContain("En pause jusqu'au réveil");
-    expect(screen.getByTestId('kid-card-Alex').dataset['tone']).toBe('ok'); // untouched
+    expect(engine.actions).toEqual([['POST', '/screen/pause', { who: ['Sam'], until: 'wake' }]]);
+    expect(card('Sam').textContent).toContain("En pause jusqu'au réveil, 7 h 00");
+    expect(card('Alex').dataset['tone']).toBe('ok'); // untouched
+  });
+});
+
+describe('the end of a pause', () => {
+  it('«Reprendre internet» ends it for all, and names what stays closed', async () => {
+    await renderHome();
+    pauseForSupper();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reprendre internet' }));
+
+    // Another hold still closes the console: a parent blocked it before.
+    await screen.findByText('Encore bloqué : Console du sous-sol (bloqué par un parent).');
+    expect(engine.actions.at(-1)).toEqual(['POST', '/screen/resume', { who: 'kids' }]);
+    expect(card('Alex').dataset['tone']).toBe('ok');
+    expect(card('Sam').dataset['tone']).toBe('warn');
+    expect(screen.queryByRole('button', { name: 'Reprendre internet' })).toBeNull();
+  });
+
+  it('«Reprendre» on a card ends the pause of that child', async () => {
+    await renderHome();
+    pauseForSupper();
+    await waitFor(() => expect(labels('Sam')).toEqual(['Reprendre', 'Devoirs']));
+    tap('Sam', 'Reprendre');
+
+    await waitFor(() => expect(labels('Sam')).toContain('+15 min'));
+    expect(engine.actions.at(-1)).toEqual(['POST', '/screen/resume', { who: ['Sam'] }]);
+    expect(card('Alex').dataset['tone']).toBe('bad'); // still paused
+    expect(button('Reprendre internet')).toBeTruthy();
+  });
+
+  it('the line about the last action goes with the next one', async () => {
+    await renderHome();
+    pauseForSupper();
+    await waitFor(() => expect(screen.getByRole('status').textContent).not.toBe(''));
+    tap('Alex', 'Devoirs');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''));
+  });
+
+  it('stillBlockedLine: the reasons of the engine, and a new one in its own words', () => {
+    const rows = [
+      { target: 'tv', reason: 'curfew' },
+      { target: 'console', reason: 'manual hold' },
+      { target: 'x', reason: 'new reason' },
+    ];
+    expect(stillBlockedLine(rows, new Map([['tv', 'Télé']]))).toBe(
+      'Encore bloqué : Télé (couvre-feu), console (bloqué par un parent), x (new reason).',
+    );
   });
 });
 
 describe('honest errors (the honesty gate)', () => {
-  it('502 on pause → revert, red ErrorBanner with the specific message, NO success UI', async () => {
+  it('502 on pause → the old state, the reason in the sheet, NO success UI', async () => {
     await renderHome();
-    failWith = injected502();
+    engine.broken = 'actions';
+    pauseForSupper();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pause internet' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Souper 1 h' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Mettre en pause' }));
+    const banner = await screen.findByRole('alert'); // one, and not a second one behind the sheet
+    expect(banner.textContent).toContain('Le serveur a renvoyé une erreur.');
+    expect(banner.textContent).toContain(BROKEN);
+    expect(screen.getByRole('dialog').contains(banner)).toBe(true); // stays open for a new try
 
-    const banner = await screen.findByRole('alert');
-    // Classified copy + the engine's own message — specific, not generic-green.
-    expect(banner.textContent).toContain("Le serveur a renvoyé une erreur. Rien n'a été modifié.");
-    expect(banner.textContent).toContain('injected server error (demo)');
-    expect(banner.className).toBe('error-banner'); // the red surface
-
-    // Reverted: nobody blocked, no paused copy anywhere.
-    expect(screen.getByTestId('kid-card-Alex').dataset['tone']).toBe('ok');
-    expect(screen.getByTestId('kid-card-Sam').dataset['tone']).toBe('warn');
+    await waitFor(() => expect(card('Alex').dataset['tone']).toBe('ok'));
     expect(screen.queryByText(/En pause/)).toBeNull();
-    // Sheet stays open for retry — failure never pretends to finish.
-    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    // It stays on the screen after the sheet, until the parent closes it.
+    fireEvent.click(button('Annuler'));
+    expect(screen.getByRole('alert').textContent).toContain(BROKEN);
+    fireEvent.click(button('Fermer'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('partial failure → failures[] listed verbatim in the banner', async () => {
+  it('one deaf TV → its name in the banner, and the others are really paused', async () => {
     await renderHome();
-    failWith = injectedPartial('paused', 'all');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pause internet' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Souper 1 h' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Mettre en pause' }));
+    engine.state.refuses = new Set(['02:00:00:00:00:03']);
+    pauseForSupper();
 
     const banner = await screen.findByRole('alert');
-    expect(banner.textContent).toContain("Ça n'a pas fonctionné partout");
-    expect(banner.textContent).toContain('Appareils en échec (1)');
-    expect(banner.textContent).toContain('02:00:00:00:00:04');
-    expect(banner.textContent).toContain('bridge timeout (injected)');
+    expect(banner.textContent).toContain("Ça n'a pas fonctionné partout.");
+    expect(banner.textContent).toContain("Appareils qui n'ont pas obéi : 1");
+    expect(banner.textContent).toContain('Télé du salon · 02:00:00:00:00:03 · block_failed');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await waitFor(() => expect(card('Alex').textContent).toContain("En pause jusqu'à 21 h 45"));
 
-    // Reverted — a 502 can NEVER leave success state on screen.
-    expect(screen.getByTestId('kid-card-Alex').dataset['tone']).toBe('ok');
+    // The TV obeys the next tap.
+    engine.state.refuses = new Set();
+    fireEvent.click(button('Mettre en pause'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('failed quick action reverts the optimistic bonus', async () => {
+  it('a refused quick action gives the old state back', async () => {
     await renderHome();
-    failWith = injected502();
-
-    const alexCard = screen.getByTestId('kid-card-Alex');
-    fireEvent.click(
-      screen.getByRole('group', { name: 'Actions rapides pour Alex' }).querySelector('button')!,
-    );
-
+    engine.broken = 'actions';
+    tap('Alex', '+15 min');
     await screen.findByRole('alert');
-    expect(alexCard.textContent).not.toContain('Temps bonus');
-    expect(alexCard.textContent).toContain('Couvre-feu dans 1 h 15'); // back to truth
+    expect(card('Alex').textContent).toContain('Couvre-feu dans 1 h 15');
+    expect(card('Alex').textContent).not.toContain('Temps bonus');
+  });
+
+  it('no answer at the start → the banner and no card, and a new try helps', async () => {
+    engine.broken = 'reads';
+    render(<Home />);
+    expect((await screen.findByRole('alert')).textContent).toContain(BROKEN);
+    expect(screen.queryByTestId('kid-card-Alex')).toBeNull();
+
+    engine.broken = null;
+    fireEvent.click(button('Réessayer'));
+    await screen.findByTestId('kid-card-Alex');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
 describe('quick actions', () => {
-  function quickButton(kid: string, label: string): HTMLButtonElement {
-    const group = screen.getByRole('group', { name: `Actions rapides pour ${kid}` });
-    const btn = Array.from(group.querySelectorAll('button')).find((b) => b.textContent === label);
-    if (!btn) throw new Error(`quick action ${label} not found for ${kid}`);
-    return btn;
-  }
-
-  it('+15 min posts an override and shows the bonus window', async () => {
+  it.each([
+    ['+15 min', 15, "Temps bonus jusqu'à 21 h 00"],
+    ['+30 min', 30, "Temps bonus jusqu'à 21 h 15"],
+  ])('%s gives more time', async (name, minutes, expected) => {
     await renderHome();
-    fireEvent.click(quickButton('Alex', '+15 min'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('kid-card-Alex').textContent).toContain(
-        t('kid.bonusUntil', { time: formatClock('2026-07-17T21:00:00') }),
-      );
-    });
-    const post = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/screen/override') && init?.method === 'POST',
-    )!;
-    expect(JSON.parse(String(post[1]?.body))).toEqual({ target: 'Alex', minutes: 15 });
+    tap('Alex', name);
+    await waitFor(() => expect(card('Alex').textContent).toContain(expected));
+    expect(engine.actions).toEqual([['POST', '/screen/override', { target: 'Alex', minutes }]]);
   });
 
-  it('«Dodo maintenant» pauses that kid until wake', async () => {
+  it('«Dodo maintenant» pauses that child until morning, and says what else stopped', async () => {
     await renderHome();
-    fireEvent.click(quickButton('Sam', 'Dodo maintenant'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('kid-card-Sam').textContent).toContain("En pause jusqu'au réveil");
-    });
-    const post = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/screen/pause') && init?.method === 'POST',
-    )!;
-    expect(JSON.parse(String(post[1]?.body))).toEqual({ target: 'Sam', until_wake: true });
+    tap('Sam', 'Dodo maintenant');
+    await screen.findByText(/En pause aussi, pour tout le monde : Télé du salon/);
+    expect(engine.actions).toEqual([['POST', '/screen/pause', { who: ['Sam'], until: 'wake' }]]);
+    expect(card('Sam').textContent).toContain("En pause jusqu'au réveil, 7 h 00");
   });
 
-  it('«Devoirs» starts homework and surfaces the window from the engine reply', async () => {
+  it('«Débloquer» opens a child that a parent blocked', async () => {
+    await fetch('/screen/block', { method: 'POST', body: '{"target": "Sam"}' });
+    engine.actions = [];
     await renderHome();
-    fireEvent.click(quickButton('Alex', 'Devoirs'));
+    expect(card('Sam').textContent).toContain("Bloqué par un parent jusqu'à 7 h 00");
+    tap('Sam', 'Débloquer');
+    await waitFor(() => expect(card('Sam').dataset['tone']).toBe('warn'));
+    expect(engine.actions).toEqual([['POST', '/screen/unblock', { target: 'Sam' }]]);
+  });
 
-    await waitFor(() => {
-      expect(screen.getByTestId('kid-card-Alex').textContent).toContain(
-        t('kid.homeworkUntil', { time: formatClock('2026-07-17T22:45:00') }),
-      );
+  it('«Devoirs» starts homework, and the same button ends it', async () => {
+    await renderHome();
+    tap('Alex', 'Devoirs');
+    await waitFor(() => expect(card('Alex').textContent).toContain("Devoirs jusqu'à 22 h 45"));
+    await waitFor(() => expect(quick('Alex').getByRole<HTMLButtonElement>('button', { name: 'Fin des devoirs' }).disabled).toBe(false));
+    tap('Alex', 'Fin des devoirs');
+    await waitFor(() => expect(card('Alex').textContent).toContain('Couvre-feu dans 1 h 15'));
+    expect(engine.actions).toEqual([
+      ['POST', '/screen/homework', { target: 'Alex', action: 'start' }],
+      ['POST', '/screen/homework', { target: 'Alex', action: 'stop' }],
+    ]);
+  });
+
+  it('homework that another phone started shows here too', async () => {
+    await fetch('/screen/homework', {
+      method: 'POST',
+      body: '{"target": "Alex", "action": "start"}',
     });
-    const post = fetchMock.mock.calls.find(
-      ([url, init]) => String(url).includes('/screen/homework') && init?.method === 'POST',
-    )!;
-    expect(JSON.parse(String(post[1]?.body))).toEqual({ target: 'Alex', action: 'start' });
+    await renderHome();
+    expect(card('Alex').textContent).toContain("Devoirs jusqu'à 22 h 45");
+    expect(labels('Alex')).toContain('Fin des devoirs');
   });
 });
 
@@ -366,8 +372,7 @@ describe('language', () => {
   it('en toggle flips the pause copy', async () => {
     setLocale('en');
     await renderHome();
-    expect(screen.getByRole('button', { name: 'Pause the internet' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Pause the internet' }));
+    fireEvent.click(button('Pause the internet'));
     expect(screen.getByRole('radio', { name: 'Until morning' })).toBeTruthy();
   });
 });

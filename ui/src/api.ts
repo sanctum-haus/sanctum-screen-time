@@ -4,10 +4,10 @@
  * Rules, non-negotiable:
  *  - Every response checks `res.ok`. A non-2xx can NEVER resolve as success.
  *  - Errors are classified: 'auth' | 'partial' | 'server' | 'network'.
- *  - `failures[]` from the engine's fan-out mutations is surfaced verbatim.
+ *  - `failures[]` is surfaced verbatim. The engine sends it with a 207 when
+ *    some devices refused, and with a 502 when none obeyed.
  *  - Bearer token read from localStorage['sanctum.screen.token'] per call
  *    (never cached — a rotated token must take effect on the next request).
- *  - Every request carries `X-Sanctum-Actor: app` for the audit trail.
  *
  * (An answer that is not 2xx must never look like a success: a 502 throws,
  * always.)
@@ -23,7 +23,7 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   /** HTTP status, or null when the request never reached the server. */
   readonly status: number | null;
-  /** Engine fan-out failures, surfaced verbatim (empty unless kind='partial'). */
+  /** The devices that did not obey (empty unless kind='partial'). */
   readonly failures: Failure[];
   /** Parsed response body when one existed and parsed as JSON. */
   readonly body: unknown;
@@ -44,6 +44,11 @@ export class ApiError extends Error {
       (this as { cause?: unknown }).cause = opts.cause;
     }
   }
+}
+
+/** Every failure as an ApiError. A mistake of our own is shown too, not hidden. */
+export function asApiError(err: unknown): ApiError {
+  return err instanceof ApiError ? err : new ApiError('network', String(err), { cause: err });
 }
 
 function readToken(): string | null {
@@ -95,7 +100,6 @@ function extractErrorMessage(body: unknown, fallback: string): string {
  */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set('X-Sanctum-Actor', 'app');
   headers.set('Accept', 'application/json');
   if (init.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -130,8 +134,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     });
   }
 
-  // Partial fan-out: the engine sends 502 + failures[] ("*_partial" status);
-  // a 200 carrying failures[] is equally NOT a success — some legs failed.
+  // Some devices refused. A 207 is a 2xx, and still NOT a success.
   if (failures.length > 0) {
     throw new ApiError(
       'partial',

@@ -1,74 +1,92 @@
 /*
- * Engine payload shapes — SINGLE SOURCE OF TRUTH for the app AND demo/server.mjs
- * (plan: "types.ts single source", no drift by construction).
+ * The shapes of the engine's answers, for the app and for its demo server.
  *
- * Mirrors screen_time.py v4 responses: /screen/status, /screen/coverage,
- * /screen/limits, /screen/audit, and the mutation endpoints
- * (/screen/pause|resume|block|unblock|override).
+ * ../contract/engine.json holds real answers of the engine. The Python test
+ * tests/test_app_contract.py writes that file and compares the engine with it;
+ * contract.test.tsx compares these types and the screens with it. A changed
+ * answer turns a test red, before a parent taps a button that does nothing.
+ *
+ * Times are the engine's local clock, ISO 8601 without an offset.
  */
 
-/** A hold on a target — v4 doctrine: every hold visible with owner + expiry. */
-export interface Hold {
-  target: string;
-  /** Who placed it — token identity, e.g. "papa", "maman", "engine:curfew". */
-  created_by: string;
-  /** ISO 8601. */
-  created_at: string;
-  /** ISO 8601 — null means "jusqu'au réveil" (until the wake schedule fires). */
-  expires_at: string | null;
-  reason: string | null;
+/**
+ * What keeps a target closed. All five fields are null while nothing does.
+ * With more than one hold, the engine names the strongest:
+ * manual, then pause, then homework, then curfew.
+ */
+export interface HoldFields {
+  hold_kind: string | null;
+  /** `parent`, or `system` for the curfew. */
+  held_by: string | null;
+  held_since: string | null;
+  /** Null for a curfew: the schedule ends it, at `next_wake`. */
+  hold_expires_at: string | null;
+  hold_reason: string | null;
 }
 
-/** Budget view for one child (devices.yaml family.<kid>.budget — absent = off). */
+/** Screen budget of one child. The key is absent when none is set. */
 export interface Budget {
   daily_minutes: number;
   used_minutes: number;
   remaining_minutes: number;
-  warn_at_pct: number | null;
-  /** SHADOW by default; true only when budget_enforce is armed. */
-  enforced: boolean;
+  warn_at_pct: number;
+  /** False: the minutes are counted, and a spent budget stops nothing. */
+  armed: boolean;
 }
 
-/**
- * Active slow-lane throttle on a target.
- * Exposed in /screen/status while active; the box-side TTL is authoritative.
- */
+/** A throttle that is active now. The firewall lifts it by itself. */
 export interface Slowlane {
   mbit: number;
-  /** ISO 8601 — throttle auto-lifts at this time. */
   expires_at: string;
 }
 
-/** One child in /screen/status.children — field names match the engine handler. */
-export interface ChildStatus {
+/**
+ * The copy of the schedule that a parent typed into a device's own parental
+ * controls. `stale`: the schedule changed here after that.
+ */
+export interface Mirror {
+  platform: string;
+  configured_at: string | null;
+  stale: boolean;
+}
+
+/** One child in GET /screen/status. */
+export interface ChildStatus extends HoldFields {
   name: string;
+  /** Today's hours. */
   curfew: string | null;
   wake: string | null;
+  /** When a closed device opens again. Friday's curfew ends at Saturday's hour. */
+  next_wake: string;
   schedule_type: string;
   curfew_active: boolean;
   phone_on_wifi: boolean;
   phone_idle_seconds: number | null;
   considered_awake: boolean;
+  /** The child's own devices are closed on the firewall. */
   personal_blocked: boolean;
   minutes_until_curfew: number;
   override_until: string | null;
-  wind_down_minutes: number | null;
-  wind_down_mbit: number | null;
-  /** v4: present when a manual hold is active on this child. */
-  hold: Hold | null;
-  /** v4: present when devices.yaml configures a budget for this child. */
-  budget: Budget | null;
-  /** v4: present while a slow-lane throttle is active on this child. */
-  slowlane: Slowlane | null;
+  /** 0 = no wind-down. */
+  wind_down_minutes: number;
+  wind_down_mbit: number;
+  budget?: Budget;
+  mirror?: Mirror;
+  slowlane?: Slowlane;
 }
 
-/** One shared device in /screen/status.shared_devices. */
-export interface SharedDeviceStatus {
+/**
+ * One shared device in GET /screen/status. The engine holds, opens and slows
+ * all shared devices as one group, so these fields are equal on every row.
+ */
+export interface SharedDeviceStatus extends HoldFields {
   key: string;
   name: string;
   mac: string;
   online: boolean;
   blocked: boolean;
+  next_wake: string;
+  slowlane?: Slowlane;
 }
 
 /**
@@ -86,22 +104,21 @@ export interface ConsolePlaytime {
   error?: string | null;
 }
 
-/** One screen (grouped device set) in /screen/status.screens. */
-export interface ScreenStatus {
+/** One screen (a TV, a console, or a group of devices) in GET /screen/status. */
+export interface ScreenStatus extends HoldFields {
   key: string;
   name: string;
   curfew: string | null;
   wake: string | null;
+  next_wake: string;
   schedule_type: string;
   curfew_active: boolean;
   blocked: boolean;
   minutes_until_curfew: number;
   override_until: string | null;
   device_count: number;
-  /** v4: present when a manual hold is active on this screen. */
-  hold: Hold | null;
-  /** v4: present while a slow-lane throttle is active on this screen. */
-  slowlane: Slowlane | null;
+  mirror?: Mirror;
+  slowlane?: Slowlane;
   /** Sony playtime. Present on a PS5 screen. */
   psn?: ConsolePlaytime;
   /** Nintendo playtime. Present on a Switch screen. */
@@ -110,11 +127,19 @@ export interface ScreenStatus {
   xbox?: ConsolePlaytime;
 }
 
+/** A device that the firewall saw and no person claimed. */
 export interface DiscoveredDevice {
   mac: string;
-  name?: string;
-  category?: string;
-  last_seen?: string;
+  name: string;
+  ip: string;
+  category: string;
+  manufacturer: string;
+  first_seen: string;
+  last_seen: string;
+  online: boolean;
+  auto_assigned: boolean;
+  fw_groups: string[];
+  fw_exempt_group: string | null;
 }
 
 /** GET /screen/status */
@@ -128,25 +153,18 @@ export interface StatusResponse {
   recently_discovered: DiscoveredDevice[];
 }
 
-/** Enforcement-rung state for the coverage badges (réseau / miroir / agent). */
-export type RungState = 'ok' | 'stale' | 'missing' | 'unknown';
-
-/** Per-device rung coverage in GET /screen/coverage. */
+/** One device in GET /screen/coverage: how firmly the network can close it. */
 export interface DeviceCoverage {
-  target: string;
+  mac: string;
   name: string;
-  network: RungState;
-  mirror: RungState;
-  agent: RungState;
-  /** ISO 8601 of the last agent heartbeat, when an agent exists. */
-  agent_last_beat: string | null;
-  /** True when the schedule changed after the mirror was configured. */
-  mirror_stale: boolean;
-  /** Kid this personal device belongs to (engine emits it for personal rows). */
+  /** `hard-pause` (all traffic), `services-dns` (a filter) or `presence-only` (nothing). */
+  enforcement_class: string;
+  /** What the firewall confirmed last. Null: this device was never checked. */
+  last_verified_block: boolean | null;
+  known_bypasses: string[];
+  /** Exactly one of the three says where the device belongs. */
   owner?: string;
-  /** Shared-device key this row belongs to (engine emits it for shared rows). */
   shared_key?: string;
-  /** Screen key this row belongs to (engine emits it for screen rows). */
   screen_key?: string;
 }
 
@@ -154,47 +172,57 @@ export interface DeviceCoverage {
 export interface CoverageResponse {
   timestamp: string;
   devices: DeviceCoverage[];
+  /** Number of devices per enforcement class. */
+  summary: Record<string, number>;
+  global_caveats: string[];
 }
 
-/** Per-group usage row inside GET /screen/limits. */
+/** One category in GET /screen/limits. */
 export interface LimitGroup {
   used_minutes: number;
+  /** Null: this category has no limit. */
   cap_minutes: number | null;
   remaining_minutes: number | null;
   session_minutes: number;
 }
 
-/** GET /screen/limits?member=<kid> — field names match the engine handler. */
+/** GET /screen/limits?member=<child> */
 export interface LimitsResponse {
   member: string;
   date: string;
   groups: Record<string, LimitGroup>;
   credit_balance_minutes: number;
   earned_today: { educational: number; steps: number };
+  /** False: the limits are counted, and a spent limit stops nothing. */
   enforced: boolean;
+  budget?: Budget;
 }
 
-/** One row of GET /screen/audit?days=7 (v4 mutation audit trail). */
+/** One request in the log of GET /screen/audit, refused ones included. */
 export interface AuditEntry {
+  id: number;
   ts: string;
+  /** `parent`, `loopback`, `kid:<name>`, `agent:<device>`, `forwarded:<ip>` or `unknown`. */
   actor: string;
-  action: string;
-  target: string;
-  minutes: number | null;
-  detail: string | null;
+  method: string;
+  path: string;
+  /** A key, `kids`, or a JSON list of names. */
+  target: string | null;
+  /** The request's body as JSON text, cut after 300 characters. */
+  summary: string | null;
+  /** The HTTP status that the engine answered. */
+  status: number;
 }
 
-/** GET /screen/audit */
+/** GET /screen/audit?days=7, newest first, 500 rows at most. */
 export interface AuditResponse {
-  days: number;
+  period_days: number;
+  since: string;
   entries: AuditEntry[];
+  count: number;
 }
 
-/**
- * One failed leg of a fan-out mutation. The engine emits
- * {mac, ok, error} outcome rows and {mac, stage, error} cleanup rows;
- * this covers both.
- */
+/** One device that did not obey. */
 export interface Failure {
   mac?: string;
   target?: string;
@@ -203,39 +231,73 @@ export interface Failure {
   error: string | null;
 }
 
+/** The body of POST /screen/pause. Every pause has an end, so one of the two is there. */
+export type PauseRequest = { who: 'kids' | string[] } & (
+  | { duration_minutes: number }
+  | { until: 'wake' }
+);
+
 /**
- * Response body of mutation endpoints (pause/resume/block/unblock/override).
- * Engine contract: any partial failure → HTTP 502 with a non-empty
- * `failures` array and status suffixed `_partial`.
+ * POST /screen/pause {who, duration_minutes | until: "wake"}.
+ * Some devices refused: HTTP 207, and the others are paused. All refused: 502.
  */
+export interface PauseResponse {
+  status: string;
+  /** The targets that are paused now: names, screen keys, `shared`. */
+  paused: string[];
+  failures: Failure[];
+  /** The last end among the paused targets. */
+  expires_at: string | null;
+}
+
+/** POST /screen/resume {who}. Ends a pause, not a curfew and not a block. */
+export interface ResumeResponse {
+  status: string;
+  resumed: string[];
+  /** Their pause is over, and something else still holds them. */
+  still_blocked: { target: string; reason: string }[];
+  failures: Failure[];
+}
+
+/** POST /screen/block, /screen/unblock {target} and /screen/override {target, minutes | until}. */
 export interface MutationResponse {
   status: string;
-  target?: string;
-  results?: { mac: string; ok: boolean; error: string | null }[];
+  target: string;
+  macs?: string[];
   failures?: Failure[];
+  expires_at?: string;
   override_until?: string;
   minutes?: number;
 }
 
-/**
- * POST /screen/homework — {"target","action":"start"|"stop","minutes"}.
- * Engine handle_homework replies {"status":"started","target","until",
- * "blocked_categories"} on start, {"status":"stopped","target"} on stop.
- */
+/** POST /screen/homework {target, action: "start" | "stop", minutes?} */
 export interface HomeworkResponse {
   status: string;
   target: string;
-  /** ISO 8601 — present on start. */
   until?: string;
   blocked_categories?: string[];
+}
+
+/** GET /screen/homework/status: the children whose homework time was started. */
+export type HomeworkStatusResponse = Record<
+  string,
+  { active: boolean; until: string; remaining_minutes: number }
+>;
+
+/** POST /screen/mirror/<target> {platform}: the hours were copied to the device. */
+export interface MirrorResponse {
+  ok: boolean;
+  target: string;
+  mirror: { platform: string; configured_at: string; schedule_hash: string };
+  snapshot_path: string;
 }
 
 // ── Schedules (GET /screen/schedule + POST /screen/schedule/{target}) ──
 
 /**
  * Standing week, parent order. Precedence is the engine's, highest first:
- * study_mode, holiday, friday/saturday/sunday, weekend (only when that
- * named day is absent), weekday (Monday–Thursday).
+ * study_mode, holiday, friday/saturday/sunday, weekend (Friday and Saturday
+ * evening, when that named day is absent), weekday (every other evening).
  */
 export const SCHEDULE_LAYERS = [
   'weekday',
@@ -255,7 +317,7 @@ export type ScheduleLayerId = (typeof SCHEDULE_LAYERS)[number];
 export interface ScheduleLayer {
   curfew?: string;
   wake?: string;
-  /** study_mode extras — preserved by the engine's layer write. */
+  /** study_mode extras, kept when the layer is written. */
   enabled?: boolean;
   until?: string;
 }
@@ -264,10 +326,10 @@ export interface ScheduleLayer {
 export interface MemberSchedule {
   effective_curfew: string | null;
   effective_wake: string | null;
-  /** Which layer is in effect right now (matches a ScheduleLayerId). */
   /**
    * Layer in effect right now. The engine says `study` for an active
-   * study_mode; every other value matches a ScheduleLayerId.
+   * study_mode and `legacy` for a child without layers; every other value
+   * matches a ScheduleLayerId.
    */
   schedule_type: string;
   weekday: ScheduleLayer;
@@ -279,7 +341,7 @@ export interface MemberSchedule {
   study_mode: ScheduleLayer;
 }
 
-/** GET /screen/schedule — one card per child, every standing layer. */
+/** GET /screen/schedule: one card per child, every standing layer. */
 export interface ScheduleResponse {
   today: string;
   date: string;
@@ -289,34 +351,27 @@ export interface ScheduleResponse {
   schedules: Record<string, MemberSchedule>;
 }
 
-/**
- * POST /screen/schedule/{target} — body {layer, curfew, wake}; reply from
- * the engine's handle_screen_schedule_write.
- */
+/** POST /screen/schedule/{target} {layer, curfew, wake} */
 export interface ScheduleWriteResponse {
   ok: boolean;
   target: string;
   layer: string;
   before: Record<string, string>;
   after: Record<string, string>;
-  snapshot_path?: string;
+  snapshot_path: string;
 }
 
-// ── Slow lane (POST /screen/slowlane + DELETE /screen/slowlane/{target}) ──
+// ── Slow lane ──
 
 /**
- * POST /screen/slowlane {target, mbit: 1-50, duration_minutes: 1-480}
- * (duration REQUIRED — nothing indefinite exists in v4) and
- * DELETE /screen/slowlane/{target} to lift. Fan-out contract mirrors the
- * other mutations: partial failure → 502 + failures[].
+ * POST /screen/slowlane {target, mbit: 1-50, duration_minutes: 1-480}, and
+ * DELETE /screen/slowlane/{target} to lift it. A device that refuses: 502
+ * with `failures`. A firewall that cannot throttle: 501.
  */
 export interface SlowlaneResponse {
   status: string;
   target: string;
-  /** Present on POST success. */
   mbit?: number;
-  /** ISO 8601 — present on POST success. */
   expires_at?: string;
-  results?: { mac: string; ok: boolean; error: string | null }[];
-  failures?: Failure[];
+  throttled?: string[];
 }

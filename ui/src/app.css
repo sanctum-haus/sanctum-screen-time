@@ -242,6 +242,12 @@
   outline-offset: 2px;
 }
 
+/* The one button that helps a child who is paused or blocked. */
+.quick-btn-main {
+  color: #ffffff;
+  background: var(--accent);
+}
+
 /* ── Home: THE pause button ────────────────────────────────── */
 
 .pause-button {
@@ -273,6 +279,30 @@
   color: #ffffff;
 }
 
+/* Below the pause button, while a pause runs. */
+.pause-button.resume-button {
+  margin-top: var(--space-2);
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.pause-button.resume-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* What the engine added to its yes: what else stopped, what is still closed. */
+.screen-notice {
+  margin-top: var(--space-3);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+.screen-notice:empty {
+  margin-top: 0;
+}
+
 /* ── Confirm sheet ─────────────────────────────────────────── */
 
 .sheet-overlay {
@@ -288,6 +318,10 @@
 .sheet-panel {
   width: 100%;
   max-width: 480px;
+  /* A phone held sideways is lower than most sheets. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--hairline-strong);
   border-bottom: none;
@@ -429,8 +463,16 @@
 
 /* ── Error banner — honest failure, red, specific ──────────── */
 
+/* It stays in view: the refused tap can be at the end of a long screen. */
 .error-banner {
-  background: rgba(255, 69, 58, 0.12);
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+  max-height: 50dvh;
+  overflow-y: auto;
+  background:
+    linear-gradient(rgba(255, 69, 58, 0.12), rgba(255, 69, 58, 0.12)),
+    var(--surface);
   border: 1px solid var(--bad);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
@@ -566,51 +608,28 @@
   color: var(--bad);
 }
 
-.device-coverage {
-  list-style: none;
+/* Coverage badges — how firmly the network closes a device. Status colors only. */
+.coverage {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.device-row .coverage {
   margin-top: var(--space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
 }
 
-.device-coverage li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.device-sub-name {
-  font-size: var(--type-body);
-  color: var(--text-secondary);
-}
-
-/* Rung badges — réseau / miroir / agent. Status colors only. */
-.rungs {
-  display: inline-flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.rung {
+.coverage-badge {
   font-size: var(--type-caption);
   padding: 1px var(--space-2);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
+  color: var(--unknown);
   white-space: nowrap;
 }
 
-.rung-ok {
+.coverage-ok {
   color: var(--ok);
-}
-.rung-stale {
-  color: var(--warn);
-}
-.rung-missing,
-.rung-unknown {
-  color: var(--unknown);
 }
 
 .device-actions {
@@ -663,6 +682,11 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
+}
+
+.kid-device-name {
+  font-size: var(--type-body);
+  color: var(--text-secondary);
 }
 
 /* ── Schedule ──────────────────────────────────────────────── */
@@ -796,6 +820,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.activity-counted-only {
+  margin-bottom: var(--space-3);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
 }
 
 .activity-card {
@@ -962,6 +992,14 @@
   color: var(--unknown);
 }
 
+/* A line of its own, so that a name and its state stay together. */
+.mirror-actions {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .mirror-guide {
   font-size: var(--type-caption);
   white-space: nowrap;
@@ -978,6 +1016,11 @@
   border-top: 1px solid var(--hairline);
   font-size: var(--type-body);
   color: var(--text);
+}
+
+.audit-when {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
 }
 
 .audit-row:first-child {

@@ -4,7 +4,7 @@
  * exists in v4; confirm stays disabled until one is chosen.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { ConfirmSheet } from './ConfirmSheet';
 
@@ -32,11 +32,12 @@ export interface SlowlaneSheetProps {
   /** Display name of the device row (title only — target is the caller's). */
   name: string;
   busy?: boolean;
+  banner?: ReactNode;
   onConfirm: (selection: SlowlaneSelection) => void;
   onCancel: () => void;
 }
 
-export function SlowlaneSheet({ name, busy = false, onConfirm, onCancel }: SlowlaneSheetProps) {
+export function SlowlaneSheet({ name, busy = false, banner, onConfirm, onCancel }: SlowlaneSheetProps) {
   const [mbit, setMbit] = useState<number>(DEFAULT_MBIT);
   const [minutes, setMinutes] = useState<number | null>(null);
 
@@ -48,6 +49,7 @@ export function SlowlaneSheet({ name, busy = false, onConfirm, onCancel }: Slowl
       confirmLabel={t('slowlane.confirm')}
       confirmDisabled={selection === null}
       busy={busy}
+      banner={banner}
       onConfirm={() => {
         if (selection !== null) onConfirm(selection);
       }}

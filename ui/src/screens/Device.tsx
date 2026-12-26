@@ -1,38 +1,55 @@
 /*
- * Devices — per-screen rows: HoldBadge («Bloqué manuellement
- * par papa · expire à 10 h 00»), RungBadges per underlying device
- * (réseau / miroir / agent), block/unblock, and the slow-lane action
+ * Devices — one row per screen, and one for all shared devices, because the
+ * engine closes, opens and slows those as one group. Each row: what holds it
+ * (HoldBadge), how firmly the network can close it (CoverageBadges),
+ * block/unblock, «Jusqu'à…» and the slow lane
  * (POST /screen/slowlane {target, mbit, duration_minutes}, DELETE to lift).
  *
- * Honest transport everywhere: an action is busy → engine call → refetch
- * truth; ANY classified failure surfaces the red ErrorBanner and the row
- * keeps showing the last engine truth. A non-2xx never renders success.
+ * Honest transport everywhere: an action is busy → engine call → the truth
+ * again. ANY classified failure surfaces the red ErrorBanner, and the row
+ * shows only what the engine says. A non-2xx never renders success.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError, apiDelete, apiGet, apiPost } from '../api';
+import { useState } from 'react';
+import { apiDelete, apiGet, apiPost } from '../api';
 import { t } from '../i18n';
-import { formatClock, formatDuration } from '../time';
+import { targetNames } from '../names';
+import { formatClock, formatDuration, parseLocalIso } from '../time';
+import { useTruth } from '../truth';
 import type {
   ConsolePlaytime,
   CoverageResponse,
   DeviceCoverage,
-  Hold,
   MutationResponse,
+  ScreenStatus,
   Slowlane,
   SlowlaneResponse,
   StatusResponse,
 } from '../types';
+import { CoverageBadges } from '../components/CoverageBadges';
 import { ErrorBanner } from '../components/ErrorBanner';
-import { HoldBadge } from '../components/HoldBadge';
-import { RungBadges } from '../components/RungBadges';
+import { HoldBadge, type Held } from '../components/HoldBadge';
+import { Screen } from '../components/Screen';
 import { SlowlaneSheet, type SlowlaneSelection } from '../components/SlowlaneSheet';
 import { UntilSheet } from '../components/UntilSheet';
+
+interface DevicesTruth {
+  status: StatusResponse;
+  coverage: CoverageResponse;
+}
+
+async function loadDevices(): Promise<DevicesTruth> {
+  const [status, coverage] = await Promise.all([
+    apiGet<StatusResponse>('/screen/status'),
+    apiGet<CoverageResponse>('/screen/coverage'),
+  ]);
+  return { status, coverage };
+}
 
 export type DeviceTone = 'ok' | 'warn' | 'bad';
 
 /** Status dot for a device row: blocked → bad, slow lane active → warn. */
-export function deviceTone(blocked: boolean, slowlane: Slowlane | null): DeviceTone {
+export function deviceTone(blocked: boolean, slowlane: Slowlane | undefined): DeviceTone {
   if (blocked) return 'bad';
   if (slowlane) return 'warn';
   return 'ok';
@@ -91,303 +108,235 @@ export function playtimeText(service: string, row: ConsolePlaytime): string {
   return t('playtime.open', { service });
 }
 
-function asApiError(err: unknown): ApiError {
-  if (err instanceof ApiError) return err;
-  return new ApiError('network', String(err), { cause: err });
+/** What one card shows, and the engine's word for what it acts on. */
+interface DeviceGroup {
+  target: string;
+  name: string;
+  held: Held;
+  blocked: boolean;
+  overrideUntil: string | null;
+  slowlane: Slowlane | undefined;
+  devices: DeviceCoverage[];
+  playtime: [service: string, row: ConsolePlaytime | undefined][];
+}
+
+function screenGroup(row: ScreenStatus, coverage: CoverageResponse): DeviceGroup {
+  return {
+    target: row.key,
+    name: row.name,
+    held: row,
+    blocked: row.blocked,
+    overrideUntil: row.override_until,
+    slowlane: row.slowlane,
+    devices: coverage.devices.filter((d) => d.screen_key === row.key),
+    playtime: [
+      ['PlayStation', row.psn],
+      ['Nintendo', row.nintendo],
+      ['Xbox', row.xbox],
+    ],
+  };
+}
+
+/** All shared devices on one card, or null in a home without any. */
+function sharedGroup(status: StatusResponse, coverage: CoverageResponse): DeviceGroup | null {
+  const [first] = status.shared_devices;
+  if (first === undefined) return null;
+  return {
+    target: 'shared',
+    name: status.shared_devices.map((d) => d.name).join(', '),
+    held: first,
+    blocked: status.shared_blocked,
+    overrideUntil: status.shared_override_until,
+    slowlane: first.slowlane,
+    devices: coverage.devices.filter((d) => d.shared_key !== undefined),
+    playtime: [],
+  };
 }
 
 interface RowProps {
-  testId: string;
-  name: string;
-  blocked: boolean;
-  hold: Hold | null;
-  slowlane: Slowlane | null;
-  overrideUntil: string | null;
-  coverage: DeviceCoverage[];
+  group: DeviceGroup;
+  /** The engine's clock. */
+  now: Date;
   busy: boolean;
   onBlockToggle: () => void;
-  /** Present only where the engine accepts slow-lane targets (screens). */
-  onSlowlane?: (() => void) | undefined;
-  onSlowlaneLift?: (() => void) | undefined;
-  onUntil?: (() => void) | undefined;
-  psn?: ConsolePlaytime | undefined;
-  nintendo?: ConsolePlaytime | undefined;
-  xbox?: ConsolePlaytime | undefined;
+  onUntil: () => void;
+  onSlowlane: () => void;
+  onSlowlaneLift: () => void;
 }
 
-function DeviceRow({
-  testId,
-  name,
-  blocked,
-  hold,
-  slowlane,
-  overrideUntil,
-  coverage,
-  busy,
-  onBlockToggle,
-  onSlowlane,
-  onSlowlaneLift,
-  onUntil,
-  psn,
-  nintendo,
-  xbox,
-}: RowProps) {
+function DeviceRow({ group, now, busy, onBlockToggle, onUntil, onSlowlane, onSlowlaneLift }: RowProps) {
+  const { blocked, slowlane, overrideUntil } = group;
   const tone = deviceTone(blocked, slowlane);
   return (
-    <article className="device-row" data-testid={testId} data-tone={tone}>
+    <article className="device-row" data-testid={`device-${group.target}`} data-tone={tone}>
       <header className="device-head">
         <span className={`dot dot-${tone}`} aria-hidden="true" />
-        <h3 className="device-name">{name}</h3>
+        <h3 className="device-name">{group.name}</h3>
         <span className="device-state">{t(`kid.status.${tone}`)}</span>
       </header>
-      {hold && <HoldBadge hold={hold} />}
+      <HoldBadge held={group.held} now={now} />
       {slowlane && (
         <p className="slowlane-line">
           {t('slowlane.active', { mbit: slowlane.mbit, time: formatClock(slowlane.expires_at) })}
         </p>
       )}
-      {psn && (
-        <p className={psn.blocked ? 'device-playtime device-playtime-bad' : 'device-playtime'}>
-          {playtimeText('PlayStation', psn)}
-        </p>
-      )}
-      {nintendo && (
-        <p
-          className={
-            nintendo.blocked ? 'device-playtime device-playtime-bad' : 'device-playtime'
-          }
-        >
-          {playtimeText('Nintendo', nintendo)}
-        </p>
-      )}
-      {xbox && (
-        <p className={xbox.blocked ? 'device-playtime device-playtime-bad' : 'device-playtime'}>
-          {playtimeText('Xbox', xbox)}
-        </p>
+      {group.playtime.map(
+        ([service, row]) =>
+          row && (
+            <p
+              key={service}
+              className={row.blocked ? 'device-playtime device-playtime-bad' : 'device-playtime'}
+            >
+              {playtimeText(service, row)}
+            </p>
+          ),
       )}
       {!blocked && overrideUntil !== null && (
         <p className="device-override">
           {t('devices.overrideUntil', { time: formatClock(overrideUntil) })}
         </p>
       )}
-      {coverage.length > 0 && (
-        <ul className="device-coverage">
-          {coverage.map((c) => (
-            <li key={c.target}>
-              <span className="device-sub-name">{c.name}</span>
-              <RungBadges coverage={c} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <CoverageBadges devices={group.devices} blocked={blocked} />
       <div className="device-actions">
         <button type="button" className="device-btn" disabled={busy} onClick={onBlockToggle}>
           {blocked ? t('devices.unblock') : t('devices.block')}
         </button>
-        {onUntil && (
-          <button type="button" className="device-btn" disabled={busy} onClick={onUntil}>
-            {t('devices.until')}
-          </button>
-        )}
-        {slowlane
-          ? onSlowlaneLift && (
-              <button type="button" className="device-btn" disabled={busy} onClick={onSlowlaneLift}>
-                {t('slowlane.lift')}
-              </button>
-            )
-          : onSlowlane && (
-              <button type="button" className="device-btn" disabled={busy} onClick={onSlowlane}>
-                {t('slowlane.action')}
-              </button>
-            )}
+        <button type="button" className="device-btn" disabled={busy} onClick={onUntil}>
+          {t('devices.until')}
+        </button>
+        <button
+          type="button"
+          className="device-btn"
+          disabled={busy}
+          onClick={slowlane ? onSlowlaneLift : onSlowlane}
+        >
+          {slowlane ? t('slowlane.lift') : t('slowlane.action')}
+        </button>
       </div>
     </article>
   );
 }
 
+interface OpenSheet {
+  kind: 'slowlane' | 'until';
+  target: string;
+  name: string;
+}
+
 export function Devices() {
-  const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [coverage, setCoverage] = useState<CoverageResponse | null>(null);
-  const [loadError, setLoadError] = useState<ApiError | null>(null);
-  const [actionError, setActionError] = useState<ApiError | null>(null);
-  const [busyTarget, setBusyTarget] = useState<string | null>(null);
-  const [sheetFor, setSheetFor] = useState<{ target: string; name: string } | null>(null);
-  const [untilFor, setUntilFor] = useState<{ target: string; name: string } | null>(null);
-  const [sheetBusy, setSheetBusy] = useState(false);
+  const source = useTruth(loadDevices);
+  const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async () => {
-    const [st, cov] = await Promise.all([
-      apiGet<StatusResponse>('/screen/status'),
-      apiGet<CoverageResponse>('/screen/coverage'),
-    ]);
-    setStatus(st);
-    setCoverage(cov);
-    setLoadError(null);
-  }, []);
+  const names = targetNames(source.truth?.status ?? null);
+  for (const device of source.truth?.coverage.devices ?? []) names.set(device.mac, device.name);
 
-  useEffect(() => {
-    refresh().catch((err) => setLoadError(asApiError(err)));
-  }, [refresh]);
-
-  /** Busy → engine call → refetch truth; classified failure → banner. */
-  async function runAction(target: string, call: () => Promise<unknown>): Promise<boolean> {
-    setActionError(null);
-    setBusyTarget(target);
-    try {
-      await call();
-    } catch (err) {
-      setActionError(asApiError(err));
-      return false;
-    } finally {
-      setBusyTarget(null);
-    }
-    try {
-      await refresh();
-    } catch (err) {
-      // The mutation WAS confirmed; only the refetch failed — say so.
-      setActionError(asApiError(err));
-    }
-    return true;
+  /** On a failure an open sheet stays open: it says why, and a tap tries again. */
+  async function run(call: () => Promise<unknown>): Promise<void> {
+    setBusy(true);
+    const reply = await source.act(call);
+    setBusy(false);
+    if (reply !== null) setSheet(null);
   }
 
-  function blockToggle(target: string, blocked: boolean): void {
-    const path = blocked ? '/screen/unblock' : '/screen/block';
-    void runAction(target, () => apiPost<MutationResponse>(path, { target }));
+  function open(kind: OpenSheet['kind'], { target, name }: DeviceGroup): void {
+    source.clearActionError();
+    setSheet({ kind, target, name });
   }
 
-  async function confirmSlowlane(sel: SlowlaneSelection): Promise<void> {
-    if (sheetFor === null) return;
-    setSheetBusy(true);
-    const ok = await runAction(sheetFor.target, () =>
-      apiPost<SlowlaneResponse>('/screen/slowlane', {
-        target: sheetFor.target,
-        mbit: sel.mbit,
-        duration_minutes: sel.duration_minutes,
-      }),
-    );
-    setSheetBusy(false);
-    if (ok) setSheetFor(null);
-    // On failure the sheet stays open — the banner explains, retry is one tap.
-  }
-
-  function liftSlowlane(target: string): void {
-    void runAction(target, () =>
-      apiDelete<SlowlaneResponse>(`/screen/slowlane/${encodeURIComponent(target)}`),
-    );
-  }
-
-  if (loadError && (status === null || coverage === null)) {
+  function row(group: DeviceGroup, now: Date) {
+    const { target, blocked } = group;
     return (
-      <section className="screen">
-        <h1 className="screen-title">{t('nav.devices')}</h1>
-        <ErrorBanner
-          error={loadError}
-          onRetry={() => refresh().catch((e) => setLoadError(asApiError(e)))}
-        />
-      </section>
+      <DeviceRow
+        key={target}
+        group={group}
+        now={now}
+        busy={busy}
+        onBlockToggle={() =>
+          void run(() =>
+            apiPost<MutationResponse>(blocked ? '/screen/unblock' : '/screen/block', { target }),
+          )
+        }
+        onUntil={() => open('until', group)}
+        onSlowlane={() => open('slowlane', group)}
+        onSlowlaneLift={() =>
+          void run(() => apiDelete<SlowlaneResponse>(`/screen/slowlane/${encodeURIComponent(target)}`))
+        }
+      />
     );
   }
 
-  if (status === null || coverage === null) {
-    return (
-      <section className="screen">
-        <h1 className="screen-title">{t('nav.devices')}</h1>
-        <p className="screen-placeholder">{t('common.loading')}</p>
-      </section>
-    );
+  function sheetProps({ name }: OpenSheet) {
+    return {
+      name,
+      busy,
+      banner: source.actionError && <ErrorBanner error={source.actionError} names={names} />,
+      onCancel: () => setSheet(null),
+    };
   }
-
-  const kidDevices = coverage.devices.filter((c) => c.owner !== undefined);
 
   return (
-    <section className="screen">
-      <h1 className="screen-title">{t('nav.devices')}</h1>
+    <Screen title={t('nav.devices')} source={source} names={names} sheetOpen={sheet !== null}>
+      {({ status, coverage }) => {
+        const now = parseLocalIso(status.timestamp);
+        const shared = sharedGroup(status, coverage);
+        const kidDevices = coverage.devices.filter((d) => d.owner !== undefined);
+        const closed = new Set(status.children.filter((c) => c.personal_blocked).map((c) => c.name));
+        return (
+          <>
+            {status.screens.length > 0 && (
+              <>
+                <h2 className="section-title">{t('devices.screens')}</h2>
+                <div className="device-list">
+                  {status.screens.map((s) => row(screenGroup(s, coverage), now))}
+                </div>
+              </>
+            )}
 
-      {actionError && <ErrorBanner error={actionError} onDismiss={() => setActionError(null)} />}
+            {shared && (
+              <>
+                <h2 className="section-title">{t('devices.shared')}</h2>
+                <div className="device-list">{row(shared, now)}</div>
+              </>
+            )}
 
-      <h2 className="section-title">{t('devices.screens')}</h2>
-      <div className="device-list">
-        {status.screens.map((screenRow) => (
-          <DeviceRow
-            key={screenRow.key}
-            testId={`device-${screenRow.key}`}
-            name={screenRow.name}
-            blocked={screenRow.blocked}
-            hold={screenRow.hold}
-            slowlane={screenRow.slowlane}
-            overrideUntil={screenRow.override_until}
-            coverage={coverage.devices.filter((c) => c.screen_key === screenRow.key)}
-            busy={busyTarget !== null}
-            onBlockToggle={() => blockToggle(screenRow.key, screenRow.blocked)}
-            onSlowlane={() => setSheetFor({ target: screenRow.key, name: screenRow.name })}
-            onSlowlaneLift={() => liftSlowlane(screenRow.key)}
-            onUntil={() => setUntilFor({ target: screenRow.key, name: screenRow.name })}
-            psn={screenRow.psn}
-            nintendo={screenRow.nintendo}
-            xbox={screenRow.xbox}
-          />
-        ))}
-      </div>
+            {kidDevices.length > 0 && (
+              <>
+                <h2 className="section-title">{t('devices.kids')}</h2>
+                <ul className="kid-device-list">
+                  {kidDevices.map((d) => (
+                    <li key={d.mac} className="kid-device" data-testid={`kid-device-${d.mac}`}>
+                      <span className="kid-device-name">{d.name}</span>
+                      <CoverageBadges devices={[d]} blocked={closed.has(d.owner ?? '')} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
-      <h2 className="section-title">{t('devices.shared')}</h2>
-      <div className="device-list">
-        {status.shared_devices.map((device) => (
-          <DeviceRow
-            key={device.key}
-            testId={`device-shared-${device.key}`}
-            name={device.name}
-            blocked={device.blocked}
-            hold={null}
-            slowlane={null}
-            overrideUntil={status.shared_override_until}
-            coverage={coverage.devices.filter((c) => c.shared_key === device.key)}
-            busy={busyTarget !== null}
-            // Engine parity: shared devices block/unblock as the 'shared' group.
-            onBlockToggle={() => blockToggle('shared', device.blocked)}
-          />
-        ))}
-      </div>
-
-      {kidDevices.length > 0 && (
-        <>
-          <h2 className="section-title">{t('devices.kids')}</h2>
-          <ul className="kid-device-list">
-            {kidDevices.map((c) => (
-              <li key={c.target} className="kid-device" data-testid={`kid-device-${c.target}`}>
-                <span className="device-sub-name">{c.name}</span>
-                <RungBadges coverage={c} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      {sheetFor && (
-        <SlowlaneSheet
-          name={sheetFor.name}
-          busy={sheetBusy}
-          onConfirm={(sel) => void confirmSlowlane(sel)}
-          onCancel={() => setSheetFor(null)}
-        />
-      )}
-
-      {untilFor && (
-        <UntilSheet
-          name={untilFor.name}
-          busy={sheetBusy}
-          onConfirm={(until) => {
-            const target = untilFor.target;
-            setSheetBusy(true);
-            void runAction(target, () =>
-              apiPost<MutationResponse>('/screen/override', { target, until }),
-            ).then((ok) => {
-              setSheetBusy(false);
-              if (ok) setUntilFor(null);
-            });
-          }}
-          onCancel={() => setUntilFor(null)}
-        />
-      )}
-    </section>
+            {sheet?.kind === 'slowlane' && (
+              <SlowlaneSheet
+                {...sheetProps(sheet)}
+                onConfirm={(sel: SlowlaneSelection) =>
+                  void run(() =>
+                    apiPost<SlowlaneResponse>('/screen/slowlane', { target: sheet.target, ...sel }),
+                  )
+                }
+              />
+            )}
+            {sheet?.kind === 'until' && (
+              <UntilSheet
+                {...sheetProps(sheet)}
+                onConfirm={(until) =>
+                  void run(() =>
+                    apiPost<MutationResponse>('/screen/override', { target: sheet.target, until }),
+                  )
+                }
+              />
+            )}
+          </>
+        );
+      }}
+    </Screen>
   );
 }

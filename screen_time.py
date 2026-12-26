@@ -6368,7 +6368,9 @@ def _member_budget_payload(member: str, info: dict, now=None):
         try:
             return budgets.compute_budget(
                 db, member, budget_cfg, now,
-                macs=_activity_member_macs(member), armed=_budget_enforce())
+                macs=_activity_member_macs(member),
+                # A spent budget stops something only when both switches are on.
+                armed=_budget_enforce() and _activity_caps_enforce())
         finally:
             db.close()
     except Exception as e:
@@ -7824,6 +7826,9 @@ async def handle_screen_status(request):
             "name": member,
             "curfew": curfew,
             "wake": wake,
+            # `wake` is today's hour. On a Friday night the child opens at the
+            # hour of Saturday, so the next opening is a field of its own.
+            "next_wake": _next_wake_dt(member, now).isoformat(),
             "schedule_type": sched_type,
             "curfew_active": _is_curfew_active(curfew, wake) if curfew else False,
             "phone_on_wifi": phone_on,
@@ -7871,6 +7876,7 @@ async def handle_screen_status(request):
             "mac": mac,
             "online": mac in _host_online_cache,
             "blocked": "shared" in _blocked_shared,
+            "next_wake": _next_wake_dt("shared", now).isoformat(),
             **_hold_status_fields(holds_by_target, "shared"),
         }
         if shared_slowlane is not None:
@@ -7885,6 +7891,7 @@ async def handle_screen_status(request):
             "name": screen.get("name", key),
             "curfew": curfew,
             "wake": wake,
+            "next_wake": _next_wake_dt(key, now).isoformat(),
             "schedule_type": sched_type,
             "curfew_active": _is_curfew_active(curfew, wake) if curfew else False,
             "blocked": key in _blocked_screens,

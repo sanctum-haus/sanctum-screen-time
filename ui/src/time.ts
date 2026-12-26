@@ -6,7 +6,7 @@
  * everything user-visible through Intl in the active locale.
  */
 
-import { intlLocale, getLocale } from './i18n';
+import { intlLocale, getLocale, t } from './i18n';
 
 /** Local-time ISO without offset — the engine's timestamp dialect. */
 export function isoLocal(d: Date): string {
@@ -60,4 +60,35 @@ export function formatDuration(totalMinutes: number): string {
   if (h === 0) return `${m} min`;
   if (m === 0) return `${h} ${hourUnit}`;
   return fr ? `${h} h ${String(m).padStart(2, '0')}` : `${h} hr ${m} min`;
+}
+
+/** Whole days from `now` to `d`: -1 is yesterday, 1 is tomorrow. */
+function daysAway(d: Date, now: Date): number {
+  const midnight = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  return (midnight(d) - midnight(now)) / 86_400_000;
+}
+
+/** «aujourd'hui 19 h 30» / «hier 18 h 02» / «mer. 15 juill. 16 h 30». */
+export function formatDayTime(iso: string, now: Date): string {
+  const d = parseLocalIso(iso);
+  const time = formatClock(iso);
+  switch (daysAway(d, now)) {
+    case 0:
+      return t('when.today', { time });
+    case -1:
+      return t('when.yesterday', { time });
+    case 1:
+      return t('when.tomorrow', { time });
+  }
+  const day = new Intl.DateTimeFormat(intlLocale(), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(d);
+  return `${day} ${time}`;
+}
+
+/** The day only when it is not today: «19 h 30», «hier 18 h 02», «demain 9 h 00». */
+export function formatMoment(iso: string, now: Date): string {
+  return daysAway(parseLocalIso(iso), now) === 0 ? formatClock(iso) : formatDayTime(iso, now);
 }

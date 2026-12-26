@@ -1,57 +1,51 @@
 /*
- * Settings: connection status (liveness poll), pairing QR
- * (not shown on loopback), mirror status list per
- * device with Parents' Guide link, audit log as human sentences, and the
- * language toggle.
+ * Settings: connection status (liveness poll), pairing QR (not shown on
+ * loopback), the copies of the schedule in the devices' own parental
+ * controls, the log of the last 7 days, and the language toggle.
  *
  * Honest transport throughout: each section renders engine truth or its
  * own classified error — a failed poll shows red, never a stale green.
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, apiGet, getToken } from '../api';
-import { auditSentence, targetNames } from '../audit';
+import { apiGet, apiPost, asApiError, getToken, type ApiError } from '../api';
+import { auditWhat, auditWhen } from '../audit';
 import { t, getLocale, setLocale, useLocale } from '../i18n';
+import { targetNames } from '../names';
 import { isLoopbackHost, pairingUrl } from '../pairing';
 import { formatClock, isoLocal, parseLocalIso } from '../time';
-import type { AuditResponse, CoverageResponse, DeviceCoverage, StatusResponse } from '../types';
+import { useTruth } from '../truth';
+import type { AuditResponse, Mirror, MirrorResponse, StatusResponse } from '../types';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { MirrorSheet, platformName } from '../components/MirrorSheet';
 import { PairingQr } from '../components/PairingQr';
-
-/** Liveness poll cadence — a dead server shows red within this window. */
-export const CONNECTION_POLL_MS = 15_000;
 
 /** Parents' Guide mirror wizards on sanctum.run. */
 export const MIRROR_GUIDE_URL = 'https://sanctum.run/parents-guide/mirrors/';
 
-function asApiError(err: unknown): ApiError {
-  if (err instanceof ApiError) return err;
-  return new ApiError('network', String(err), { cause: err });
+interface Connection {
+  status: StatusResponse;
+  /** The clock of this device, when the server answered. */
+  at: Date;
 }
 
-type Conn =
-  | { ok: true; at: Date }
-  | { ok: false; at: Date; error: ApiError };
-
-/** Mirror staleness honors BOTH the rung state and the explicit flag. */
-export function mirrorIsStale(device: DeviceCoverage): boolean {
-  return device.mirror_stale || device.mirror === 'stale';
+async function loadConnection(): Promise<Connection> {
+  const status = await apiGet<StatusResponse>('/screen/status');
+  return { status, at: new Date() };
 }
 
 export type MirrorTone = 'ok' | 'warn' | 'unknown';
 
-export function mirrorTone(device: DeviceCoverage): MirrorTone {
-  if (mirrorIsStale(device)) return 'warn';
-  if (device.mirror === 'ok') return 'ok';
-  return 'unknown';
+export function mirrorTone(mirror: Mirror | undefined): MirrorTone {
+  if (mirror === undefined) return 'unknown';
+  return mirror.stale ? 'warn' : 'ok';
 }
 
-/** «À jour» / «Périmé — l'horaire a changé» / «Pas configuré». */
-export function mirrorLabel(device: DeviceCoverage): string {
-  if (mirrorIsStale(device)) return t('settings.mirrors.stale');
-  if (device.mirror === 'ok') return t('settings.mirrors.ok');
-  if (device.mirror === 'missing') return t('settings.mirrors.missing');
-  return t('settings.mirrors.unknown');
+/** «Nintendo · À jour» / «Apple · Périmé, l'horaire a changé» / «Pas configuré». */
+export function mirrorLabel(mirror: Mirror | undefined): string {
+  if (mirror === undefined) return t('settings.mirrors.missing');
+  const state = mirror.stale ? t('settings.mirrors.stale') : t('settings.mirrors.ok');
+  return `${platformName(mirror.platform)} · ${state}`;
 }
 
 export interface PairingCardProps {
@@ -97,54 +91,63 @@ export function PairingCard({
   );
 }
 
+/** A child or a screen: whose schedule is copied. */
+interface MirrorTarget {
+  target: string;
+  name: string;
+  mirror: Mirror | undefined;
+}
+
+function mirrorTargets({ children, screens }: StatusResponse): MirrorTarget[] {
+  return [
+    ...children.map((c) => ({ target: c.name, name: c.name, mirror: c.mirror })),
+    ...screens.map((s) => ({ target: s.key, name: s.name, mirror: s.mirror })),
+  ];
+}
+
 export function Settings() {
   // Locale subscription: the toggle below must re-render THIS screen even
   // when it's rendered outside the App shell (tests, future embeds).
   useLocale();
 
-  const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [conn, setConn] = useState<Conn | null>(null);
-  const [coverage, setCoverage] = useState<CoverageResponse | null>(null);
-  const [coverageError, setCoverageError] = useState<ApiError | null>(null);
+  const connection = useTruth(loadConnection);
+  const { truth, loadError, actionError, clearActionError } = connection;
   const [audit, setAudit] = useState<AuditResponse | null>(null);
   const [auditError, setAuditError] = useState<ApiError | null>(null);
+  const [askWhere, setAskWhere] = useState<MirrorTarget | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  /** Liveness poll — connection card truth AND the roster for audit names. */
-  const pollStatus = useCallback(async () => {
+  /** The log can hold 500 rows, so it is not a part of the 15 second poll. */
+  const loadAudit = useCallback(async () => {
     try {
-      const st = await apiGet<StatusResponse>('/screen/status');
-      setStatus(st);
-      setConn({ ok: true, at: new Date() });
+      setAudit(await apiGet<AuditResponse>('/screen/audit?days=7'));
+      setAuditError(null);
     } catch (err) {
-      setConn({ ok: false, at: new Date(), error: asApiError(err) });
+      setAuditError(asApiError(err));
     }
   }, []);
 
   useEffect(() => {
-    void pollStatus();
-    apiGet<CoverageResponse>('/screen/coverage')
-      .then((cov) => {
-        setCoverage(cov);
-        setCoverageError(null);
-      })
-      .catch((err) => setCoverageError(asApiError(err)));
-    apiGet<AuditResponse>('/screen/audit?days=7')
-      .then((a) => {
-        setAudit(a);
-        setAuditError(null);
-      })
-      .catch((err) => setAuditError(asApiError(err)));
-    const id = window.setInterval(() => {
-      void pollStatus();
-    }, CONNECTION_POLL_MS);
-    return () => window.clearInterval(id);
-  }, [pollStatus]);
+    void loadAudit();
+  }, [loadAudit]);
 
-  const names = targetNames(status);
-  // Relative days («hier», «aujourd'hui») anchor on the ENGINE's clock when
-  // we have it — deterministic under the demo's pinned DEMO_NOW.
-  const auditNow = status !== null ? parseLocalIso(status.timestamp) : new Date();
+  async function copied(target: string, platform: string): Promise<void> {
+    setBusy(true);
+    const reply = await connection.act(() =>
+      apiPost<MirrorResponse>(`/screen/mirror/${encodeURIComponent(target)}`, { platform }),
+    );
+    setBusy(false);
+    if (reply !== null) setAskWhere(null);
+    void loadAudit();
+  }
+
+  const names = targetNames(truth?.status ?? null);
+  // Relative days («hier», «aujourd'hui») anchor on the ENGINE's clock.
+  const auditNow = truth !== null ? parseLocalIso(truth.status.timestamp) : new Date();
   const locale = getLocale();
+  const refused = actionError && (
+    <ErrorBanner error={actionError} names={names} onDismiss={clearActionError} />
+  );
 
   return (
     <section className="screen">
@@ -154,28 +157,31 @@ export function Settings() {
         <section
           className="settings-card"
           data-testid="settings-connection"
-          data-tone={conn === null ? 'unknown' : conn.ok ? 'ok' : 'bad'}
+          data-tone={loadError !== null ? 'bad' : truth !== null ? 'ok' : 'unknown'}
         >
           <h2 className="settings-card-title">{t('settings.connection.title')}</h2>
-          {conn === null && <p className="settings-muted">{t('common.loading')}</p>}
-          {conn !== null && conn.ok && (
+          {loadError !== null ? (
+            <>
+              {/* Any other failure came from the server, so the server can be reached. */}
+              {loadError.kind === 'network' && (
+                <p className="settings-line">
+                  <span className="dot dot-bad" aria-hidden="true" />
+                  {t('settings.connection.down')}
+                </p>
+              )}
+              <ErrorBanner error={loadError} onRetry={() => void connection.refresh()} />
+            </>
+          ) : truth !== null ? (
             <p className="settings-line">
               <span className="dot dot-ok" aria-hidden="true" />
               {t('settings.connection.ok')}
               <span className="settings-muted">
                 {' · '}
-                {t('settings.connection.checkedAt', { time: formatClock(isoLocal(conn.at)) })}
+                {t('settings.connection.checkedAt', { time: formatClock(isoLocal(truth.at)) })}
               </span>
             </p>
-          )}
-          {conn !== null && !conn.ok && (
-            <>
-              <p className="settings-line">
-                <span className="dot dot-bad" aria-hidden="true" />
-                {t('settings.connection.down')}
-              </p>
-              <ErrorBanner error={conn.error} onRetry={() => void pollStatus()} />
-            </>
+          ) : (
+            <p className="settings-muted">{t('common.loading')}</p>
           )}
         </section>
 
@@ -184,24 +190,37 @@ export function Settings() {
         <section className="settings-card" data-testid="settings-mirrors">
           <h2 className="settings-card-title">{t('settings.mirrors.title')}</h2>
           <p className="settings-muted">{t('settings.mirrors.intro')}</p>
-          {coverageError !== null && coverage === null && <ErrorBanner error={coverageError} />}
-          {coverage !== null && (
+          {askWhere === null && refused}
+          {truth !== null && (
             <ul className="mirror-list">
-              {coverage.devices.map((device) => (
-                <li key={device.target} className="mirror-row" data-testid={`mirror-${device.target}`}>
-                  <span className="mirror-name">{device.name}</span>
-                  <span className={`mirror-state mirror-${mirrorTone(device)}`}>
-                    {mirrorLabel(device)}
+              {mirrorTargets(truth.status).map((row) => (
+                <li key={row.target} className="mirror-row" data-testid={`mirror-${row.target}`}>
+                  <span className="mirror-name">{row.name}</span>
+                  <span className={`mirror-state mirror-${mirrorTone(row.mirror)}`}>
+                    {mirrorLabel(row.mirror)}
                   </span>
-                  {mirrorTone(device) !== 'ok' && (
-                    <a
-                      className="mirror-guide"
-                      href={MIRROR_GUIDE_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t('settings.mirrors.guide')}
-                    </a>
+                  {mirrorTone(row.mirror) !== 'ok' && (
+                    <span className="mirror-actions">
+                      <button
+                        type="button"
+                        className="device-btn"
+                        aria-label={`${t('settings.mirrors.done')}, ${row.name}`}
+                        disabled={busy}
+                        onClick={() => {
+                          if (row.mirror) {
+                            void copied(row.target, row.mirror.platform);
+                          } else {
+                            clearActionError();
+                            setAskWhere(row);
+                          }
+                        }}
+                      >
+                        {t('settings.mirrors.done')}
+                      </button>
+                      <a className="mirror-guide" href={MIRROR_GUIDE_URL} target="_blank" rel="noreferrer">
+                        {t('settings.mirrors.guide')}
+                      </a>
+                    </span>
                   )}
                 </li>
               ))}
@@ -211,15 +230,16 @@ export function Settings() {
 
         <section className="settings-card" data-testid="settings-audit">
           <h2 className="settings-card-title">{t('settings.audit.title')}</h2>
-          {auditError !== null && audit === null && <ErrorBanner error={auditError} />}
+          {auditError !== null && <ErrorBanner error={auditError} onRetry={() => void loadAudit()} />}
           {audit !== null &&
             (audit.entries.length === 0 ? (
               <p className="settings-muted">{t('settings.audit.empty')}</p>
             ) : (
               <ol className="audit-list">
-                {audit.entries.map((entry, i) => (
-                  <li key={`${entry.ts}-${i}`} className="audit-row">
-                    {auditSentence(entry, names, auditNow)}
+                {audit.entries.map((entry) => (
+                  <li key={entry.id} className="audit-row">
+                    <p>{auditWhat(entry, names)}</p>
+                    <p className="audit-when">{auditWhen(entry, auditNow)}</p>
                   </li>
                 ))}
               </ol>
@@ -252,6 +272,16 @@ export function Settings() {
           </div>
         </section>
       </div>
+
+      {askWhere && (
+        <MirrorSheet
+          name={askWhere.name}
+          busy={busy}
+          banner={actionError && <ErrorBanner error={actionError} names={names} />}
+          onConfirm={(platform) => void copied(askWhere.target, platform)}
+          onCancel={() => setAskWhere(null)}
+        />
+      )}
     </section>
   );
 }
