@@ -10447,13 +10447,12 @@ async def handle_app_file(request):
     rel = request.match_info.get("path", "")
     # Security: resolve and require containment in the dist dir — catches
     # `..` traversal in any form (raw, encoded, mid-path) and symlink escapes.
-    filepath = (dist / rel).resolve()
-    try:
-        filepath.relative_to(dist.resolve())
-    except ValueError:
+    root = os.path.realpath(dist)
+    filepath = os.path.realpath(os.path.join(root, rel))
+    if not filepath.startswith(root + os.sep):
         return web.json_response({"error": "forbidden"}, status=403)
     in_assets = rel.startswith("assets/")  # each build gives these files new names
-    if filepath.is_file():
+    if os.path.isfile(filepath):
         return web.FileResponse(filepath, headers={
             "Cache-Control": "public, max-age=31536000, immutable"} if in_assets else _ASK_EACH_TIME)
     if in_assets:

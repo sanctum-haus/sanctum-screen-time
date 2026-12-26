@@ -883,8 +883,14 @@ class TestAppUiServing:
     async def test_path_traversal_rejected(self, ui_env):
         st, dist = ui_env
         _deploy_ui(dist)
-        resp = await st.handle_app_file(_FakeMatchReq(path="../devices.yaml"))
-        assert resp.status == 403
+        outside = dist.parent / f"{dist.name}-old"   # its name begins like the folder of the app
+        outside.mkdir()
+        (outside / "secret.txt").write_text("private")
+        (dist / "link.txt").symlink_to(outside / "secret.txt")
+        for path in ("../devices.yaml", "assets/../../devices.yaml", str(outside / "secret.txt"),
+                     f"../{outside.name}/secret.txt", "link.txt"):
+            resp = await st.handle_app_file(_FakeMatchReq(path=path))
+            assert resp.status == 403, path
 
     async def test_auth_guard_does_not_gate_app_paths(self, ui_env,
                                                       monkeypatch):
