@@ -26,8 +26,7 @@ import type {
 import { SCHEDULE_LAYERS } from '../types';
 import type { MessageKey } from '../i18n';
 import { ConfirmSheet } from '../components/ConfirmSheet';
-import { ErrorBanner } from '../components/ErrorBanner';
-import { Screen } from '../components/Screen';
+import { Screen, sheetBanner } from '../components/Screen';
 
 function layerLabel(layer: ScheduleLayerId): string {
   return t(`schedule.layer.${layer}`);
@@ -124,12 +123,24 @@ interface EditState {
   wake: string;
 }
 
+/**
+ * The rows of Friday, Saturday and Sunday count from midnight to midnight, so
+ * the engine refuses a curfew before noon there: 00:30 in the row of Saturday
+ * would close the night of Friday. This is the row that such a curfew needs.
+ */
+function rowForThatNight({ layer, curfew }: EditState): ScheduleLayerId | null {
+  if (curfew === '' || curfew >= '12:00') return null;
+  if (layer === 'sunday') return 'weekday';
+  return layer === 'friday' || layer === 'saturday' ? 'weekend' : null;
+}
+
 const loadSchedule = () => apiGet<ScheduleResponse>('/screen/schedule');
 
 export function Schedule() {
   const source = useTruth(loadSchedule);
   const [edit, setEdit] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
+  const otherRow = edit && rowForThatNight(edit);
 
   function openEdit(member: string, layer: ScheduleLayerId, current: MemberSchedule): void {
     const slot = layerSlot(current, layer);
@@ -222,9 +233,9 @@ export function Schedule() {
             <ConfirmSheet
               title={t('schedule.editTitle', { name: edit.member, layer: layerLabel(edit.layer) })}
               confirmLabel={t('schedule.save')}
-              confirmDisabled={edit.curfew === '' || edit.wake === ''}
+              confirmDisabled={edit.curfew === '' || edit.wake === '' || otherRow !== null}
               busy={saving}
-              banner={source.actionError && <ErrorBanner error={source.actionError} />}
+              banner={sheetBanner(source)}
               onConfirm={() => void save(edit)}
               onCancel={() => setEdit(null)}
             >
@@ -246,6 +257,11 @@ export function Schedule() {
               </label>
               {(edit.curfew === '' || edit.wake === '') && (
                 <p className="sheet-hint">{t('schedule.fillHint')}</p>
+              )}
+              {otherRow !== null && (
+                <p className="sheet-hint">
+                  {t('schedule.fromNoon', { layer: layerLabel(otherRow) })}
+                </p>
               )}
             </ConfirmSheet>
           )}

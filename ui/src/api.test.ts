@@ -14,7 +14,6 @@ import {
   apiGet,
   apiPost,
   asApiError,
-  READ_TIMEOUT_MS,
   TOKEN_STORAGE_KEY,
 } from './api';
 
@@ -144,16 +143,25 @@ describe('how long it waits', () => {
   it('gives a look up after 10 seconds, also when only the start of the answer came', async () => {
     const stalled = new Response(new ReadableStream(), { status: 200 });
     for (const answer of [null, stalled]) {
+      const start = Date.now();
+      let waited: number | null = null;
       fetchMock.mockImplementationOnce((_path, init) => {
         const cut = new Promise<never>((_resolve, reject) => {
-          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+          init?.signal?.addEventListener('abort', () => {
+            waited = Date.now() - start;
+            reject(init.signal?.reason);
+          });
         });
         if (answer !== null) answer.json = () => cut;
         return answer === null ? cut : Promise.resolve(answer);
       });
       const failed = classify(apiGet('/screen/status'));
-      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
-      expect((await failed).kind).toBe('network');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(waited).toBe(10_000);
+      expect(await failed).toMatchObject({
+        kind: 'network',
+        message: expect.stringContaining('no answer in 10 s'),
+      });
     }
   });
 

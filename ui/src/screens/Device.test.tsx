@@ -14,7 +14,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { BROKEN, startTestEngine } from '../testEngine';
-import type { ConsolePlaytime, DeviceCoverage, HoldFields, StatusResponse } from '../types';
+import type { ConsolePlaytime, DeviceCoverage, ScreenStatus, StatusResponse } from '../types';
 import { confirmation, CoverageBadges, coverageText } from '../components/CoverageBadges';
 import { failureLine } from '../components/ErrorBanner';
 import { holdLine, type Held } from '../components/HoldBadge';
@@ -29,13 +29,28 @@ async function renderDevices() {
   await screen.findByTestId('device-salon_tv');
 }
 
+/** The engine's status, with other values in the rows of the TV and the console. */
+function withScreens(change: Partial<ScreenStatus>): void {
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    const reply = await real(path, init);
+    if (path !== '/screen/status') return reply;
+    const status = (await reply.json()) as StatusResponse;
+    const screens = status.screens.map((s) => ({ ...s, ...change }));
+    return new Response(JSON.stringify({ ...status, screens }));
+  });
+}
+
 const row = (target: string) => screen.getByTestId(`device-${target}`);
+/** The buttons of a row. */
+const labels = (target: string) =>
+  within(row(target)).queryAllByRole('button').map((b) => b.textContent);
 const tap = (target: string, name: string) =>
   fireEvent.click(within(row(target)).getByRole('button', { name }));
 
 describe('holdLine (pure)', () => {
   const now = new Date('2026-07-17T20:45:00');
-  const held = (change: Partial<HoldFields>): Held => ({
+  const held = (change: Partial<Held>): Held => ({
     hold_kind: 'manual',
     held_by: 'parent',
     held_since: '2026-07-17T19:30:00',
@@ -57,6 +72,17 @@ describe('holdLine (pure)', () => {
   it('a curfew ends with the next opening', () => {
     const curfew = held({ hold_kind: 'curfew', hold_expires_at: null });
     expect(holdLine(curfew, now)).toBe("Couvre-feu · depuis 19 h 30 · jusqu'à demain 7 h 00");
+  });
+
+  it('a pause that ends in the curfew says what follows', () => {
+    const tv = { hold_kind: 'pause', curfew: '21:00', curfew_active: false };
+    const line = (end: string, change: Partial<Held> = {}) =>
+      holdLine(held({ ...tv, hold_expires_at: `2026-07-17T${end}:00`, ...change }), now);
+    const then = " · puis couvre-feu jusqu'à demain 7 h 00";
+    expect(line('21:45')).toBe(`En pause · depuis 19 h 30 · jusqu'à 21 h 45${then}`);
+    expect(line('20:55')).toBe("En pause · depuis 19 h 30 · jusqu'à 20 h 55");
+    expect(line('20:55', { curfew_active: true })).toContain(then);
+    expect(line('21:45', { curfew: null })).not.toContain(then);
   });
 
   it('a hold from yesterday says so, and an unknown kind is still a block', () => {
@@ -167,33 +193,57 @@ describe('rendering from status + coverage', () => {
 
   it('the buttons of a device stand in a group with its name', async () => {
     await renderDevices();
-    const names = (device: string) =>
-      within(screen.getByRole('group', { name: device }))
-        .getAllByRole('button')
-        .map((b) => b.textContent);
-    expect(names('Télé du salon')).toEqual(['Bloquer', "Jusqu'à…", 'Ralentir']);
-    expect(names('Console du sous-sol')).toEqual(['Débloquer', "Jusqu'à…", 'Ralentir']);
-    expect(names('Ordi de la famille')).toEqual(['Bloquer', "Jusqu'à…", 'Ralentir']);
+    for (const [target, name, first] of [
+      ['salon_tv', 'Télé du salon', 'Bloquer'],
+      ['console', 'Console du sous-sol', 'Débloquer'],
+      ['shared', 'Ordi de la famille', 'Bloquer'],
+    ] as const) {
+      expect(within(row(target)).getByRole('group', { name })).toBeTruthy();
+      expect(labels(target)).toEqual([first, "Jusqu'à…", 'Ralentir']);
+    }
   });
 
-  it('a screen without a known device says so, and offers nothing that the engine refuses', async () => {
-    const real = globalThis.fetch;
-    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-      const reply = await real(path, init);
-      if (path !== '/screen/status') return reply;
-      const status = (await reply.json()) as StatusResponse;
-      const screens = status.screens.map((s) => ({ ...s, device_count: 0 }));
-      return new Response(JSON.stringify({ ...status, screens }));
+  describe('a screen without a known device', () => {
+    it('says so, and offers nothing that the engine refuses', async () => {
+      withScreens({ device_count: 0 });
+      await renderDevices();
+      expect(row('salon_tv').textContent).toContain('Aucun appareil connu pour cet écran');
+      expect(labels('salon_tv')).toEqual([]);
+      // It was blocked before, so a parent can still open it.
+      expect(labels('console')).toEqual(['Débloquer', "Jusqu'à…"]);
+      expect(row('shared').textContent).not.toContain('Aucun appareil');
     });
-    await renderDevices();
-    expect(row('salon_tv').textContent).toContain('Aucun appareil connu pour cet écran');
-    expect(within(row('salon_tv')).queryAllByRole('button')).toEqual([]);
-    // It was blocked before, so a parent can still open it.
-    expect(within(row('console')).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Débloquer',
-      "Jusqu'à…",
-    ]);
-    expect(row('shared').textContent).not.toContain('Aucun appareil');
+
+    it('can still be closed by the account of its maker, once a parent connected it', async () => {
+      withScreens({ device_count: 0, psn: { blocked: false, reason: 'unrestricted' } });
+      await renderDevices();
+      expect(labels('salon_tv')).toEqual(['Bloquer', "Jusqu'à…"]);
+    });
+
+    it('gets its full speed back', async () => {
+      withScreens({ device_count: 0, slowlane: { mbit: 5, expires_at: '2026-07-17T21:45:00' } });
+      await renderDevices();
+      expect(labels('salon_tv')).toEqual(['Rétablir la vitesse']);
+    });
+  });
+
+  describe('the end of more time on a screen', () => {
+    const EARLY = '2026-07-17T20:55:00'; // the curfew is at 21:00
+    const LATE = '2026-07-17T21:30:00';
+    it.each<[string, Partial<ScreenStatus>, boolean]>([
+      ['before the curfew nothing closes then', { override_until: EARLY }, false],
+      [
+        'but it moves the timer of a connected maker',
+        { override_until: EARLY, psn: { blocked: false, reason: 'unrestricted' } },
+        true,
+      ],
+      ['after the curfew it closes then', { override_until: LATE }, true],
+      ['it does not open what a parent blocked', { override_until: LATE, blocked: true }, false],
+    ])('%s', async (_why, change, shown) => {
+      withScreens(change);
+      await renderDevices();
+      expect(row('salon_tv').textContent?.includes("Débloqué jusqu'à")).toBe(shown);
+    });
   });
 
   it('the blocked console says by whom, until when, and what is confirmed', async () => {
@@ -218,14 +268,14 @@ describe('rendering from status + coverage', () => {
 
 describe('keep open until a clock time', () => {
   it.each([
-    ['salon_tv', 'Garder Télé du salon ouvert'],
-    ['shared', 'Garder Ordi de la famille ouvert'],
+    ['salon_tv', "Laisser l'accès ouvert : Télé du salon"],
+    ['shared', "Laisser l'accès ouvert : Ordi de la famille"],
   ])("«Jusqu'à…» on %s posts /screen/override with until", async (target, title) => {
     await renderDevices();
     tap(target, "Jusqu'à…");
     const dialog = screen.getByRole('dialog', { name: title });
     fireEvent.click(within(dialog).getByRole('button', { name: '23 h 30' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Garder ouvert' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Laisser ouvert' }));
     await waitFor(() => expect(row(target).textContent).toContain("Débloqué jusqu'à 23 h 30"));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(engine.actions).toEqual([['POST', '/screen/override', { target, until: '23:30' }]]);
@@ -236,7 +286,7 @@ describe('keep open until a clock time', () => {
     tap('salon_tv', "Jusqu'à…");
     const dialog = within(screen.getByRole('dialog'));
     fireEvent.change(dialog.getByLabelText('Ou choisir une heure'), { target: { value: '22:15' } });
-    fireEvent.click(dialog.getByRole('button', { name: 'Garder ouvert' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Laisser ouvert' }));
     await waitFor(() => expect(row('salon_tv').textContent).toContain("Débloqué jusqu'à 22 h 15"));
     expect(engine.actions).toEqual([
       ['POST', '/screen/override', { target: 'salon_tv', until: '22:15' }],

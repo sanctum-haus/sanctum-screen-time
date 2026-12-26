@@ -50,10 +50,10 @@ async def test_friday_night_opens_at_the_hour_of_saturday(friday_night):
 
     child = next(c for c in status["children"] if c["name"] == "jordan")
     assert child["curfew_active"] is True
-    assert child["wake"] == "15:00"            # the hour of Friday
+    assert child["wake"] == "08:30"            # not 15:00, the hour of Friday
     assert child["next_wake"] == SATURDAY_MORNING
     row = next(s for s in status["screens"] if s["key"] == screen)
-    assert (row["wake"], row["next_wake"]) == ("15:00", SATURDAY_MORNING)
+    assert (row["wake"], row["next_wake"]) == ("08:30", SATURDAY_MORNING)
 
 
 async def test_shared_devices_wait_for_the_last_child(friday_night):
@@ -112,6 +112,81 @@ async def test_a_thursday_night_ends_at_the_school_hour_when_only_sunday_has_its
         "sunday": {"curfew": "20:00", "wake": "08:00"},
     }
     assert (await _child(st))["next_wake"] == "2026-07-17T07:00:00"
+
+
+WEEK = {
+    "weekday": {"curfew": "20:30", "wake": "07:00"},
+    "weekend": {"curfew": "22:00", "wake": "08:30"},
+    "holiday": {"curfew": "22:15", "wake": "09:30"},
+}
+FRIDAY_ONLY = {
+    "weekday": {"curfew": None, "wake": None},
+    "friday": {"curfew": "22:00", "wake": "08:00"},
+}
+
+
+async def _hours(st, schedule):
+    """What the status says about a child and a screen with these hours. Both must say the same."""
+    screen = next(iter(st._config["screens"]))
+    st._config["family"]["jordan"]["schedule"] = schedule
+    st._config["screens"][screen]["schedule"] = schedule
+    status = await _status(st)
+    rows = [next(c for c in status["children"] if c["name"] == "jordan"),
+            next(s for s in status["screens"] if s["key"] == screen)]
+    keys = ("curfew", "wake", "curfew_active", "minutes_until_curfew", "next_wake")
+    child, row = ([r[k] for k in keys] for r in rows)
+    assert child == row
+    return child
+
+
+@pytest.mark.parametrize("moment, hours", [
+    # Sunday. The hours before noon belong to Saturday night, but the next curfew is a school one.
+    (datetime(2026, 7, 19, 9, 30), ["20:30", "07:00", False, 660.0, "2026-07-20T07:00:00"]),
+    # Friday, after a school night: this evening is a weekend one.
+    (datetime(2026, 7, 24, 9, 30), ["22:00", "08:30", False, 750.0, "2026-07-25T08:30:00"]),
+    # The last day off.
+    (datetime(2026, 10, 14, 10, 0), ["20:30", "07:00", False, 630.0, "2026-10-15T07:00:00"]),
+])
+async def test_a_morning_counts_to_the_curfew_of_this_evening(clock, moment, hours):
+    assert await _hours(clock(moment), WEEK) == hours
+
+
+@pytest.mark.parametrize("moment, active, minutes", [
+    (datetime(2026, 7, 16, 23, 10), False, 80.0),
+    (datetime(2026, 7, 17, 0, 10), False, 20.0),
+    (datetime(2026, 7, 17, 0, 31), True, 0),
+])
+async def test_a_curfew_after_midnight_is_counted_from_the_evening_on(clock, moment, active, minutes):
+    hours = await _hours(clock(moment), {"weekday": {"curfew": "00:30", "wake": "07:00"}})
+    assert hours == ["00:30", "07:00", active, minutes, "2026-07-17T07:00:00"]
+
+
+async def test_no_curfew_comes(clock):
+    hours = await _hours(clock(datetime(2026, 7, 21, 10, 0)), FRIDAY_ONLY)
+    assert hours == [None, None, False, 0, "2026-07-22T07:00:00"]   # the end of a pause "until the wake"
+
+
+async def test_a_curfew_of_friday_alone_ends_at_midnight(clock):
+    hours = await _hours(clock(datetime(2026, 7, 17, 22, 15)), FRIDAY_ONLY)
+    assert hours == ["22:00", "00:00", True, 0, "2026-07-18T00:00:00"]
+
+
+async def test_the_status_sends_clocks_only(clock):
+    """YAML 1.1 reads 21:30 without quotes as 1290, and `off` as false."""
+    st = clock(datetime(2026, 7, 16, 20, 30))
+    assert (await _hours(st, {"weekday": {"curfew": 1290, "wake": 420}}))[:4] == ["21:30", "07:00", False, 60.0]
+    assert (await _hours(st, {"weekday": {"curfew": False, "wake": "07:00"}}))[:4] == [None, None, False, 0]
+    week = json.loads((await st.handle_screen_schedule(type("Request", (), {"query": {}}))).text)
+    assert week["schedules"]["jordan"]["effective_curfew"] is None
+
+
+async def test_an_hour_that_cannot_be_read_does_not_hide_the_others(clock):
+    st = clock(datetime(2026, 7, 16, 20, 30))
+    st._config["family"]["riley"] = {"role": "child", "curfew": "9pm", "wake": "07:00"}
+    status = await _status(st)
+    child = next(c for c in status["children"] if c["name"] == "riley")
+    assert (child["curfew"], child["wake"], child["curfew_active"]) == (None, None, False)
+    assert next(c for c in status["children"] if c["name"] == "jordan")["curfew"] == "21:30"
 
 
 @pytest.mark.parametrize("budget_on, caps_on, acts", [

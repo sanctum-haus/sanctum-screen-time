@@ -62,6 +62,12 @@ describe('what the recorded evening does not show', () => {
     ['/screen/homework', { target: 'Alex', action: 'x' }, 'action must be start or stop'],
     ['/screen/mirror/Alex', { platform: ' ' }, 'platform required (non-empty string)'],
     ['/screen/block', { target: 'nobody' }, 'Unknown target: nobody'],
+    [
+      '/screen/schedule/Sam',
+      { layer: 'sunday', curfew: '00:30', wake: '10:00' },
+      'the sunday row counts for that day alone, so its curfew must be 12:00 or later. ' +
+        'A curfew after midnight goes in the weekday layer',
+    ],
   ])('POST %s %o is refused', (path, body, error) => {
     expect(post(path, body)).toEqual({ http: 400, body: { error } });
   });

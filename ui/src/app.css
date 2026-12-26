@@ -513,16 +513,6 @@
 }
 
 .error-banner-failures {
-  margin-top: var(--space-2);
-}
-
-.error-banner-failures-title {
-  font-size: var(--type-caption);
-  font-weight: 600;
-  color: var(--bad);
-}
-
-.error-banner-failures ul {
   margin-top: var(--space-1);
   padding-left: var(--space-4);
   font-size: var(--type-caption);

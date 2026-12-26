@@ -160,7 +160,7 @@ async def _one(service: str, call) -> dict:
     return row
 
 
-async def apply(target, minutes: int, screens, family, *, until=None) -> list[dict]:
+async def apply(target, minutes: int, screens, family, *, until=None, keys=None) -> list[dict]:
     """Grant today's extra time. Empty when this target has no console.
 
     ``until`` is the clock the network override ends. PlayStation moves today's
@@ -168,14 +168,18 @@ async def apply(target, minutes: int, screens, family, *, until=None) -> list[di
     clock, which expires on its own. Nintendo adds today's minutes and, when
     the clock runs into the alarm, confirms today's bedtime only. Steam Deck
     has no family-app timer, so the network open is the whole lock.
+
+    ``keys`` names the consoles when the caller chose them. With 0 ``minutes``
+    only the clock moves: nothing is added to a timer.
     """
-    keys = grant_keys(target, screens, family)
+    keys = grant_keys(target, screens, family) if keys is None else list(keys)
     if not keys:
         return []
     screens = screens or {}
     rows = []
     if any(_tracks(key, screens.get(key)) == "playstation" for key in keys):
-        rows.append(await _one("playstation", psn_family.grant_today(int(minutes))))
+        if minutes:
+            rows.append(await _one("playstation", psn_family.grant_today(int(minutes))))
         if until is not None:
             rows.append(
                 await _one(
@@ -191,7 +195,7 @@ async def apply(target, minutes: int, screens, family, *, until=None) -> list[di
     switch_keys = [
         key for key in keys if _tracks(key, screens.get(key)) == "nintendo"
     ]
-    if switch_keys:
+    if switch_keys and minutes:
         rows.append(
             await _one(
                 "nintendo",

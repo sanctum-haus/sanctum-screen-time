@@ -188,19 +188,18 @@ function nextWake(state: DemoState, target: string): string {
   if (target === 'shared') return CHILDREN.map((name) => nextWake(state, name)).sort().at(-1) ?? CLOCK;
   const schedule = state.schedules[target] ?? {};
   const today = hoursOn(schedule, 'friday').wake;
-  if (today > TIME) return next(today);
-  // Without a named day, the engine takes the hour of today again.
-  const named = 'friday' in schedule || 'saturday' in schedule || 'sunday' in schedule;
-  return next(named ? hoursOn(schedule, 'saturday').wake : today);
+  return next(today > TIME ? today : hoursOn(schedule, 'saturday').wake);
 }
 
 function hoursFields(state: DemoState, target: string) {
   const { curfew, wake, type } = hoursOn(state.schedules[target] ?? {}, 'friday');
   const active = curfew > wake ? TIME >= curfew || TIME < wake : TIME >= curfew && TIME < wake;
+  const opens = nextWake(state, target);
   return {
     curfew,
-    wake,
-    next_wake: nextWake(state, target),
+    // The curfew of this evening ends in the morning, so at the hour of Saturday.
+    wake: opens.slice(11, 16),
+    next_wake: opens,
     schedule_type: type,
     curfew_active: active,
     minutes_until_curfew: curfew > TIME ? Math.round(minutesUntil(next(curfew)) * 10) / 10 : 0,
@@ -532,6 +531,12 @@ function writeSchedule(state: DemoState, target: string, body: Body): Reply {
   if (layer === undefined) return refuse(`layer must be one of ${JSON.stringify(LAYERS)}`);
   if (!isTime(body.curfew)) return refuse('curfew must be HH:MM');
   if (!isTime(body.wake)) return refuse('wake must be HH:MM');
+  if (['friday', 'saturday', 'sunday'].includes(layer) && Number(body.curfew.split(':')[0]) < 12) {
+    return refuse(
+      `the ${layer} row counts for that day alone, so its curfew must be 12:00 or later. ` +
+        `A curfew after midnight goes in the ${layer === 'sunday' ? 'weekday' : 'weekend'} layer`,
+    );
+  }
   const layers = state.schedules[target];
   if (!layers) return refuse(`unknown target: ${target}`);
   const words = (hours: ScheduleLayer) =>

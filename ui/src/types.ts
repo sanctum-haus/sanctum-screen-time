@@ -53,8 +53,9 @@ export interface Mirror {
 /** One child in GET /screen/status. */
 export interface ChildStatus extends HoldFields {
   name: string;
-  /** Today's hours. */
+  /** The curfew that runs, or the next one before noon of tomorrow. Null: none comes. */
   curfew: string | null;
+  /** When that curfew ends. */
   wake: string | null;
   /** When a closed device opens again. Friday's curfew ends at Saturday's hour. */
   next_wake: string;

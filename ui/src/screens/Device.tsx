@@ -12,8 +12,9 @@
 
 import { useState } from 'react';
 import { apiDelete, apiGet, apiPost } from '../api';
+import { bonusEnd } from '../hours';
 import { t } from '../i18n';
-import { targetNames } from '../names';
+import { targetNames, type Names } from '../names';
 import { formatClock, formatDuration, parseLocalIso } from '../time';
 import { useTruth } from '../truth';
 import type {
@@ -27,9 +28,8 @@ import type {
   StatusResponse,
 } from '../types';
 import { CoverageBadges } from '../components/CoverageBadges';
-import { ErrorBanner } from '../components/ErrorBanner';
 import { HoldBadge, type Held } from '../components/HoldBadge';
-import { Screen } from '../components/Screen';
+import { Screen, sheetBanner } from '../components/Screen';
 import { SlowlaneSheet, type SlowlaneSelection } from '../components/SlowlaneSheet';
 import { UntilSheet } from '../components/UntilSheet';
 
@@ -44,6 +44,12 @@ async function loadDevices(): Promise<DevicesTruth> {
     apiGet<CoverageResponse>('/screen/coverage'),
   ]);
   return { status, coverage };
+}
+
+function deviceNames(truth: DevicesTruth | null): Names {
+  const names = targetNames(truth?.status ?? null);
+  for (const device of truth?.coverage.devices ?? []) names.set(device.mac, device.name);
+  return names;
 }
 
 export type DeviceTone = 'ok' | 'warn' | 'bad';
@@ -121,6 +127,8 @@ interface DeviceGroup {
   name: string;
   /** False: no device of this screen is known, so the network has nothing to close. */
   known: boolean;
+  /** A parent connected the account of the console's maker, and that can close it too. */
+  connected: boolean;
   held: Held;
   blocked: boolean;
   overrideUntil: string | null;
@@ -129,19 +137,22 @@ interface DeviceGroup {
   playtime: PlaytimeLine[];
 }
 
-function screenGroup(row: ScreenStatus, coverage: CoverageResponse): DeviceGroup {
+function screenGroup(row: ScreenStatus, coverage: CoverageResponse, now: Date): DeviceGroup {
   const makers = [
     ['PlayStation', row.psn],
     ['Nintendo', row.nintendo],
     ['Xbox', row.xbox],
   ] as const;
+  const connected = makers.some(([, line]) => line && line.reason !== 'no_credentials');
   return {
     target: row.key,
     name: row.name,
     known: row.device_count > 0,
+    connected,
     held: row,
     blocked: row.blocked,
-    overrideUntil: row.override_until,
+    // More time also moves the maker's own timer, so there its end always counts.
+    overrideUntil: connected ? row.override_until : bonusEnd(row, now),
     slowlane: row.slowlane,
     devices: coverage.devices.filter((d) => d.screen_key === row.key),
     playtime: makers.flatMap(([service, line]) => (line ? [playtimeLine(service, line)] : [])),
@@ -156,6 +167,7 @@ function sharedGroup(status: StatusResponse, coverage: CoverageResponse): Device
     target: 'shared',
     name: status.shared_devices.map((d) => d.name).join(', '),
     known: true,
+    connected: false,
     held: first,
     blocked: status.shared_blocked,
     overrideUntil: status.shared_override_until,
@@ -177,11 +189,11 @@ interface RowProps {
 }
 
 function DeviceRow({ group, now, busy, onBlockToggle, onUntil, onSlowlane, onSlowlaneLift }: RowProps) {
-  const { known, blocked, slowlane, overrideUntil } = group;
+  const { known, connected, blocked, slowlane, overrideUntil } = group;
   const tone = deviceTone(blocked, slowlane);
-  // Without a known device the engine refuses a block, except for a console
-  // that its maker can close. What is closed can always be opened.
-  const canBlock = known || blocked || group.playtime.length > 0;
+  // The engine refuses to block what nothing can close. What is closed can
+  // always be opened.
+  const canBlock = known || connected || blocked;
   const canSlow = known || slowlane !== undefined;
   return (
     <article className="device-row" data-testid={`device-${group.target}`} data-tone={tone}>
@@ -243,12 +255,9 @@ interface OpenSheet {
 }
 
 export function Devices() {
-  const source = useTruth(loadDevices);
+  const source = useTruth(loadDevices, { names: deviceNames });
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const names = targetNames(source.truth?.status ?? null);
-  for (const device of source.truth?.coverage.devices ?? []) names.set(device.mac, device.name);
 
   /** On a failure an open sheet stays open: it says why, and a tap tries again. */
   async function run(call: () => Promise<unknown>): Promise<void> {
@@ -289,13 +298,13 @@ export function Devices() {
     return {
       name,
       busy,
-      banner: source.actionError && <ErrorBanner error={source.actionError} names={names} />,
+      banner: sheetBanner(source),
       onCancel: () => setSheet(null),
     };
   }
 
   return (
-    <Screen title={t('nav.devices')} source={source} names={names} sheetOpen={sheet !== null}>
+    <Screen title={t('nav.devices')} source={source} sheetOpen={sheet !== null}>
       {({ status, coverage }) => {
         const now = parseLocalIso(status.timestamp);
         const shared = sharedGroup(status, coverage);
@@ -307,7 +316,7 @@ export function Devices() {
               <>
                 <h2 className="section-title">{t('devices.screens')}</h2>
                 <div className="device-list">
-                  {status.screens.map((s) => row(screenGroup(s, coverage), now))}
+                  {status.screens.map((s) => row(screenGroup(s, coverage, now), now))}
                 </div>
               </>
             )}

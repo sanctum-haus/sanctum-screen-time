@@ -14,7 +14,7 @@
  *  - language toggle flips fr-CA ⇄ en and persists
  */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { setToken, TOKEN_STORAGE_KEY } from '../api';
 import {
@@ -25,6 +25,7 @@ import {
   qrModules,
 } from '../pairing';
 import { BROKEN, startTestEngine } from '../testEngine';
+import { POLL_MS } from '../truth';
 import { MIRROR_GUIDE_URL, mirrorLabel, mirrorTone, PairingCard, Settings } from './Settings';
 
 const engine = startTestEngine();
@@ -135,6 +136,21 @@ describe('rendering', () => {
     expect(await screen.findByText('Blocage · Sam')).toBeTruthy();
   });
 
+  it('the log can hold 500 rows, so the 15 second poll leaves it out', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const answer = globalThis.fetch;
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+      asked.push(path);
+      return answer(path, init);
+    });
+    await renderSettings();
+    expect(asked.splice(0).sort()).toEqual(['/screen/audit?days=7', '/screen/status']);
+    await act(async () => void vi.advanceTimersByTime(POLL_MS));
+    expect(asked).toEqual(['/screen/status']);
+    vi.useRealTimers();
+  });
+
   it('a log row that holds nonsense does not empty the app', async () => {
     const summary = '{"curfew": "x", "wake": "y"}';
     const [first] = engine.state.audit;
@@ -191,7 +207,7 @@ describe("schedule mirrors: «C'est copié»", () => {
   it('the first copy asks where it was made', async () => {
     await renderSettings();
     fireEvent.click(copied('salon_tv'));
-    const dialog = within(screen.getByRole('dialog', { name: 'Horaire de Télé du salon' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Horaire : Télé du salon' }));
     const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: "C'est copié" });
     expect(confirm.disabled).toBe(true);
     fireEvent.click(dialog.getByRole('radio', { name: 'PlayStation' }));
@@ -244,6 +260,27 @@ describe('pairing card states (non-loopback)', () => {
     );
     expect(screen.queryByRole('img')).toBeNull();
     expect(section('pairing').textContent).not.toContain('dead-token');
+
+    // A cut network says nothing about the token, so the last clear word stays.
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText('Serveur injoignable');
+    expect(section('pairing').textContent).toContain("Ce jeton n'est plus valide.");
+
+    vi.stubGlobal('fetch', answer);
+    engine.refusal = null;
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByRole('img', { name: 'Code QR de jumelage' })).toBeTruthy();
+  });
+
+  it('a server with an error says nothing about the token either', async () => {
+    setToken('good-token');
+    engine.broken = 'reads';
+    vi.stubGlobal('location', new URL('https://mini.tailnet.example/app/'));
+    render(<Settings />);
+    await within(section('connection')).findByRole('alert');
+    expect(section('pairing').textContent).not.toContain("n'est plus valide");
   });
 
   it('without a stored token: honest message, no QR', () => {

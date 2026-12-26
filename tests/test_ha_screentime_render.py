@@ -74,6 +74,24 @@ def test_render_multi_child_repeats_per_child_no_cap(tmp_path: Path) -> None:
     yaml.safe_load(out)
 
 
+@pytest.mark.parametrize("child, curfew, countdown", [
+    ({"curfew": "21:30", "minutes_until_curfew": 516.0, "curfew_active": False}, "21:30", "8h36"),
+    ({"curfew": "21:30", "minutes_until_curfew": 59.7, "curfew_active": False}, "21:30", "59 min"),
+    ({"curfew": "21:30", "minutes_until_curfew": 0, "curfew_active": True}, "21:30", "Actif"),
+    ({"curfew": None, "minutes_until_curfew": 0, "curfew_active": False}, "--:--", "--"),  # none comes
+])
+def test_the_curfew_sensors_say_what_the_engine_says(tmp_path: Path, child, curfew, countdown) -> None:
+    jinja2 = pytest.importorskip("jinja2")
+    inst = _write(tmp_path, "family:\n  guardians: [{name: Pat}]\n  children: [{name: Robin}]\n")
+    package = yaml.safe_load(gen.render(inst, TEMPLATE))
+    sensors = {s["unique_id"]: s["state"] for block in package["template"] for s in block.get("sensor", [])}
+    env = jinja2.Environment()
+    env.globals["state_attr"] = lambda _entity, _name: [child]
+    shown = [env.from_string(sensors[key]).render().strip()
+             for key in ("screen_time_robin_curfew", "screen_time_curfew_countdown")]
+    assert shown == [curfew, countdown]
+
+
 def test_render_fail_closed_on_no_children(tmp_path: Path) -> None:
     inst = _write(tmp_path, "family:\n  children: []\n")
     with pytest.raises(SystemExit):

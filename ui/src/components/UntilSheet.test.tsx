@@ -25,7 +25,7 @@ describe('UntilSheet', () => {
     expect([...(ready?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual(offered);
     expect(screen.queryByText('Ce soir') === null).toBe(offered.length === 0);
     expect(screen.getByLabelText<HTMLInputElement>('Ou choisir une heure').value).toBe(chosen);
-    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Garder ouvert' });
+    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Laisser ouvert' });
     expect(confirm.disabled).toBe(chosen === '');
   });
 });

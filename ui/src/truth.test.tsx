@@ -72,6 +72,14 @@ describe('when it asks', () => {
     await comeToTheFront();
     expect(asked).toHaveLength(2);
   });
+
+  it('without the poll: at the start, and when it comes to the front', async () => {
+    renderHook(() => useTruth(load, { poll: false }));
+    await wait(POLL_MS * 3);
+    expect(asked).toHaveLength(1);
+    await comeToTheFront();
+    expect(asked).toHaveLength(2);
+  });
 });
 
 describe('what it shows', () => {
@@ -153,6 +161,23 @@ describe('an action', () => {
 
     await settle(() => result.current.clearActionError());
     expect(result.current.actionError).toBeNull();
+    await wait(POLL_MS);
+    expect(asked).toHaveLength(3); // the poll runs again
+  });
+
+  it('that gets no answer does not leave an old view on the screen', async () => {
+    const { result } = await opened();
+    const { reply } = await tap(result);
+    await wait(POLL_MS * 2);
+    expect(asked).toHaveLength(1);
+    await wait(POLL_MS);
+    expect(asked).toHaveLength(2);
+    await settle(() => asked[1]!.resolve('newer'));
+    expect(result.current.truth).toBe('newer');
+
+    // Its refusal comes at last. It does not bring the old view back.
+    await settle(() => reply.reject(REFUSED));
+    expect(result.current).toMatchObject({ truth: 'newer', actionError: REFUSED });
   });
 
   it('is not undone by a fetch that started before it, and no poll runs meanwhile', async () => {
@@ -188,12 +213,12 @@ describe('a refusal that comes after the parent left the screen', () => {
     unmount();
     expect(lost.result.current).toBeNull();
     await settle(() => reply.reject(REFUSED));
-    expect(lost.result.current).toBe(REFUSED);
+    expect(lost.result.current?.error).toBe(REFUSED);
     expect(asked).toHaveLength(1); // nobody looks at the old screen any more
 
     const next = renderHook(() => useTruth(load));
     await settle(() => asked[1]!.resolve('first'));
-    expect(lost.result.current).toBe(REFUSED);
+    expect(lost.result.current?.error).toBe(REFUSED);
     await tap(next.result);
     expect(lost.result.current).toBeNull();
   });

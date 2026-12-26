@@ -35,8 +35,8 @@ async function postForceFlow<T>(path: string, body: unknown): Promise<T> {
 
 export interface ScreenChild {
   name: string
-  curfew: string
-  wake: string
+  curfew: string | null   // null: no curfew comes before noon of tomorrow
+  wake: string | null
   schedule_type: string
   curfew_active: boolean
   phone_on_wifi: boolean
@@ -47,7 +47,7 @@ export interface ScreenChild {
 export interface ScreenDevice {
   key: string
   name: string
-  curfew: string
+  curfew: string | null
   blocked: boolean
   device_count: number
 }

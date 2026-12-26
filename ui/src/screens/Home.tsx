@@ -12,7 +12,7 @@
 import { useState } from 'react';
 import { apiGet, apiPost } from '../api';
 import { t } from '../i18n';
-import { moreTime } from '../moreTime';
+import { moreTime, type MoreTime } from '../moreTime';
 import { targetNames, type Names } from '../names';
 import { addMinutes, isoLocal, parseLocalIso } from '../time';
 import { useTruth } from '../truth';
@@ -26,17 +26,21 @@ import type {
   ResumeResponse,
   StatusResponse,
 } from '../types';
-import { ErrorBanner } from '../components/ErrorBanner';
 import { KidCard } from '../components/KidCard';
 import { PauseSheet } from '../components/PauseSheet';
-import type { QuickActionId } from '../components/QuickActions';
-import { Screen } from '../components/Screen';
+import { quickActions, type QuickActionId } from '../components/QuickActions';
+import { Screen, sheetBanner } from '../components/Screen';
 
 const HOMEWORK_MINUTES = 120; // the engine's own default
+
+/** The app does not ask while it is in the back, so a card can be old when a parent taps. */
+const OLD_MS = 60_000;
 
 interface HomeTruth {
   status: StatusResponse;
   homework: HomeworkStatusResponse;
+  /** The clock of this device, when the engine answered. */
+  at: number;
 }
 
 async function loadHome(): Promise<HomeTruth> {
@@ -44,7 +48,7 @@ async function loadHome(): Promise<HomeTruth> {
     apiGet<StatusResponse>('/screen/status'),
     apiGet<HomeworkStatusResponse>('/screen/homework/status'),
   ]);
-  return { status, homework };
+  return { status, homework, at: Date.now() };
 }
 
 /** An end that the app shows before the engine answers, on the engine's clock. */
@@ -82,6 +86,13 @@ export function optimisticBonus(status: StatusResponse, kid: string, end: Date):
       c.name === kid ? { ...c, override_until: isoLocal(end) } : c,
     ),
   };
+}
+
+/** What «+15 min» asks for, or null when this child has no such button now. */
+function grantFor({ status }: HomeTruth, kid: string, action: 'plus15' | 'plus30'): MoreTime | null {
+  const child = status.children.find((c) => c.name === kid);
+  if (child === undefined || !quickActions(child, false).includes(action)) return null;
+  return moreTime(child, action === 'plus15' ? 15 : 30, parseLocalIso(status.timestamp));
 }
 
 function optimisticHomework(home: HomeTruth, kid: string): HomeworkStatusResponse {
@@ -163,13 +174,12 @@ interface Busy {
 const WHOLE_HOME: Busy = { kid: null, action: null };
 
 export function Home() {
-  const home = useTruth(loadHome);
+  const home = useTruth(loadHome, { names: (truth) => targetNames(truth?.status ?? null) });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState<Busy | null>(null);
   /** The last yes of the engine to a pause, or to the end of one. The next action empties it. */
   const [answered, setAnswered] = useState<(Answered & { at: number }) | null>(null);
 
-  const names = targetNames(home.truth?.status ?? null);
   const kids = home.truth?.status.children.map((c) => c.name) ?? [];
 
   async function run<R>(
@@ -205,17 +215,21 @@ export function Home() {
     setAnswered({ at: Date.now(), resumed, still: reply.still_blocked });
   }
 
-  function quickAction(child: ChildStatus, now: Date, action: QuickActionId): void {
-    const kid = child.name;
+  function quickAction(shown: HomeTruth, kid: string, action: QuickActionId): void {
     const mine = { kid, action };
     switch (action) {
       case 'plus15':
       case 'plus30': {
-        const { end, body } = moreTime(child, action === 'plus15' ? 15 : 30, now);
+        // The clock of an old card is wrong, so a new look comes first.
+        const old = Date.now() - shown.at > OLD_MS;
+        const expected = old ? null : grantFor(shown, kid, action);
         void run(
           mine,
-          () => apiPost<MutationResponse>('/screen/override', body),
-          (h) => ({ ...h, status: optimisticBonus(h.status, kid, end) }),
+          async () => {
+            const grant = expected ?? grantFor(await loadHome(), kid, action);
+            return grant && apiPost<MutationResponse>('/screen/override', grant.body);
+          },
+          (h) => (expected ? { ...h, status: optimisticBonus(h.status, kid, expected.end) } : h),
         );
         break;
       }
@@ -246,8 +260,9 @@ export function Home() {
   }
 
   return (
-    <Screen title={t('app.title')} source={home} names={names} sheetOpen={sheetOpen}>
-      {({ status, homework }) => {
+    <Screen title={t('app.title')} source={home} sheetOpen={sheetOpen}>
+      {(truth) => {
+        const { status, homework } = truth;
         const now = parseLocalIso(status.timestamp);
         const fresh = answered !== null && Date.now() - answered.at < NOTICE_MS;
         return (
@@ -263,7 +278,7 @@ export function Home() {
                     homeworkUntil={lesson?.active ? lesson.until : null}
                     busyAction={busy?.kid === child.name ? busy.action : null}
                     disabled={busy !== null}
-                    onQuickAction={(action) => quickAction(child, now, action)}
+                    onQuickAction={(action) => quickAction(truth, child.name, action)}
                   />
                 );
               })}
@@ -292,14 +307,14 @@ export function Home() {
               </button>
             )}
             <p className="screen-notice" role="status">
-              {fresh && noticeLine(answered, status, names)}
+              {fresh && noticeLine(answered, status, home.names)}
             </p>
 
             {sheetOpen && (
               <PauseSheet
                 kids={kids}
                 busy={busy !== null}
-                banner={home.actionError && <ErrorBanner error={home.actionError} names={names} />}
+                banner={sheetBanner(home)}
                 onConfirm={(request) => void pause(request, WHOLE_HOME)}
                 onCancel={() => setSheetOpen(false)}
               />

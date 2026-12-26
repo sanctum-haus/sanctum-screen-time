@@ -42,7 +42,6 @@ const FR = {
   durationHint: 'Choisis une durée pour continuer.',
   resumeButton: 'Reprendre internet',
   errServer: 'Le serveur a renvoyé une erreur.',
-  errPartial: "Ça n'a pas fonctionné partout.",
   failuresTitle: "Appareils qui n'ont pas obéi : 1",
 } as const;
 
@@ -326,7 +325,6 @@ test('partial failure: the TV is named, and the children are really paused', asy
 
     const banner = page.getByRole('alert');
     await expect(banner).toBeVisible();
-    await expect(banner).toContainText(FR.errPartial);
     await expect(banner).toContainText(FR.failuresTitle);
     await expect(banner).toContainText('Télé du salon · 02:00:00:00:00:03 · block_failed');
 

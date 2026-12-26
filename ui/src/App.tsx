@@ -47,7 +47,12 @@ export function App() {
       <main className="content">
         {late !== null && (
           <div className="banners banners-late">
-            <ErrorBanner about={t('error.late')} error={late} onDismiss={dismissLostRefusal} />
+            <ErrorBanner
+              about={t('error.late')}
+              error={late.error}
+              names={late.names}
+              onDismiss={dismissLostRefusal}
+            />
           </div>
         )}
         {active === 'home' && <Home />}

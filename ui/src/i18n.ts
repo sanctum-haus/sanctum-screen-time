@@ -39,8 +39,8 @@ const fr = {
   'error.refused': 'Le serveur refuse cette action.',
   'error.network': 'Impossible de joindre le serveur. Vérifie que tu es sur le réseau de la maison.',
   'error.server': 'Le serveur a renvoyé une erreur.',
-  'error.partial': "Ça n'a pas fonctionné partout.",
-  'error.failuresTitle': "Appareils qui n'ont pas obéi : {count}",
+  'error.partial': "Appareils qui n'ont pas obéi : {count}",
+  'error.action': 'Ta dernière action :',
   'error.late': 'Ta dernière action, sur un autre écran :',
 
   // Home: the screen for the parents.
@@ -80,6 +80,8 @@ const fr = {
   'kid.curfewActive': 'Couvre-feu, de retour à {time}',
   'kid.curfewNotObeyed': 'Couvre-feu, mais ses appareils ne sont pas bloqués',
   'kid.bonusUntil': "Temps bonus jusqu'à {time}",
+  'kid.bonusUntilWake': "Temps bonus jusqu'au réveil, {time}",
+  'kid.bonusNotObeyed': "Temps bonus jusqu'à {time}, mais ses appareils sont encore bloqués",
   'kid.homeworkUntil': "Devoirs jusqu'à {time}",
   'kid.budget.label': "Budget d'écran",
   // Its day begins at noon, so in the morning these are the minutes of yesterday.
@@ -106,8 +108,8 @@ const fr = {
   'devices.unblock': 'Débloquer',
   'devices.overrideUntil': "Débloqué jusqu'à {time}",
   'devices.until': "Jusqu'à…",
-  'devices.untilTitle': 'Garder {name} ouvert',
-  'devices.untilConfirm': 'Garder ouvert',
+  'devices.untilTitle': "Laisser l'accès ouvert : {name}",
+  'devices.untilConfirm': 'Laisser ouvert',
   'devices.untilPresets': 'Ce soir',
   'devices.untilClock': 'Ou choisir une heure',
   'playtime.unconfigured': '{service} · pas connecté',
@@ -137,6 +139,7 @@ const fr = {
   'hold.other': 'Bloqué',
   'hold.since': 'depuis {time}',
   'hold.until': "jusqu'à {time}",
+  'hold.thenCurfew': "puis couvre-feu jusqu'à {time}",
 
   // CoverageBadges: how firmly the network can close a device.
   'coverage.hardPause': 'Coupe son accès à internet par la maison',
@@ -172,7 +175,8 @@ const fr = {
   'schedule.layer.holiday': 'Congés',
   'schedule.layer.study_mode': 'Études',
   'schedule.hint.weekday': "Lundi au jeudi, et dimanche s'il n'est pas défini.",
-  'schedule.hint.weekend': "Seulement si vendredi ou samedi n'est pas défini.",
+  'schedule.hint.weekend':
+    "Si vendredi ou samedi n'est pas défini, et le dimanche matin si dimanche n'est pas défini.",
   'schedule.hint.holiday': "La veille d'un jour de congé, à la place du jour.",
   'schedule.hint.study_mode': "Passe devant les autres jours tant que c'est activé.",
   'schedule.studyOn': 'Activé',
@@ -188,6 +192,9 @@ const fr = {
   'schedule.wake': 'Réveil',
   'schedule.save': 'Enregistrer',
   'schedule.fillHint': 'Choisis le couvre-feu et le réveil pour continuer.',
+  'schedule.fromNoon':
+    'Cette ligne vaut pour ce jour seulement : choisis un couvre-feu à partir de midi. ' +
+    'Un couvre-feu après minuit va dans la ligne «\u00a0{layer}\u00a0».',
 
   // Activity: minutes per category, and the budget.
   'activity.sectionGroups': 'Par catégorie',
@@ -235,7 +242,7 @@ const fr = {
   'settings.mirrors.missing': 'Pas configuré',
   'settings.mirrors.guide': 'Guide de configuration',
   'settings.mirrors.done': "C'est copié",
-  'settings.mirrors.sheetTitle': 'Horaire de {name}',
+  'settings.mirrors.sheetTitle': 'Horaire : {name}',
   'settings.mirrors.where': 'Où as-tu fait la copie?',
 
   'settings.audit.title': 'Journal des 7 derniers jours',
@@ -298,8 +305,8 @@ const en: Record<MessageKey, string> = {
   'error.refused': 'The server refuses this action.',
   'error.network': "Can't reach the server. Make sure you're on the home network.",
   'error.server': 'The server returned an error.',
-  'error.partial': "It didn't work everywhere.",
-  'error.failuresTitle': "Devices that didn't obey: {count}",
+  'error.partial': "Devices that didn't obey: {count}",
+  'error.action': 'Your last action:',
   'error.late': 'Your last action, on another screen:',
 
   'home.pause.button': 'Pause the internet',
@@ -309,7 +316,7 @@ const en: Record<MessageKey, string> = {
   'home.pause.note': 'The screens and the shared devices stop too, for everyone.',
   'home.pause.duration': 'For how long?',
   'home.pause.dinner': 'Supper 1 hr',
-  'home.pause.untilWake': 'Until morning',
+  'home.pause.untilWake': 'Until wake-up',
   'home.pause.custom': 'Custom',
   'home.pause.customMinutes': 'Duration (1 to 1440 minutes)',
   'home.pause.durationHint': 'Pick a duration to continue.',
@@ -331,13 +338,15 @@ const en: Record<MessageKey, string> = {
   'kid.curfewAt': 'Curfew at {time}',
   'kid.noCurfew': 'No curfew today',
   'kid.pausedUntil': 'Paused until {time}',
-  'kid.pausedUntilWake': 'Paused until morning, {time}',
+  'kid.pausedUntilWake': 'Paused until wake-up, {time}',
   'kid.pausedThenCurfew': 'Paused, then curfew until {time}',
   'kid.blockedUntil': 'Blocked by a parent until {time}',
   'kid.blockedThenCurfew': 'Blocked by a parent, then curfew until {time}',
   'kid.curfewActive': 'Curfew, back at {time}',
   'kid.curfewNotObeyed': 'Curfew, but the devices are not blocked',
   'kid.bonusUntil': 'Bonus time until {time}',
+  'kid.bonusUntilWake': 'Bonus time until wake-up, {time}',
+  'kid.bonusNotObeyed': 'Bonus time until {time}, but the devices are still blocked',
   'kid.homeworkUntil': 'Homework until {time}',
   'kid.budget.label': 'Screen budget',
   'kid.budget.remaining': 'Budget: {duration} left',
@@ -392,6 +401,7 @@ const en: Record<MessageKey, string> = {
   'hold.other': 'Blocked',
   'hold.since': 'since {time}',
   'hold.until': 'until {time}',
+  'hold.thenCurfew': 'then curfew until {time}',
 
   'coverage.hardPause': 'Cuts its internet at home',
   'coverage.services': 'Stops some services',
@@ -423,7 +433,8 @@ const en: Record<MessageKey, string> = {
   'schedule.layer.holiday': 'Holidays',
   'schedule.layer.study_mode': 'Study',
   'schedule.hint.weekday': 'Monday to Thursday, and Sunday when it is not set.',
-  'schedule.hint.weekend': 'Used only when Friday or Saturday is not set.',
+  'schedule.hint.weekend':
+    'When Friday or Saturday is not set, and on Sunday morning when Sunday is not set.',
   'schedule.hint.holiday': 'The evening before a day off, instead of that day.',
   'schedule.hint.study_mode': 'Overrides the other days while it is on.',
   'schedule.studyOn': 'On',
@@ -439,6 +450,9 @@ const en: Record<MessageKey, string> = {
   'schedule.wake': 'Wake',
   'schedule.save': 'Save',
   'schedule.fillHint': 'Pick a curfew and a wake time to continue.',
+  'schedule.fromNoon':
+    'This row counts for that day alone: pick a curfew from noon on. ' +
+    'A curfew after midnight goes in the “{layer}” row.',
 
   'activity.sectionGroups': 'By category',
   'activity.notEnforced': 'The limits are counted, not enforced.',
@@ -504,7 +518,7 @@ const en: Record<MessageKey, string> = {
   'audit.what.holidayAdd': 'Add a holiday',
   'audit.what.holidayRemove': 'Remove a holiday',
   'audit.what.reload': 'Read the settings again',
-  'audit.untilWake': 'until morning',
+  'audit.untilWake': 'until wake-up',
   'audit.actor.parent': 'a parent',
   'audit.actor.server': "from the server's computer",
   'audit.actor.unknown': 'unknown',

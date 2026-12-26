@@ -481,6 +481,106 @@ async def test_override_for_jordan_opens_console_screens(patched_module, monkeyp
     assert services == {"playstation", "xbox"}
 
 
+@pytest.fixture
+def consoles_at(patched_module, monkeypatch):
+    """consoles_at(moment) stops the clock and gives (more, engine, calls).
+
+    A Thursday. Jordan's curfew is 21:30. The PS5 closed at 20:00, the Xbox closes at 21:00 and the Switch at 22:00.
+    `calls` is what the makers were asked."""
+    st, calls = patched_module, []
+    for key, name, curfew in (("ps5", "PS5", "20:00"), ("xbox_one", "Xbox One", "21:00"),
+                              ("nintendo_switch_1", "Nintendo Switch 1", "22:00")):
+        st._config["screens"][key] = {"name": name, "curfew": curfew, "wake": "07:00"}
+
+    def record(*names):
+        async def call(*args, until=None, **_k):
+            calls.append((*names, *args, *([f"{until:%H:%M}"] if until else [])))
+            return {"service": names[0], "status": "skipped", "reason": "uncapped"}
+        return call
+
+    async def window(until, **_k):
+        calls.append(("playstation hours", f"{until:%H:%M}"))
+        return {"service": "playstation", "status": "skipped", "reason": "uncapped"}
+
+    async def quiet(*_a, **_k):
+        return True
+
+    monkeypatch.setattr(st, "_notify_parents", quiet)
+    monkeypatch.setattr(psn_family, "grant_today", record("playstation"))
+    monkeypatch.setattr(psn_family, "grant_today_window", window)
+    monkeypatch.setattr(xbox_family, "grant_allow_until", record("xbox"))
+    monkeypatch.setattr(nintendo_parental, "grant_extra", record("nintendo"))
+
+    async def release(targets, *_a, **_k):
+        more.released = list(targets)
+        return []
+
+    monkeypatch.setattr(console_grant, "apply_release", release)
+
+    async def more(**body):
+        resp = await st.handle_screen_override(_FakeJsonReq({"target": "jordan", **body}))
+        assert resp.status == 200, resp.text
+        asked = calls[:]
+        calls.clear()
+        return asked
+
+    def stop(moment, closed):
+        class StoppedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return moment
+
+        monkeypatch.setattr(st, "datetime", StoppedDatetime)
+        st._blocked_screens.update({key: True for key in closed})
+        return more, st
+    return stop
+
+
+SWITCH = ["nintendo_switch_1"]
+
+
+async def test_more_time_before_the_curfew_opens_no_console_that_is_closed(consoles_at):
+    """15 minutes after the curfew are 15 minutes for the makers too, not the 70 from now on."""
+    more, st = consoles_at(datetime(2026, 7, 16, 20, 35), closed=["ps5"])
+    assert await more(until="21:45") == [("nintendo", 15, SWITCH, "21:45")]
+    assert set(st._overrides) == {"jordan", "nintendo_switch_1"}   # the Xbox closes at 21:00, as usual
+    assert "ps5" in st._blocked_screens
+    assert more.released == SWITCH             # the makers keep their lock on the other two
+    # The second tap adds what the first one did not give.
+    assert await more(until="22:00") == [("nintendo", 15, SWITCH, "22:00")]
+
+
+async def test_more_time_in_the_curfew_opens_every_console(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one"])
+    first = await more(until="22:05")
+    assert first == [("playstation", 15), ("playstation hours", "22:05"),
+                     ("xbox", 15, "22:05"), ("nintendo", 15, SWITCH, "22:05")]
+    assert set(st._overrides) == {"jordan", "ps5", "xbox_one", "nintendo_switch_1"}
+    assert not st._blocked_screens
+    second = await more(until="22:20")
+    assert [call[1] for call in second if call[0] in ("playstation", "nintendo")] == [15, 15]
+
+
+async def test_an_earlier_end_adds_nothing_to_a_timer(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one"])
+    await more(until="22:20")
+    assert await more(until="22:10") == [("playstation hours", "22:10"), ("xbox", 0, "22:10")]
+    assert {f"{end:%H:%M}" for end in st._overrides.values()} == {"22:10"}
+
+
+async def test_minutes_leave_a_closed_console_closed_before_the_curfew(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 20, 35), closed=["ps5"])
+    assert await more(minutes=30) == [("xbox", 30, "21:05"), ("nintendo", 30, SWITCH, "21:05")]
+    assert "ps5" in st._blocked_screens and "ps5" not in st._overrides
+
+
+async def test_a_console_keeps_its_own_longer_time(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one"])
+    st._overrides["nintendo_switch_1"] = longer = datetime(2026, 7, 16, 23, 0)
+    assert "nintendo" not in [call[0] for call in await more(until="22:05")]
+    assert st._overrides["nintendo_switch_1"] == longer
+
+
 def _friday_window():
     return {
         "configured": True,

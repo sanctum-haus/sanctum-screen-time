@@ -69,6 +69,9 @@ describe('effectiveLine (pure)', () => {
     expect(line({ schedule_type: 'legacy' })).toBe(
       'En ce moment : couvre-feu 21 h 00 · réveil 7 h 00',
     );
+    expect(line({ effective_wake: '09:00' })).toBe(
+      'En ce moment : couvre-feu 21 h 00 · réveil 9 h 00',
+    );
     expect(line({ effective_curfew: null })).toBe("Pas de couvre-feu aujourd'hui");
   });
 });
@@ -92,7 +95,7 @@ describe('standing week', () => {
     expect(friday.textContent).toContain('Couvre-feu 22 h 00 · réveil 15 h 00');
     expect(screen.getByTestId('layer-Alex-weekend').textContent).not.toContain('En vigueur');
     expect(screen.getByTestId('layer-Alex-weekend').textContent).toContain(
-      "Seulement si vendredi ou samedi n'est pas défini.",
+      "Si vendredi ou samedi n'est pas défini, et le dimanche matin si dimanche n'est pas défini.",
     );
     expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
       "Lundi au jeudi, et dimanche s'il n'est pas défini.",
@@ -221,6 +224,29 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     expect((save as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it.each([
+    ['Vendredi', 'Fin de semaine'],
+    ['Samedi', 'Fin de semaine'],
+    ['Dimanche', 'Semaine'],
+    ['Fin de semaine', null],
+  ])('a curfew after midnight in the row %s: the sheet names the row %s', async (name, other) => {
+    await renderSchedule();
+    fireEvent.click(screen.getByRole('button', { name: `Modifier, Alex, ${name}` }));
+    const dialog = within(screen.getByRole('dialog'));
+    const save = dialog.getByRole<HTMLButtonElement>('button', { name: 'Enregistrer' });
+    const type = (field: string, value: string) =>
+      fireEvent.change(dialog.getByLabelText(field), { target: { value } });
+    const hint = () => dialog.queryByText(/à partir de midi/)?.textContent ?? null;
+
+    type('Réveil', '09:00');
+    type('Couvre-feu', '00:30');
+    expect(save.disabled).toBe(other !== null);
+    if (other === null) expect(hint()).toBeNull();
+    else expect(hint()).toContain(`va dans la ligne «\u00a0${other}\u00a0»`);
+    type('Couvre-feu', '12:00');
+    expect([save.disabled, hint()]).toEqual([false, null]);
+  });
+
   it('502 on save → red ErrorBanner, sheet stays open, times unchanged', async () => {
     await renderSchedule();
     engine.broken = 'actions';
@@ -240,5 +266,10 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
       'Couvre-feu 20 h 30 · réveil 7 h 00',
     );
+
+    // Another sheet starts without the old refusal.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier, Sam, Semaine' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

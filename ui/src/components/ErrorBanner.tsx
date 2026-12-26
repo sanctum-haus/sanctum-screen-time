@@ -11,7 +11,7 @@ import type { Failure } from '../types';
 
 export interface ErrorBannerProps {
   error: ApiError;
-  /** What it is about, when that is no longer on the screen. */
+  /** What it is about, when the banner stands away from it. */
   about?: string | undefined;
   /** The home's names, so that a failure names the TV and not only its code. */
   names?: Names | undefined;
@@ -30,18 +30,15 @@ export function ErrorBanner({ error, about, names, onDismiss, onRetry }: ErrorBa
   return (
     <div className="error-banner" role="alert">
       {about !== undefined && <p className="error-banner-about">{about}</p>}
-      <p className="error-banner-headline">{t(`error.${error.kind}`)}</p>
+      <p className="error-banner-headline">
+        {t(`error.${error.kind}`, { count: error.failures.length })}
+      </p>
       {error.failures.length > 0 ? (
-        <div className="error-banner-failures">
-          <p className="error-banner-failures-title">
-            {t('error.failuresTitle', { count: error.failures.length })}
-          </p>
-          <ul>
-            {error.failures.map((failure, i) => (
-              <li key={`${failure.mac ?? failure.target ?? ''}-${i}`}>{failureLine(failure, names)}</li>
-            ))}
-          </ul>
-        </div>
+        <ul className="error-banner-failures">
+          {error.failures.map((failure, i) => (
+            <li key={`${failure.mac ?? failure.target ?? ''}-${i}`}>{failureLine(failure, names)}</li>
+          ))}
+        </ul>
       ) : (
         /* The engine's own message — specific, never swallowed. */
         <p className="error-banner-detail">{error.message}</p>

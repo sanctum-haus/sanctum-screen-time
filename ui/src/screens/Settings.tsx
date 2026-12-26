@@ -7,8 +7,8 @@
  * own classified error — a failed poll shows red, never a stale green.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiPost, asApiError, getToken, type ApiError } from '../api';
+import { useEffect, useState } from 'react';
+import { apiGet, apiPost, getToken } from '../api';
 import { auditWhat, auditWhen } from '../audit';
 import { t, getLocale, setLocale, useLocale } from '../i18n';
 import { targetNames } from '../names';
@@ -19,6 +19,7 @@ import type { AuditResponse, Mirror, MirrorResponse, StatusResponse } from '../t
 import { ErrorBanner } from '../components/ErrorBanner';
 import { MirrorSheet, platformName } from '../components/MirrorSheet';
 import { PairingQr } from '../components/PairingQr';
+import { sheetBanner } from '../components/Screen';
 
 /** Parents' Guide mirror wizards on sanctum.run. */
 export const MIRROR_GUIDE_URL = 'https://sanctum.run/parents-guide/mirrors/';
@@ -33,6 +34,8 @@ async function loadConnection(): Promise<Connection> {
   const status = await apiGet<StatusResponse>('/screen/status');
   return { status, at: new Date() };
 }
+
+const loadLog = () => apiGet<AuditResponse>('/screen/audit?days=7');
 
 export type MirrorTone = 'ok' | 'warn' | 'unknown';
 
@@ -114,35 +117,21 @@ export function Settings() {
   // when it's rendered outside the App shell (tests, future embeds).
   useLocale();
 
-  const connection = useTruth(loadConnection);
-  const { truth, loadError, actionError, clearActionError } = connection;
-  const [audit, setAudit] = useState<AuditResponse | null>(null);
-  const [auditError, setAuditError] = useState<ApiError | null>(null);
+  const connection = useTruth(loadConnection, {
+    names: (seen) => targetNames(seen?.status ?? null),
+  });
+  const { truth, names, loadError, actionError, clearActionError } = connection;
+  /** It can hold 500 rows, so it is not a part of the 15 second poll. */
+  const log = useTruth(loadLog, { poll: false });
   const [askWhere, setAskWhere] = useState<MirrorTarget | null>(null);
   const [busy, setBusy] = useState(false);
 
-  /**
-   * The log can hold 500 rows, so it is not a part of the 15 second poll. It
-   * is read when the screen opens, when the app comes back to the front, and
-   * after «C'est copié».
-   */
-  const loadAudit = useCallback(async () => {
-    try {
-      setAudit(await apiGet<AuditResponse>('/screen/audit?days=7'));
-      setAuditError(null);
-    } catch (err) {
-      setAuditError(asApiError(err));
-    }
-  }, []);
-
+  /** The engine's last clear word about the token. A cut network says nothing about it. */
+  const [tokenRefused, setTokenRefused] = useState(false);
   useEffect(() => {
-    void loadAudit();
-    const again = () => {
-      if (document.visibilityState === 'visible') void loadAudit();
-    };
-    document.addEventListener('visibilitychange', again);
-    return () => document.removeEventListener('visibilitychange', again);
-  }, [loadAudit]);
+    if (loadError?.kind === 'auth') setTokenRefused(true);
+    else if (loadError === null && truth !== null) setTokenRefused(false);
+  }, [loadError, truth]);
 
   async function copied(target: string, platform: string): Promise<void> {
     setBusy(true);
@@ -151,15 +140,19 @@ export function Settings() {
     );
     setBusy(false);
     if (reply !== null) setAskWhere(null);
-    void loadAudit();
+    void log.refresh();
   }
 
-  const names = targetNames(truth?.status ?? null);
   // Relative days («hier», «aujourd'hui») anchor on the ENGINE's clock.
   const auditNow = truth !== null ? parseLocalIso(truth.status.timestamp) : new Date();
   const locale = getLocale();
   const refused = actionError && (
-    <ErrorBanner error={actionError} names={names} onDismiss={clearActionError} />
+    <ErrorBanner
+      about={t('error.action')}
+      error={actionError}
+      names={names}
+      onDismiss={clearActionError}
+    />
   );
 
   return (
@@ -198,7 +191,7 @@ export function Settings() {
           )}
         </section>
 
-        <PairingCard refused={loadError?.kind === 'auth'} />
+        <PairingCard refused={tokenRefused} />
 
         <section className="settings-card" data-testid="settings-mirrors">
           <h2 className="settings-card-title">{t('settings.mirrors.title')}</h2>
@@ -243,13 +236,15 @@ export function Settings() {
 
         <section className="settings-card" data-testid="settings-audit">
           <h2 className="settings-card-title">{t('settings.audit.title')}</h2>
-          {auditError !== null && <ErrorBanner error={auditError} onRetry={() => void loadAudit()} />}
-          {audit !== null &&
-            (audit.entries.length === 0 ? (
+          {log.loadError !== null && (
+            <ErrorBanner error={log.loadError} onRetry={() => void log.refresh()} />
+          )}
+          {log.truth !== null &&
+            (log.truth.entries.length === 0 ? (
               <p className="settings-muted">{t('settings.audit.empty')}</p>
             ) : (
               <ol className="audit-list">
-                {audit.entries.map((entry) => (
+                {log.truth.entries.map((entry) => (
                   <li key={entry.id} className="audit-row">
                     <p>{auditWhat(entry, names)}</p>
                     <p className="audit-when">{auditWhen(entry, auditNow)}</p>
@@ -290,7 +285,7 @@ export function Settings() {
         <MirrorSheet
           name={askWhere.name}
           busy={busy}
-          banner={actionError && <ErrorBanner error={actionError} names={names} />}
+          banner={sheetBanner(connection)}
           onConfirm={(platform) => void copied(askWhere.target, platform)}
           onCancel={() => setAskWhere(null)}
         />

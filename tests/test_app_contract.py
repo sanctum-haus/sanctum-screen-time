@@ -126,16 +126,17 @@ HOME = {
 # The same family in a home with consoles whose makers count the time too. The
 # engine reads their numbers from Sony, Nintendo and Microsoft every few
 # minutes. Here the 3 readers have read once: a console whose time is used up,
-# one with time left, and one that nobody connected. The TV has no known device.
+# one with time left, and one that nobody connected. The network knows neither
+# the Xbox nor the TV.
 CONSOLES = {
     **HOME,
     "screens": {
-        key: {"name": name, "macs": macs, "schedule": {"weekday": {"curfew": "21:30", "wake": "07:00"}}}
-        for key, name, macs in (
-            ("ps5", "PS5 du salon", [CONSOLE_CABLE]),
-            ("switch", "Switch de Sam", [CONSOLE_WIFI]),
-            ("xbox", "Xbox du sous-sol", [TV]),
-            ("chambre_tv", "Télé de la chambre", []),
+        key: {"name": name, "macs": macs, "schedule": {"weekday": {"curfew": curfew, "wake": "07:00"}}}
+        for key, name, macs, curfew in (
+            ("ps5", "PS5 du salon", [CONSOLE_CABLE], "20:00"),
+            ("switch", "Switch de Sam", [CONSOLE_WIFI], "21:30"),
+            ("xbox", "Xbox du sous-sol", [], "21:30"),
+            ("chambre_tv", "Télé de la chambre", [], "21:30"),
         )
     },
 }
@@ -443,6 +444,8 @@ async def _the_evening(r):
     await ask("more_time_for_nobody", "POST", "/screen/override", {"target": "x", "minutes": 15},
               status=400)
     await ask("limits_of_nobody", "GET", "/screen/limits?member=x", status=404)
+    await ask("schedule_after_midnight", "POST", "/screen/schedule/Sam",
+              {"layer": "saturday", "curfew": "00:30", "wake": "10:00"}, status=400)
 
     # A device that does not obey. Nothing here may look like a success.
     await ask("block_refused", "POST", "/screen/block", {"target": "salon_tv"},
@@ -514,6 +517,14 @@ async def _the_evening(r):
     await ask("status_consoles", "GET", "/screen/status")
     await ask("coverage_consoles", "GET", "/screen/coverage")
 
+    # 2 taps on +15 for a child, before the curfew. The PS5 is closed already and
+    # stays closed. The maker of the Switch gets 15 minutes for each tap.
+    await ask("more_time_with_consoles", "POST", "/screen/override",
+              {"target": "Alex", "until": "2026-07-21T20:45"}, clock="2026-07-21T20:10:00.250000")
+    await ask("more_time_with_consoles_again", "POST", "/screen/override",
+              {"target": "Alex", "until": "2026-07-21T21:00"})
+    await ask("status_more_time_with_consoles", "GET", "/screen/status")
+
 
 def _consoles_read(st):
     """What the engine keeps after it asked Sony and Nintendo. Nobody connected the Xbox."""
@@ -569,6 +580,11 @@ def engine(patched_module, monkeypatch, tmp_path):
     st._load_holidays()
     for reader, state in _consoles_read(st).items():
         monkeypatch.setattr(reader, "_cache", state)
+
+    async def nintendo_adds(minutes, _keys, **_kwargs):
+        return {"service": "nintendo", "status": "granted", "minutes": minutes, "devices": ["Switch de Sam"]}
+
+    monkeypatch.setattr(st.nintendo_parental, "grant_extra", nintendo_adds)
     _seed_usage(st.DB_PATH)
     return st, clock, box
 

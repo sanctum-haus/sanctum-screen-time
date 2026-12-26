@@ -81,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   expect(sent).toEqual(expected.map(({ action: { method, path, body } }) => ({ method, path, body })));
 });
@@ -166,6 +167,15 @@ describe('Home', () => {
     cleanup();
     await open('status_more_time'); // after 30 minutes more
     await shows(card('Alex'), "Temps bonus jusqu'à 22 h 45");
+  });
+
+  it('more time from an old card counts from now', async () => {
+    await open('status_at_rest'); // 20:45, and the curfew of Sam is at 21:00
+    vi.setSystemTime(Date.now() + 25 * 60_000); // the phone slept
+    engineSays('status_in_curfew');
+    expectAction('more_time_in_curfew', 'status_more_time_in_curfew');
+    await tap('Sam', '+15 min');
+    await shows(card('Sam'), "Temps bonus jusqu'à 21 h 25, mais ses appareils sont encore bloqués");
   });
 
   it('a computer without the unlock of the parents can look, and a tap says what to do', async () => {
@@ -291,7 +301,7 @@ describe('Devices', () => {
       expectAction(action, 'status_more_time');
       await tap(target, "Jusqu'à…");
       click('23 h 30');
-      click('Garder ouvert');
+      click('Laisser ouvert');
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       await shows(`device-${target}`, "Débloqué jusqu'à 23 h 30");
     }
@@ -356,8 +366,18 @@ describe('Devices', () => {
     await shows('device-chambre_tv', 'Aucun appareil connu pour cet écran');
     const red = document.querySelectorAll('.device-playtime-bad');
     expect([...red].map((line) => line.textContent)).toEqual(['PlayStation · bloqué · temps écoulé']);
-    expect(inside('device-xbox').getAllByRole('button')).toHaveLength(3);
-    expect(inside('device-chambre_tv').queryAllByRole('button')).toEqual([]);
+    // The engine can close neither: no device is known, and nobody connected the Xbox.
+    for (const target of ['xbox', 'chambre_tv']) {
+      expect(inside(`device-${target}`).queryAllByRole('button')).toEqual([]);
+    }
+  });
+
+  it('more time for a child opens no console that is closed already', async () => {
+    await open('status_more_time_with_consoles', 'coverage_consoles');
+    await shows('device-ps5', "Couvre-feu · depuis 20 h 10 · jusqu'à demain 7 h 00");
+    await shows('device-switch', "Débloqué jusqu'à 21 h 00");
+    // Its curfew is at 21:30, so nothing changes for it at 21:00.
+    expect(screen.getByTestId('device-xbox').textContent).not.toContain('Débloqué');
   });
 
   it('in a curfew: says when it ends, and for how long a parent opened it', async () => {
@@ -464,6 +484,7 @@ describe('the types', () => {
     'status_unblocked_in_curfew',
     'status_curfew_is_back',
     'status_consoles',
+    'status_more_time_with_consoles',
   ) satisfies StatusResponse[];
   replies('coverage_at_rest', 'coverage_consoles') satisfies CoverageResponse[];
   replies(
@@ -515,6 +536,8 @@ describe('the types', () => {
     'more_time_in_a_block',
     'more_time_in_curfew',
     'more_time_in_curfew_again',
+    'more_time_with_consoles',
+    'more_time_with_consoles_again',
   ) satisfies MutationResponse[];
   replies(
     'slow_console',
@@ -532,6 +555,7 @@ describe('the types', () => {
     'more_time_in_the_past',
     'more_time_for_nobody',
     'limits_of_nobody',
+    'schedule_after_midnight',
     'slow_refused',
     'slow_end_refused',
     'slow_unavailable',

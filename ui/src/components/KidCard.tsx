@@ -11,51 +11,34 @@
  */
 
 import type { ChildStatus } from '../types';
+import { afterTheNight, bonusEnd, endsInCurfew } from '../hours';
 import { t, type MessageKey } from '../i18n';
-import {
-  formatClock,
-  formatDuration,
-  formatMoment,
-  formatWallClock,
-  nextAt,
-  parseLocalIso,
-} from '../time';
+import { formatClock, formatDuration, formatMoment, formatWallClock, parseLocalIso } from '../time';
 import { BudgetBar } from './BudgetBar';
 import { QuickActions, quickActions, type QuickActionId } from './QuickActions';
 
 export type KidTone = 'ok' | 'warn' | 'bad';
 
 /**
- * More time opens a curfew, in the engine's next round: 30 seconds at most.
- * It does not open what a parent paused or blocked.
+ * The end of more time that opens the curfew of this evening, or null. It does
+ * not open what a parent paused or blocked.
  */
-function bonusRuns(c: ChildStatus): boolean {
-  return c.override_until !== null && c.hold_kind !== 'pause' && c.hold_kind !== 'manual';
+function bonusOf(c: ChildStatus, now: Date): string | null {
+  return c.hold_kind === 'pause' || c.hold_kind === 'manual' ? null : bonusEnd(c, now);
 }
 
 /** The curfew runs, and the devices are open all the same. */
-function stillOpen(c: ChildStatus): boolean {
-  return c.curfew_active && !c.personal_blocked && !bonusRuns(c);
-}
-
-/**
- * The end of more time, when it changes this evening: in a curfew, or after
- * the coming one. In whole minutes, because the engine's end can be a part of
- * a second after the curfew.
- */
-function bonusEnd(c: ChildStatus, now: Date): Date | null {
-  if (c.override_until === null) return null;
-  const end = parseLocalIso(c.override_until);
-  if (c.curfew_active) return end;
-  const counts = c.curfew !== null && end.getTime() - nextAt(c.curfew, now).getTime() >= 60_000;
-  return counts ? end : null;
+function stillOpen(c: ChildStatus, now: Date): boolean {
+  return c.curfew_active && !c.personal_blocked && bonusOf(c, now) === null;
 }
 
 /** Minutes until the devices close: at the end of more time, or at the curfew. */
 function minutesLeft(c: ChildStatus, now: Date): number {
-  const end = bonusEnd(c, now);
-  if (end !== null) return (end.getTime() - now.getTime()) / 60_000;
-  return c.curfew === null || c.curfew_active ? 0 : c.minutes_until_curfew;
+  if (c.personal_blocked) return 0;
+  const bonus = bonusOf(c, now);
+  if (bonus === null) return c.curfew === null || c.curfew_active ? 0 : c.minutes_until_curfew;
+  if (afterTheNight(c, bonus)) return 0; // nothing closes this evening
+  return (parseLocalIso(bonus).getTime() - now.getTime()) / 60_000;
 }
 
 function bedtimeSoon(c: ChildStatus, now: Date): boolean {
@@ -63,23 +46,20 @@ function bedtimeSoon(c: ChildStatus, now: Date): boolean {
   return left > 0 && left <= c.wind_down_minutes;
 }
 
-/** Status dot: bad when closed, warn when a parent should look or bedtime is near, else ok. */
+/**
+ * Status dot: bad when closed, warn when a parent should look or bedtime is
+ * near, else ok. More time reaches the devices with the engine's next round,
+ * 30 seconds later at most.
+ */
 export function kidTone(c: ChildStatus, now: Date): KidTone {
-  if (c.personal_blocked && !bonusRuns(c)) return 'bad';
-  return stillOpen(c) || bedtimeSoon(c, now) ? 'warn' : 'ok';
+  if (c.personal_blocked) return bonusOf(c, now) === null ? 'bad' : 'warn';
+  return stillOpen(c, now) || bedtimeSoon(c, now) ? 'warn' : 'ok';
 }
 
 function kidState(c: ChildStatus, now: Date): MessageKey {
-  const tone = kidTone(c, now);
-  if (tone !== 'warn') return `kid.status.${tone}`;
-  return stillOpen(c) ? 'kid.status.stillOpen' : 'kid.status.winddown';
-}
-
-/** A pause or a block that ends in the night: the curfew keeps the devices closed. */
-function endsInCurfew(c: ChildStatus, end: string, now: Date): boolean {
-  const over = parseLocalIso(end);
-  if (over >= parseLocalIso(c.next_wake)) return false;
-  return c.curfew_active || (c.curfew !== null && over >= nextAt(c.curfew, now));
+  if (c.personal_blocked) return 'kid.status.bad';
+  if (stillOpen(c, now)) return 'kid.status.stillOpen';
+  return bedtimeSoon(c, now) ? 'kid.status.winddown' : 'kid.status.ok';
 }
 
 /** Why the devices are closed, and until when. */
@@ -101,16 +81,22 @@ function closedLine(c: ChildStatus, now: Date): string {
 
 /**
  * The one-line "what happens next" sentence. Precedence: what closes the
- * child → a curfew that is not obeyed → homework → more time → the curfew.
+ * child → what the devices do not obey → homework → more time → the curfew.
  */
 export function nextEventLine(c: ChildStatus, homeworkUntil: string | null, now: Date): string {
-  if (kidTone(c, now) === 'bad') return closedLine(c, now);
-  if (stillOpen(c)) return t('kid.curfewNotObeyed');
+  const bonus = bonusOf(c, now);
+  if (c.personal_blocked) {
+    if (bonus === null) return closedLine(c, now);
+    return t('kid.bonusNotObeyed', { time: formatClock(bonus) });
+  }
+  if (stillOpen(c, now)) return t('kid.curfewNotObeyed');
   if (homeworkUntil !== null) {
     return t('kid.homeworkUntil', { time: formatClock(homeworkUntil) });
   }
-  if (c.override_until !== null && bonusEnd(c, now) !== null) {
-    return t('kid.bonusUntil', { time: formatClock(c.override_until) });
+  if (bonus !== null) {
+    return afterTheNight(c, bonus)
+      ? t('kid.bonusUntilWake', { time: formatClock(c.next_wake) })
+      : t('kid.bonusUntil', { time: formatClock(bonus) });
   }
   if (c.curfew === null) return t('kid.noCurfew');
   if (bedtimeSoon(c, now) || c.minutes_until_curfew <= 0) {
@@ -132,7 +118,7 @@ export interface KidCardProps {
 
 export function KidCard({ child, now, homeworkUntil, busyAction, disabled, onQuickAction }: KidCardProps) {
   const tone = kidTone(child, now);
-  const left = tone === 'bad' ? 0 : minutesLeft(child, now);
+  const left = minutesLeft(child, now);
 
   return (
     <article className="kid-card" data-testid={`kid-card-${child.name}`} data-tone={tone}>

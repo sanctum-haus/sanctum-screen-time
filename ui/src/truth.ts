@@ -8,17 +8,27 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { asApiError, type ApiError } from './api';
+import type { Names } from './names';
 
 export const POLL_MS = 15_000;
+
+/** An action whose answer got lost must not leave an old view on the screen for good. */
+const PATIENCE_MS = 2 * POLL_MS;
 
 // ── A refusal that comes after the parent left the screen ───────
 // The engine can need seconds for an action. The screen that sent it can be
 // gone by then, so its refusal waits here, and App shows it.
 
-let lostRefusal: ApiError | null = null;
+interface LostRefusal {
+  error: ApiError;
+  /** The home's names on the screen that is gone. */
+  names: Names;
+}
+
+let lostRefusal: LostRefusal | null = null;
 const lostListeners = new Set<() => void>();
 
-function setLostRefusal(refusal: ApiError | null): void {
+function setLostRefusal(refusal: LostRefusal | null): void {
   lostRefusal = refusal;
   for (const tell of lostListeners) tell();
 }
@@ -30,15 +40,25 @@ function onLostRefusal(tell: () => void): () => void {
 
 export const dismissLostRefusal = () => setLostRefusal(null);
 
-export function useLostRefusal(): ApiError | null {
+export function useLostRefusal(): LostRefusal | null {
   return useSyncExternalStore(onLostRefusal, () => lostRefusal);
 }
 
 // ── The truth of one screen ─────────────────────────────────────
 
+interface Options<T> {
+  /** False: fetched when the screen opens and when the app comes to the front, not every 15 seconds. */
+  poll?: boolean;
+  /** The home's names, for a refusal that lists devices. */
+  names?: (truth: T | null) => Names;
+}
+
+const NO_NAMES: Names = new Map();
+
 /** `load` has to be the same function on every render. */
-export function useTruth<T>(load: () => Promise<T>) {
+export function useTruth<T>(load: () => Promise<T>, { poll = true, names: namesIn }: Options<T> = {}) {
   const [truth, setTruth] = useState<T | null>(null);
+  const names = namesIn?.(truth) ?? NO_NAMES;
   /** The last fetch failed, so what the screen shows can be old. */
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   /** The engine refused the last action, or a part of it. */
@@ -47,6 +67,7 @@ export function useTruth<T>(load: () => Promise<T>) {
   const newest = useRef(0);
   const landed = useRef(0);
   const acting = useRef(0);
+  const actedAt = useRef(0);
   const here = useRef(false);
 
   /** Never throws: a failure lands in `loadError`, and the old view stays. */
@@ -79,15 +100,17 @@ export function useTruth<T>(load: () => Promise<T>) {
   useEffect(() => {
     void refresh();
     const again = () => {
-      if (document.visibilityState === 'visible' && acting.current === 0) void refresh();
+      // The end of an action fetches the truth, so nothing else asks meanwhile.
+      const waits = acting.current > 0 && Date.now() - actedAt.current <= PATIENCE_MS;
+      if (document.visibilityState === 'visible' && !waits) void refresh();
     };
     document.addEventListener('visibilitychange', again);
-    const timer = window.setInterval(again, POLL_MS);
+    const timer = poll ? window.setInterval(again, POLL_MS) : undefined;
     return () => {
       document.removeEventListener('visibilitychange', again);
       window.clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, poll]);
 
   /**
    * One action of a parent. `patch` shows the expected result at once, and a
@@ -97,22 +120,26 @@ export function useTruth<T>(load: () => Promise<T>) {
   async function act<R>(call: () => Promise<R>, patch?: (truth: T) => T): Promise<R | null> {
     const before = truth;
     let reply: R | null = null;
-    landed.current = newest.current; // a fetch that is still on its way does not know this action
+    const mark = newest.current;
+    landed.current = mark; // a fetch that is still on its way does not know this action
     acting.current += 1;
+    actedAt.current = Date.now();
     dismissLostRefusal();
     setActionError(null);
     if (patch && before !== null) setTruth(patch(before));
     try {
       reply = await call();
     } catch (err) {
-      if (!here.current) setLostRefusal(asApiError(err));
-      setTruth(before);
-      setActionError(asApiError(err));
+      const error = asApiError(err);
+      if (!here.current) setLostRefusal({ error, names });
+      if (landed.current === mark) setTruth(before); // else a newer answer stands there
+      setActionError(error);
     }
     if (here.current) await refresh();
     acting.current -= 1;
     return reply;
   }
 
-  return { truth, loadError, actionError, clearActionError: () => setActionError(null), refresh, act };
+  const clearActionError = () => setActionError(null);
+  return { truth, names, loadError, actionError, clearActionError, refresh, act };
 }

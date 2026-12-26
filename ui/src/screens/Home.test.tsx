@@ -100,9 +100,23 @@ describe('the card of a child (pure)', () => {
   });
 
   it('more time opens a curfew, not a pause and not a block', () => {
-    expect(tone({ ...CURFEW, ...BONUS })).toBe('ok');
+    expect(tone({ ...NOT_OBEYED, ...BONUS })).toBe('ok');
     expect(tone({ ...PAUSED, ...BONUS })).toBe('bad');
     expect(tone({ ...BLOCKED, ...BONUS })).toBe('bad');
+  });
+
+  it('more time that did not reach the devices yet says so', () => {
+    const closed = { ...CURFEW, ...BONUS };
+    const words = "Temps bonus jusqu'à 22 h 15, mais ses appareils sont encore bloqués";
+    expect(tone(closed)).toBe('warn');
+    expect(line(closed)).toBe(words);
+    expect(line(closed, '2026-07-17T22:45:00')).toBe(words); // homework does not hide it
+  });
+
+  it('more time until after the wake: nothing closes at its end', () => {
+    expect(line({ ...NOT_OBEYED, override_until: '2026-07-18T08:45:00' })).toBe(
+      "Temps bonus jusqu'au réveil, 8 h 30",
+    );
   });
 
   it('a curfew that the devices do not obey is no block', () => {
@@ -142,10 +156,13 @@ describe('the card of a child (pure)', () => {
     ['shortly before the curfew', { curfew: '21:00', minutes_until_curfew: 15 }, 'Bientôt le dodo', '15 min'],
     [
       'shortly before the end of more time',
-      { ...CURFEW, override_until: '2026-07-17T21:00:00' },
+      { ...NOT_OBEYED, override_until: '2026-07-17T21:00:00' },
       'Bientôt le dodo',
       '15 min',
     ],
+    ['with more time until after the wake', { ...NOT_OBEYED, override_until: '2026-07-18T08:45:00' }, 'Actif', undefined],
+    ['with more time that did not reach the devices', { ...CURFEW, ...BONUS }, 'Bloqué', undefined],
+    ['in a pause', PAUSED, 'Bloqué', undefined],
     ['in the curfew', CURFEW, 'Bloqué', undefined],
     ['in a curfew that is not obeyed', NOT_OBEYED, 'Encore ouvert', undefined],
     ['without a curfew', { curfew: null, minutes_until_curfew: 0 }, 'Actif', undefined],
@@ -285,6 +302,14 @@ describe('pause flow', () => {
     answers();
     await waitFor(() => expect(button('Pause internet').disabled).toBe(false));
     expect(engine.actions).toHaveLength(1);
+  });
+
+  it('the buttons for the whole home wait for the engine too', async () => {
+    await renderHome();
+    engine.gate = new Promise(() => {});
+    pauseForSupper();
+    expect(button('Mettre en pause').disabled).toBe(true);
+    expect(button('Reprendre internet').disabled).toBe(true);
   });
 
   it('says it when a chosen child has no device to pause', async () => {
@@ -448,7 +473,6 @@ describe('honest errors (the honesty gate)', () => {
     pauseForSupper();
 
     const banner = await screen.findByRole('alert');
-    expect(banner.textContent).toContain("Ça n'a pas fonctionné partout.");
     expect(banner.textContent).toContain("Appareils qui n'ont pas obéi : 1");
     expect(banner.textContent).toContain('Télé du salon · 02:00:00:00:00:03 · block_failed');
     expect(screen.getByRole('dialog')).toBeTruthy();
@@ -468,6 +492,23 @@ describe('honest errors (the honesty gate)', () => {
     await screen.findByRole('alert');
     expect(card('Alex').textContent).toContain('Couvre-feu dans 1 h 15');
     expect(card('Alex').textContent).not.toContain('Temps bonus');
+
+    // A new sheet starts without the old refusal.
+    await waitFor(() => expect(button('Pause internet').disabled).toBe(false));
+    fireEvent.click(button('Pause internet'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a look that fails while a sheet is open → the banner in the sheet', async () => {
+    await renderHome();
+    fireEvent.click(button('Pause internet'));
+    engine.broken = 'reads';
+    lookAgain();
+    const banner = await screen.findByRole('alert');
+    expect(screen.getByRole('dialog').contains(banner)).toBe(true);
+    engine.broken = null;
+    lookAgain();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it.each([
@@ -529,7 +570,30 @@ describe('quick actions', () => {
     expect(engine.actions).toEqual([['POST', '/screen/override', { target: 'Sam', minutes: 15 }]]);
   });
 
-  it('«Dodo maintenant» pauses that child until morning, and says what else stopped', async () => {
+  describe('more time from an old card', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('looks first, and says it when that fails', async () => {
+      await renderHome();
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      engine.broken = 'reads';
+      tap('Alex', '+15 min');
+      await screen.findByText('Ta dernière action :');
+      expect(engine.actions).toEqual([]);
+    });
+
+    it('asks for nothing when the other parent paused the child meanwhile', async () => {
+      await renderHome();
+      await fetch('/screen/pause', { method: 'POST', body: '{"who": ["Sam"], "until": "wake"}' });
+      engine.actions = [];
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      tap('Sam', '+15 min');
+      await waitFor(() => expect(card('Sam').textContent).toContain("En pause jusqu'au réveil, 7 h 00"));
+      expect(engine.actions).toEqual([]);
+    });
+  });
+
+  it('«Dodo maintenant» pauses that child until the wake, and says what else stopped', async () => {
     await renderHome();
     tap('Sam', 'Dodo maintenant');
     await screen.findByText(/En pause aussi, pour tout le monde : Télé du salon/);
@@ -576,6 +640,6 @@ describe('language', () => {
     setLocale('en');
     await renderHome();
     fireEvent.click(button('Pause the internet'));
-    expect(screen.getByRole('radio', { name: 'Until morning' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Until wake-up' })).toBeTruthy();
   });
 });

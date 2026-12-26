@@ -73,6 +73,7 @@ describe('auditWhat', () => {
       "Temps de plus · Alex · jusqu'à 8 h 00",
       "Temps de plus · Alex · jusqu'à 20 h 15",
       'Temps de plus · x · 15 min',
+      "Changement d'horaire · Sam · Samedi · Couvre-feu 0 h 30 · réveil 10 h 00",
       // Some devices did not obey.
       'Blocage · Télé du salon',
       'Pause · Tous les enfants · 1 h',

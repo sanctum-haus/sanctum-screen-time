@@ -19,8 +19,8 @@ export type QuickActionId =
   | 'unblock';
 
 /**
- * How long before the curfew a parent can move it. An earlier grant would also
- * open the child's consoles from then on, for hours.
+ * The buttons stand there from this long before the curfew. Earlier in the day
+ * nothing is closed, and a tap would seem to do nothing.
  */
 const MORE_TIME_MINUTES = 90;
 

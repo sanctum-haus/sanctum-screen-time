@@ -6,7 +6,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api';
 import { setLocale } from '../i18n';
-import { Screen, type ScreenProps } from './Screen';
+import { Screen, sheetBanner, type ScreenProps } from './Screen';
 
 beforeEach(() => setLocale('fr-CA'));
 afterEach(cleanup);
@@ -14,6 +14,7 @@ afterEach(cleanup);
 function frame(change: Partial<ScreenProps<string>['source']>, sheetOpen = false) {
   const source = {
     truth: 'the last truth',
+    names: new Map(),
     loadError: null,
     actionError: null,
     clearActionError: vi.fn(),
@@ -47,9 +48,21 @@ describe('the banners', () => {
     expect(banner).toContain('Réessayer');
   });
 
-  it('an open sheet shows the refused action itself, and the old view stays named', () => {
-    const banners = frame({ actionError: REFUSED, loadError: OLD_VIEW }, true);
-    expect(banners).toHaveLength(1);
-    expect(banners[0]).toContain('the view is old');
+  it('after the network is back, a failed tap says that it is about the last action', () => {
+    const [banner, ...more] = frame({ actionError: CUT });
+    expect(more).toEqual([]);
+    expect(banner).toContain('Ta dernière action :Impossible de joindre le serveur.');
+  });
+
+  it('an open sheet covers them, so it shows the newest one itself', () => {
+    const both = { actionError: REFUSED, loadError: OLD_VIEW, names: new Map() };
+    expect(frame(both, true)).toEqual([]);
+    cleanup();
+    render(sheetBanner(both));
+    expect(screen.getByRole('alert').textContent).toContain('the TV refused');
+    cleanup();
+    render(sheetBanner({ ...both, actionError: null }));
+    expect(screen.getByRole('alert').textContent).toContain('the view is old');
+    expect(sheetBanner({ ...both, actionError: null, loadError: null })).toBeNull();
   });
 });
