@@ -96,13 +96,13 @@ def compute_budget(conn: sqlite3.Connection, member: str, budget_cfg,
         if daily < 0:
             raise ValueError(f"negative daily_minutes: {daily}")
         daily += bonus
-    except (KeyError, TypeError, ValueError) as e:
+    except (KeyError, TypeError, ValueError, OverflowError) as e:
         log.warning(f"budget for {member}: malformed daily_minutes "
                     f"({budget_cfg!r}) — feature off: {e}")
         return None
     try:
         warn_at_pct = int(budget_cfg.get("warn_at_pct", DEFAULT_WARN_AT_PCT))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         log.warning(f"budget for {member}: malformed warn_at_pct "
                     f"({budget_cfg.get('warn_at_pct')!r}) — using default "
                     f"{DEFAULT_WARN_AT_PCT}")

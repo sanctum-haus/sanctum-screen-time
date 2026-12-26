@@ -1967,6 +1967,8 @@ def _load_config():
     # A limit with a mistake closes nothing. Say it here, 1 time, and not in each round.
     for member, info in _cfg("family").items():
         limits = info.get("activity_limits")
+        if limits and not isinstance(limits, dict):
+            log.warning(f"activity_limits of {member} closes nothing, because it is no table: {limits!r}")
         for group, row in limits.items() if isinstance(limits, dict) else ():
             has_cap = not isinstance(row, dict) or row.get("hard_stop_at") or row.get("daily_minutes")
             if group != "divided_attention" and has_cap and _activity_cap_minutes(row) is None:
@@ -8796,6 +8798,9 @@ async def handle_screen_unblock(request):
     AND its DNS service rules were cleared. Any drift → 502 with details.
     v4: on full success every hold on the target is released (manual AND
     curfew) — the holds table never claims a block the box no longer has.
+    Outside a curfew also when a device is late: the rounds ask it until it
+    opens, and it does not hold back the others. In a curfew an unblock opens
+    for some minutes only, so with a late device everything stays as it was.
     Member targets resolve to the child's macpause-opted personal devices.
 
     Re-enforcement suppress: only a short grace while curfew is already
@@ -8835,7 +8840,7 @@ async def handle_screen_unblock(request):
             return web.json_response({"error": f"Unknown target: {target}"}, status=400)
 
         outcomes = await _apply_unblock_macs(session, macs, "manual")
-        all_ok = all(o["ok"] for o in outcomes)
+        opened = [o["ok"] for o in outcomes]
         await _give_back_service_rules(session, macs)
         for mac in sorted(services_only):
             # A late one does not hold back the devices that the block was on: it is in the
@@ -8848,12 +8853,13 @@ async def handle_screen_unblock(request):
         # tick keeps trying when bridge is sick. Duration is intentionally
         # short / conditional: see _apply_unblock_override.
         extra = None
-        if all_ok:
+        if all(opened) or not _target_curfew_active(target):
             _apply_unblock_override(target)
             _hold_release(target, "manual")  # explicit unblock cancels a manual hold
             _hold_release(target, "pause")   # ...and a group pause
             _hold_release(target, "curfew")  # box is open — no hold may remain
-            _clear_blocked_flag(target)
+            if all(opened):
+                _clear_blocked_flag(target)  # else the next rounds open the late one
             consoles = await _release_console_locks([target])
             apple_pushes = await _apple_notify_targets(
                 [target], "allow", expires_at=None, reason="unblock",
@@ -9637,7 +9643,7 @@ async def handle_credit_redeem(request):
     # Apply override (same as existing override mechanism). More time that runs goes on.
     override_until = max(now, _overrides.get("shared", now)) + timedelta(minutes=minutes)
     _overrides["shared"] = override_until
-    _persist_override("shared", override_until)
+    _persist_override("shared", override_until, "until")  # a restart must not cut it to 2 hours
     _log_enforcement(target, "credit_redeem", f"redeemed {minutes}min credits", [])
 
     # Lift any content-aware activity hard-stop for this member. The shared
@@ -9658,8 +9664,9 @@ async def handle_credit_redeem(request):
 
     # Each one gets the minutes on top of what the child had left, from now on. The limit and
     # the budget must both have room for that, so neither ends the credit earlier. The budget
-    # is 1 pot, so all of its groups open. All of it changes before the first await: a round
-    # that is closing something right now sees it at its next step.
+    # is 1 pot, so all of its groups open, and it grows by the whole credit: what was left for
+    # the other groups, or came from another credit, stays there. All of it changes before the
+    # first await: a round that is closing something right now sees it at its next step.
     macs, more_budget = set(), 0
     for group in sorted(groups):
         of_limit, of_budget = left.get(group), budget_left if group in pot else None
@@ -9668,7 +9675,7 @@ async def handle_credit_redeem(request):
             continue
         room = max(0, min(rooms)) + minutes
         if of_budget is not None:
-            more_budget = max(more_budget, room - of_budget)
+            more_budget = minutes + max(0, -of_budget)
         if of_limit is not None and room > of_limit:
             bonus_today[(target, group)] = bonus_today.get((target, group), 0) + room - of_limit
             macs |= _end_closures("day", target, group)
@@ -10149,7 +10156,7 @@ async def handle_screen_activity_evaluate(request):
         for member, info in (_cfg("family") or {}).items():
             if info.get("role") != "child":
                 continue
-            limits = info.get("activity_limits") or {}
+            limits = _activity_effective_limits(member, info.get("activity_limits") or {}, today)
             if not limits:
                 continue
             macs = _activity_member_macs(member)

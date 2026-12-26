@@ -36,7 +36,7 @@ A device that must stop belongs in `hard-pause`.
 - **More time counts at once.** So do homework mode and a used credit. They answer `200`, and `failures` names each device that did not obey yet. The program asks that device again.
 - **More time moves the bedtime, not a limit.** A spent limit stays closed until the child uses a credit or you unblock the child.
 - **A credit gives all of its minutes.** They count from now on, also when a second limit or the time budget is nearly used up. 2 credits add up. A credit that waits is still there on another day.
-- **An unblock lasts for the day.** It lifts a daily limit until midnight, and a time budget until noon. That stays so when you give more minutes in between. On a tablet for 2 children, the limit of the other child still counts.
+- **An unblock lasts for the day.** It lifts a daily limit until midnight, and a time budget until noon. That stays so when you give more minutes in between. On a tablet for 2 children, the limit of the other child still counts. A device that did not obey yet does not hold back the others, and the program asks it again.
 - **A change in the app counts with the next look.** After a change by hand in `devices.yaml`, send `POST /screen/reload` or start the program again. A limit with new minutes opens, and closes again when they are used. A device that leaves the list of a child opens. When you move the bedtime, the wind-down moves too.
 
 A limit that is no number of minutes closes nothing. The log says so when the program reads the file, and the other limits go on.

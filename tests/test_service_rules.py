@@ -379,6 +379,83 @@ async def test_a_late_tv_does_not_hold_back_the_childs_phone(house, closed_by):
     assert house.box.closed(PHONE) == house.box.closed(TV) == set()
 
 
+async def test_a_late_tv_leaves_the_phone_its_3_minutes_in_the_curfew(house):
+    """The TV is on the child's list, and only a limit is closed there."""
+    st = house.engine
+    st._config["family"]["jordan"]["personal_devices"].append({"name": "TV", "mac": TV})
+    house.set(2026, 7, 13, 21, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 21, 1)
+    await house.at(2026, 7, 13, 21, 31)
+    assert PHONE in house.box.paused and GAMES in house.box.closed(TV)
+    house.box.stuck.add(TV)
+    house.set(2026, 7, 13, 22, 0)
+    status, reply = await house.ask("handle_screen_unblock", target="jordan")
+    assert (status, [f["mac"] for f in reply["failures"]]) == (502, [TV])
+    await house.at(2026, 7, 13, 22, 1)
+    await st._reconcile_non_screens(None)
+    assert PHONE not in house.box.paused
+    await house.at(2026, 7, 13, 22, 4)
+    assert PHONE in house.box.paused
+
+
+@pytest.mark.parametrize("late", [[TABLET], [PHONE, TABLET]])
+@pytest.mark.parametrize("closed_by", ["a block", "a pause"])
+async def test_the_rounds_open_what_did_not_obey_an_unblock(house, monkeypatch, closed_by, late):
+    """The check of the devices closed the phone again, and nothing asked the late tablet:
+    both stayed closed until the end of the block."""
+    st, locks = house.engine, AsyncMock(return_value=[])
+    monkeypatch.setattr(st, "_release_console_locks", locks)
+    house.set(2026, 7, 13, 18, 0)
+    if closed_by == "a block":
+        await house.ask("handle_screen_block", target="jordan", minutes=120)
+    else:
+        await house.ask("handle_screen_pause", who=["jordan"], duration_minutes=120)
+    house.box.silent.update(late)
+    house.set(2026, 7, 13, 18, 1)
+    status, reply = await house.ask("handle_screen_unblock", target="jordan")
+    assert (status, [f["mac"] for f in reply["failures"]]) == (502, late)
+    locks.assert_awaited_once_with(["jordan"])   # the makers' too: no later step does it
+    for minute in range(2, 8):
+        await house.at(2026, 7, 13, 18, minute)
+        await st._reconcile_non_screens(None)
+        assert [mac for mac in (PHONE, TABLET) if mac in house.box.paused] == late, minute
+    _, reply = await house.ask("handle_screen_status")
+    row = next(row for row in reply["children"] if row["name"] == "jordan")
+    assert row["personal_blocked"] and row["hold_kind"] is None   # still closed, and nobody wants that
+    house.box.silent.clear()
+    await house.at(2026, 7, 13, 18, 8)
+    assert not {PHONE, TABLET} & house.box.paused and "jordan" not in st._blocked_personal
+
+
+async def test_a_late_address_of_a_tv_opens_with_the_next_round(house):
+    """The block was still in the books, so nothing asked it again before the end of the block."""
+    house.engine._config["screens"]["test_tv"]["macs"] = list(APPLE_TV)
+    house.set(2026, 7, 13, 18, 0)
+    await house.ask("handle_screen_block", target="test_tv", minutes=120)
+    assert set(APPLE_TV) <= house.box.paused
+    house.box.silent.add(APPLE_TV[1])
+    status, _ = await house.ask("handle_screen_unblock", target="test_tv")
+    assert status == 502
+    house.box.silent.clear()
+    await house.at(2026, 7, 13, 18, 2)
+    assert not set(APPLE_TV) & house.box.paused and "test_tv" not in house.engine._blocked_screens
+
+
+async def test_in_the_curfew_a_late_tablet_leaves_the_child_closed(house):
+    """An unblock opens them for some minutes only then."""
+    await house.at(2026, 7, 13, 21, 31)
+    house.box.silent.add(TABLET)
+    house.set(2026, 7, 13, 22, 0)
+    status, _ = await house.ask("handle_screen_unblock", target="jordan")
+    assert status == 502 and "jordan" not in house.engine._overrides
+    await house.at(2026, 7, 13, 22, 1)
+    await house.engine._reconcile_non_screens(None)
+    assert {PHONE, TABLET} <= house.box.paused
+    _, reply = await house.ask("handle_screen_status")
+    assert next(row for row in reply["children"] if row["name"] == "jordan")["hold_kind"] == "curfew"
+
+
 @pytest.mark.parametrize("both", [TV, TABLET])
 async def test_the_limits_of_2_children_on_1_device(two_children, both):
     """It opens when the limits of both are over. The unblock of 1 child opened the tablet
@@ -661,7 +738,7 @@ async def test_a_mistake_in_1_limit_leaves_the_other_ones(house, group, row):
     assert house.box.closed(PHONE) == set()
 
 
-@pytest.mark.parametrize("limits", [60, "1h", ["gaming"]])
+@pytest.mark.parametrize("limits", [60, "1h", ["gaming"], [{"gaming": 60}]])
 async def test_limits_that_are_no_table_leave_the_budget(house, limits):
     st = house.engine
     house.set(2026, 7, 13, 18, 0)
@@ -669,11 +746,27 @@ async def test_limits_that_are_no_table_leave_the_budget(house, limits):
     st._config["family"]["jordan"]["activity_limits"] = limits
     await house.at(2026, 7, 13, 18, 1)
     assert GAMES in house.box.closed(PHONE)
-    for page, query in (("handle_screen_limits", {"member": "jordan"}), ("handle_screen_flow", {})):
+    for page, query in (("handle_screen_limits", {"member": "jordan"}), ("handle_screen_flow", {}),
+                        ("handle_screen_activity_evaluate", {"dry_run": "1"})):
         assert (await getattr(st, page)(Request(query=query))).status == 200, page
     earn(house, 30)
     status, _ = await house.ask("handle_credit_redeem", target="jordan", minutes=30)
     assert status == 200 and house.box.closed(PHONE) == set()
+
+
+async def test_the_preview_counts_a_credit_like_the_real_look(house):
+    """It named a limit that a credit had moved."""
+    house.set(2026, 7, 13, 18, 0)
+    spend_2_limits(house)
+
+    async def preview():
+        resp = await house.engine.handle_screen_activity_evaluate(Request(query={"dry_run": "1"}))
+        return {row["group"] for row in json.loads(resp.text)["by_member"]["jordan"] if row["action"] == "hard_stop"}
+
+    assert await preview() == {"gaming", "video_streaming"}
+    earn(house, 30)
+    await house.ask("handle_credit_redeem", target="jordan", minutes=30, category="gaming")
+    assert await preview() == {"video_streaming"}
 
 
 async def test_a_credit_on_a_limit_with_a_mistake_in_its_second_number(house):
@@ -691,7 +784,8 @@ async def test_a_credit_on_a_limit_with_a_mistake_in_its_second_number(house):
 
 @pytest.mark.parametrize("limits, told", [
     ({"gaming": 60}, 1), ({"gaming": {"hard_stop_at": "1h"}, "social": {"daily_minutes": "x"}}, 2),
-    ({"gaming": {"hard_stop_at": 60}, "social": {"nudge_at": [20]}, "divided_attention": False}, 0), (60, 0), (None, 0)])
+    ({"gaming": {"hard_stop_at": 60}, "social": {"nudge_at": [20]}, "divided_attention": False}, 0),
+    (60, 1), ("1h", 1), ([{"gaming": 60}], 1), ([], 0), (None, 0)])
 async def test_a_limit_that_closes_nothing_is_told_when_the_settings_are_read(house, caplog, limits, told):
     """And not in each round: the log would be full of it."""
     st = house.engine
@@ -969,6 +1063,66 @@ async def test_2_credits_add_up(house, spend, wait):
     house.used(PHONE, GAMES, 1)
     await house.at(2026, 7, 13, 18, 49)
     assert GAMES in house.box.closed(PHONE)
+
+
+def closed_on_the_phone(house):
+    """1 service of each category of the budget is enough to see it."""
+    return house.box.closed(PHONE) & {GAMES, VIDEOS, "tiktok"}
+
+
+@pytest.mark.parametrize("first, second", [("gaming", "social"), ("social", "gaming")])
+async def test_2_credits_for_2_categories_add_up(house, first, second):
+    """The budget grew by 1 of them only, so the child got the time of 1."""
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house, minutes=60)
+    house.used(TABLET, "tiktok", 30)
+    child = house.engine._config["family"]["jordan"]
+    child["budget"]["daily_minutes"] = 90
+    child["activity_limits"] = {"gaming": {"hard_stop_at": 60}, "social": {"hard_stop_at": 30}}
+    await house.at(2026, 7, 13, 18, 1)
+    assert closed_on_the_phone(house) == {GAMES, VIDEOS, "tiktok"}
+    earn(house, 60)
+    for category in (first, second):
+        await house.ask("handle_credit_redeem", target="jordan", minutes=30, category=category)
+    assert (await limits_page(house))["budget"]["remaining_minutes"] == 60
+    house.set(2026, 7, 13, 18, 40)
+    house.used(PHONE, GAMES, 30)
+    await house.at(2026, 7, 13, 18, 41)
+    assert closed_on_the_phone(house) == {GAMES}   # the 30 minutes of the other one are still there
+    house.set(2026, 7, 13, 19, 20)
+    house.used(TABLET, "tiktok", 30)
+    await house.at(2026, 7, 13, 19, 21)
+    assert closed_on_the_phone(house) == {GAMES, VIDEOS, "tiktok"}
+
+
+async def test_a_credit_leaves_what_the_budget_still_had(house):
+    """The games were spent, and 30 minutes were left for the videos. The credit used them up."""
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house, minutes=60)
+    child = house.engine._config["family"]["jordan"]
+    child["budget"]["daily_minutes"], child["activity_limits"] = 90, {"gaming": {"hard_stop_at": 60}}
+    await house.at(2026, 7, 13, 18, 1)
+    assert closed_on_the_phone(house) == {GAMES}
+    earn(house, 30)
+    await house.ask("handle_credit_redeem", target="jordan", minutes=30)
+    house.set(2026, 7, 13, 18, 40)
+    house.used(PHONE, GAMES, 30)
+    await house.at(2026, 7, 13, 18, 41)
+    assert closed_on_the_phone(house) == {GAMES}
+    assert (await limits_page(house))["budget"]["remaining_minutes"] == 30
+
+
+async def test_a_restart_does_not_cut_a_credit_short(house):
+    """More time until 1:00, and 15 minutes on top of it. After a restart, 2 hours were left."""
+    st = house.engine
+    house.set(2026, 7, 13, 21, 0)
+    await house.ask("handle_screen_override", target="shared", until="01:00")
+    earn(house, 15)
+    await house.ask("handle_credit_redeem", target="jordan", minutes=15)
+    house.set(2026, 7, 13, 21, 30)
+    st._overrides.clear()
+    st._restore_overrides()
+    assert st._overrides["shared"] == datetime(2026, 7, 14, 1, 15)
 
 
 async def test_a_credit_does_not_cut_more_time_short(house):
