@@ -1,6 +1,6 @@
 /*
- * Settings: connection status (liveness poll), pairing QR (not shown on
- * loopback), the copies of the schedule in the devices' own parental
+ * Settings: connection status (liveness poll), pairing QR (not on localhost,
+ * and not of a refused token), the copies of the schedule in the devices' own parental
  * controls, the log of the last 7 days, and the language toggle.
  *
  * Honest transport throughout: each section renders engine truth or its
@@ -49,17 +49,19 @@ export function mirrorLabel(mirror: Mirror | undefined): string {
 }
 
 export interface PairingCardProps {
+  /** The engine refuses the token of this device, so a code of it would open nothing. */
+  refused?: boolean;
   /** Overridable for tests — defaults to the real location. */
   hostname?: string;
   origin?: string;
 }
 
 /**
- * Phone-access card. Loopback host ⇒ the remote serving path is staged,
- * not flipped: show «En attente d'activation», never a QR that couldn't
- * work from a phone.
+ * Phone-access card: the way to give a second phone the token of this device.
+ * No QR on localhost: a phone cannot open that address.
  */
 export function PairingCard({
+  refused = false,
   hostname = window.location.hostname,
   origin = window.location.origin,
 }: PairingCardProps) {
@@ -78,6 +80,8 @@ export function PairingCard({
         </>
       ) : token === null ? (
         <p className="settings-muted">{t('settings.pairing.noToken')}</p>
+      ) : refused ? (
+        <p className="settings-muted">{t('settings.pairing.refused')}</p>
       ) : (
         <>
           <PairingQr url={pairingUrl(origin, token)} />
@@ -117,7 +121,11 @@ export function Settings() {
   const [askWhere, setAskWhere] = useState<MirrorTarget | null>(null);
   const [busy, setBusy] = useState(false);
 
-  /** The log can hold 500 rows, so it is not a part of the 15 second poll. */
+  /**
+   * The log can hold 500 rows, so it is not a part of the 15 second poll. It
+   * is read when the screen opens, when the app comes back to the front, and
+   * after «C'est copié».
+   */
   const loadAudit = useCallback(async () => {
     try {
       setAudit(await apiGet<AuditResponse>('/screen/audit?days=7'));
@@ -129,6 +137,11 @@ export function Settings() {
 
   useEffect(() => {
     void loadAudit();
+    const again = () => {
+      if (document.visibilityState === 'visible') void loadAudit();
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
   }, [loadAudit]);
 
   async function copied(target: string, platform: string): Promise<void> {
@@ -185,7 +198,7 @@ export function Settings() {
           )}
         </section>
 
-        <PairingCard />
+        <PairingCard refused={loadError?.kind === 'auth'} />
 
         <section className="settings-card" data-testid="settings-mirrors">
           <h2 className="settings-card-title">{t('settings.mirrors.title')}</h2>

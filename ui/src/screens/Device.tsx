@@ -88,52 +88,63 @@ function playtimeReason(reason: string): string {
   }
 }
 
+interface PlaytimeLine {
+  text: string;
+  /** The maker keeps the console closed. */
+  locked: boolean;
+}
+
 /** One line for a console maker's own playtime, separate from the network pause. */
-export function playtimeText(service: string, row: ConsolePlaytime): string {
-  if (row.configured === false || row.reason === 'no_credentials') {
-    return t('playtime.unconfigured', { service });
+export function playtimeLine(service: string, row: ConsolePlaytime): PlaytimeLine {
+  const open = (text: string): PlaytimeLine => ({ text, locked: false });
+  if (row.reason === 'no_credentials') return open(t('playtime.unconfigured', { service }));
+  // After a failed read the engine sends the values from before, or none.
+  if (row.configured === false || row.error != null) {
+    return open(t('playtime.unclear', { service, reason: playtimeReason('read_failed') }));
   }
-  if (row.blocked) {
-    return t('playtime.locked', { service, reason: playtimeReason(row.reason) });
-  }
+  const reason = playtimeReason(row.reason);
+  if (row.blocked) return { text: t('playtime.locked', { service, reason }), locked: true };
   if (row.blocked == null && row.reason !== 'within_limit' && row.reason !== 'unrestricted') {
-    return t('playtime.unclear', { service, reason: playtimeReason(row.reason) });
+    return open(t('playtime.unclear', { service, reason }));
   }
   if (row.remaining_seconds != null && row.today_limit_seconds != null) {
-    return t('playtime.remaining', {
-      service,
-      time: formatDuration(row.remaining_seconds / 60),
-    });
+    return open(
+      t('playtime.remaining', { service, time: formatDuration(row.remaining_seconds / 60) }),
+    );
   }
-  return t('playtime.open', { service });
+  return open(t('playtime.open', { service }));
 }
 
 /** What one card shows, and the engine's word for what it acts on. */
 interface DeviceGroup {
   target: string;
   name: string;
+  /** False: no device of this screen is known, so the network has nothing to close. */
+  known: boolean;
   held: Held;
   blocked: boolean;
   overrideUntil: string | null;
   slowlane: Slowlane | undefined;
   devices: DeviceCoverage[];
-  playtime: [service: string, row: ConsolePlaytime | undefined][];
+  playtime: PlaytimeLine[];
 }
 
 function screenGroup(row: ScreenStatus, coverage: CoverageResponse): DeviceGroup {
+  const makers = [
+    ['PlayStation', row.psn],
+    ['Nintendo', row.nintendo],
+    ['Xbox', row.xbox],
+  ] as const;
   return {
     target: row.key,
     name: row.name,
+    known: row.device_count > 0,
     held: row,
     blocked: row.blocked,
     overrideUntil: row.override_until,
     slowlane: row.slowlane,
     devices: coverage.devices.filter((d) => d.screen_key === row.key),
-    playtime: [
-      ['PlayStation', row.psn],
-      ['Nintendo', row.nintendo],
-      ['Xbox', row.xbox],
-    ],
+    playtime: makers.flatMap(([service, line]) => (line ? [playtimeLine(service, line)] : [])),
   };
 }
 
@@ -144,6 +155,7 @@ function sharedGroup(status: StatusResponse, coverage: CoverageResponse): Device
   return {
     target: 'shared',
     name: status.shared_devices.map((d) => d.name).join(', '),
+    known: true,
     held: first,
     blocked: status.shared_blocked,
     overrideUntil: status.shared_override_until,
@@ -165,8 +177,12 @@ interface RowProps {
 }
 
 function DeviceRow({ group, now, busy, onBlockToggle, onUntil, onSlowlane, onSlowlaneLift }: RowProps) {
-  const { blocked, slowlane, overrideUntil } = group;
+  const { known, blocked, slowlane, overrideUntil } = group;
   const tone = deviceTone(blocked, slowlane);
+  // Without a known device the engine refuses a block, except for a console
+  // that its maker can close. What is closed can always be opened.
+  const canBlock = known || blocked || group.playtime.length > 0;
+  const canSlow = known || slowlane !== undefined;
   return (
     <article className="device-row" data-testid={`device-${group.target}`} data-tone={tone}>
       <header className="device-head">
@@ -180,39 +196,42 @@ function DeviceRow({ group, now, busy, onBlockToggle, onUntil, onSlowlane, onSlo
           {t('slowlane.active', { mbit: slowlane.mbit, time: formatClock(slowlane.expires_at) })}
         </p>
       )}
-      {group.playtime.map(
-        ([service, row]) =>
-          row && (
-            <p
-              key={service}
-              className={row.blocked ? 'device-playtime device-playtime-bad' : 'device-playtime'}
-            >
-              {playtimeText(service, row)}
-            </p>
-          ),
-      )}
+      {group.playtime.map(({ text, locked }) => (
+        <p key={text} className={locked ? 'device-playtime device-playtime-bad' : 'device-playtime'}>
+          {text}
+        </p>
+      ))}
       {!blocked && overrideUntil !== null && (
         <p className="device-override">
           {t('devices.overrideUntil', { time: formatClock(overrideUntil) })}
         </p>
       )}
+      {!known && <p className="device-unknown">{t('devices.none')}</p>}
       <CoverageBadges devices={group.devices} blocked={blocked} />
-      <div className="device-actions">
-        <button type="button" className="device-btn" disabled={busy} onClick={onBlockToggle}>
-          {blocked ? t('devices.unblock') : t('devices.block')}
-        </button>
-        <button type="button" className="device-btn" disabled={busy} onClick={onUntil}>
-          {t('devices.until')}
-        </button>
-        <button
-          type="button"
-          className="device-btn"
-          disabled={busy}
-          onClick={slowlane ? onSlowlaneLift : onSlowlane}
-        >
-          {slowlane ? t('slowlane.lift') : t('slowlane.action')}
-        </button>
-      </div>
+      {(canBlock || canSlow) && (
+        <div className="device-actions" role="group" aria-label={group.name}>
+          {canBlock && (
+            <>
+              <button type="button" className="device-btn" disabled={busy} onClick={onBlockToggle}>
+                {blocked ? t('devices.unblock') : t('devices.block')}
+              </button>
+              <button type="button" className="device-btn" disabled={busy} onClick={onUntil}>
+                {t('devices.until')}
+              </button>
+            </>
+          )}
+          {canSlow && (
+            <button
+              type="button"
+              className="device-btn"
+              disabled={busy}
+              onClick={slowlane ? onSlowlaneLift : onSlowlane}
+            >
+              {slowlane ? t('slowlane.lift') : t('slowlane.action')}
+            </button>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -311,6 +330,7 @@ export function Devices() {
                     </li>
                   ))}
                 </ul>
+                <p className="kid-device-note">{t('devices.kidsNote')}</p>
               </>
             )}
 
@@ -327,6 +347,7 @@ export function Devices() {
             {sheet?.kind === 'until' && (
               <UntilSheet
                 {...sheetProps(sheet)}
+                now={now}
                 onConfirm={(until) =>
                   void run(() =>
                     apiPost<MutationResponse>('/screen/override', { target: sheet.target, until }),

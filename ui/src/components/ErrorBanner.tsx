@@ -11,6 +11,8 @@ import type { Failure } from '../types';
 
 export interface ErrorBannerProps {
   error: ApiError;
+  /** What it is about, when that is no longer on the screen. */
+  about?: string | undefined;
   /** The home's names, so that a failure names the TV and not only its code. */
   names?: Names | undefined;
   onDismiss?: (() => void) | undefined;
@@ -24,9 +26,10 @@ export function failureLine(failure: Failure, names?: Names): string {
   return [name, mac, error].filter(Boolean).join(' · ') || '?';
 }
 
-export function ErrorBanner({ error, names, onDismiss, onRetry }: ErrorBannerProps) {
+export function ErrorBanner({ error, about, names, onDismiss, onRetry }: ErrorBannerProps) {
   return (
     <div className="error-banner" role="alert">
+      {about !== undefined && <p className="error-banner-about">{about}</p>}
       <p className="error-banner-headline">{t(`error.${error.kind}`)}</p>
       {error.failures.length > 0 ? (
         <div className="error-banner-failures">

@@ -3,7 +3,13 @@
  *
  * Rules, non-negotiable:
  *  - Every response checks `res.ok`. A non-2xx can NEVER resolve as success.
- *  - Errors are classified: 'auth' | 'partial' | 'server' | 'network'.
+ *  - Errors are classified, because each kind asks something else of a parent:
+ *    'auth'     the engine does not take the key: a new code is needed
+ *    'locked'   this computer needs the parents' unlock first
+ *    'refused'  the key is good, and it may not do this
+ *    'partial'  some devices did not obey
+ *    'server'   the engine said no, or it has a fault
+ *    'network'  no answer of the engine came
  *  - `failures[]` is surfaced verbatim. The engine sends it with a 207 when
  *    some devices refused, and with a 502 when none obeyed.
  *  - Bearer token read from localStorage['sanctum.screen.token'] per call
@@ -17,11 +23,14 @@ import type { Failure } from './types';
 
 export const TOKEN_STORAGE_KEY = 'sanctum.screen.token';
 
-export type ApiErrorKind = 'auth' | 'partial' | 'server' | 'network';
+/** A look that takes longer than this has failed. */
+export const READ_TIMEOUT_MS = 10_000;
+
+export type ApiErrorKind = 'auth' | 'locked' | 'refused' | 'partial' | 'server' | 'network';
 
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
-  /** HTTP status, or null when the request never reached the server. */
+  /** HTTP status, or null when no answer came. */
   readonly status: number | null;
   /** The devices that did not obey (empty unless kind='partial'). */
   readonly failures: Failure[];
@@ -84,19 +93,28 @@ function extractFailures(body: unknown): Failure[] {
   return [];
 }
 
+/** The first of these fields that says something. `detail` is the engine's sentence for people. */
 function extractErrorMessage(body: unknown, fallback: string): string {
   if (typeof body === 'object' && body !== null) {
-    const err = (body as { error?: unknown }).error;
-    if (typeof err === 'string' && err.length > 0) return err;
-    const status = (body as { status?: unknown }).status;
-    if (typeof status === 'string' && status.length > 0) return status;
+    const { detail, error, status } = body as Record<string, unknown>;
+    for (const words of [detail, error, status]) {
+      if (typeof words === 'string' && words.length > 0) return words;
+    }
   }
   return fallback;
 }
 
+/** A refusal at the door, or null. The engine answers 429 only to a wrong key that comes too often. */
+function doorKind(status: number, body: unknown): ApiErrorKind | null {
+  if (status === 401 || status === 429) return 'auth';
+  if (status !== 403) return null;
+  const { error } = (body ?? {}) as { error?: unknown };
+  return error === 'parent_unlock_required' ? 'locked' : 'refused';
+}
+
 /**
- * Core request. Resolves ONLY on a 2xx whose body carries no failures.
- * Everything else throws a classified ApiError.
+ * Core request. Resolves ONLY on a 2xx with a JSON body that carries no
+ * failures. Everything else throws a classified ApiError.
  */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -119,16 +137,18 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   // Body parse is best-effort: classification must not depend on a body
   // existing (a bare 502 from a dead upstream has none).
   let body: unknown = null;
+  let unreadable: unknown = null;
   try {
     body = await res.json();
-  } catch {
-    body = null;
+  } catch (cause) {
+    unreadable = cause;
   }
 
   const failures = extractFailures(body);
 
-  if (res.status === 401 || res.status === 403) {
-    throw new ApiError('auth', extractErrorMessage(body, `auth rejected (HTTP ${res.status})`), {
+  const door = doorKind(res.status, body);
+  if (door !== null) {
+    throw new ApiError(door, extractErrorMessage(body, `HTTP ${res.status}`), {
       status: res.status,
       body,
     });
@@ -150,15 +170,38 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     });
   }
 
+  // Something else answered, such as the sign-in page of a hotel's Wi-Fi, or the
+  // answer was cut in the middle.
+  if (unreadable !== null) {
+    throw new ApiError('network', `unreadable answer: ${String(unreadable)}`, {
+      status: res.status,
+      cause: unreadable,
+    });
+  }
+
   return body as T;
 }
 
-/** GET helper. */
-export function apiGet<T>(path: string): Promise<T> {
-  return api<T>(path, { method: 'GET' });
+/**
+ * GET helper. It gives up after READ_TIMEOUT_MS: without that, a phone that
+ * lost the network shows an old view for minutes and does not say so.
+ */
+export async function apiGet<T>(path: string): Promise<T> {
+  const tooLong = new AbortController();
+  const timer = window.setTimeout(() => {
+    tooLong.abort(new DOMException(`no answer in ${READ_TIMEOUT_MS / 1000} s`, 'TimeoutError'));
+  }, READ_TIMEOUT_MS);
+  try {
+    return await api<T>(path, { method: 'GET', signal: tooLong.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
-/** POST helper — JSON body. */
+/**
+ * POST helper — JSON body. It has no time limit: the engine asks every device
+ * and looks whether each one obeyed.
+ */
 export function apiPost<T>(path: string, payload?: unknown): Promise<T> {
   return api<T>(path, {
     method: 'POST',

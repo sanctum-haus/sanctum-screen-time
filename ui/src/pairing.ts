@@ -5,10 +5,7 @@
  * the phone scans it, the app opens, adopts the token from the fragment,
  * and scrubs it from the URL so it never lingers in history.
  *
- * Staged-not-flipped: when the app is reached via loopback only, the
- * remote serving path isn't active yet, so Settings shows
- * «Accès téléphone : en attente d'activation» instead of a QR that
- * couldn't work from a phone.
+ * On localhost Settings shows no QR: a phone cannot open that address.
  */
 
 import qrcode from 'qrcode-generator';

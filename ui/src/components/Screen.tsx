@@ -1,9 +1,10 @@
 /*
  * Screen — the frame of every screen that shows the engine's truth: the
- * title, one banner when something went wrong, and the content.
+ * title, a banner for each thing that went wrong, and the content.
  *
  * After the first answer a failed fetch does not empty the screen. The last
- * truth stays, with the banner above it: what stands here can be old.
+ * truth stays, with the banner above it: what stands here can be old. A
+ * refused action does not hide that.
  */
 
 import type { ReactNode } from 'react';
@@ -30,15 +31,18 @@ export interface ScreenProps<T> {
 
 export function Screen<T>({ title, source, names, sheetOpen = false, children }: ScreenProps<T>) {
   const { truth, loadError, actionError, clearActionError, refresh } = source;
-  const refused = sheetOpen ? null : actionError;
+  // One cut network stops the tap and the fetch after it. That is one message.
+  const sameCause = loadError !== null && actionError?.kind === 'network';
+  const refused = sheetOpen || sameCause ? null : actionError;
   return (
     <section className="screen">
       <h1 className="screen-title">{title}</h1>
-      {refused !== null ? (
-        <ErrorBanner error={refused} names={names} onDismiss={clearActionError} />
-      ) : (
-        loadError !== null && <ErrorBanner error={loadError} onRetry={() => void refresh()} />
-      )}
+      <div className="banners">
+        {refused !== null && (
+          <ErrorBanner error={refused} names={names} onDismiss={clearActionError} />
+        )}
+        {loadError !== null && <ErrorBanner error={loadError} onRetry={() => void refresh()} />}
+      </div>
       {truth !== null
         ? children(truth)
         : loadError === null && <p className="screen-placeholder">{t('common.loading')}</p>}

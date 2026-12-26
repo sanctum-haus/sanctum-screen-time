@@ -33,11 +33,15 @@ const fr = {
   'common.close': 'Fermer',
 
   // One line per kind of failure. The engine's own words follow it.
-  'error.auth': "Accès refusé. Le jeton n'est plus valide : refais le jumelage dans Réglages.",
+  'error.auth':
+    "Accès refusé. Ouvre l'application avec un nouveau code, depuis un appareil déjà connecté.",
+  'error.locked': "Déverrouille d'abord le contrôle parental sur l'ordinateur.",
+  'error.refused': 'Le serveur refuse cette action.',
   'error.network': 'Impossible de joindre le serveur. Vérifie que tu es sur le réseau de la maison.',
   'error.server': 'Le serveur a renvoyé une erreur.',
   'error.partial': "Ça n'a pas fonctionné partout.",
   'error.failuresTitle': "Appareils qui n'ont pas obéi : {count}",
+  'error.late': 'Ta dernière action, sur un autre écran :',
 
   // Home: the screen for the parents.
   'home.pause.button': 'Pause internet',
@@ -53,12 +57,16 @@ const fr = {
   'home.pause.durationHint': 'Choisis une durée pour continuer.',
   'home.pause.confirm': 'Mettre en pause',
   'home.pause.also': 'En pause aussi, pour tout le monde : {list}.',
+  'home.pause.nobody': "{name} n'a aucun appareil à mettre en pause.",
   'home.resume.button': 'Reprendre internet',
+  'home.resume.also': 'Ouvert aussi, pour tout le monde : {list}.',
   'home.resume.still': 'Encore bloqué : {list}.',
   'home.resume.curfew': '{name} (couvre-feu)',
   'home.resume.manual': '{name} (bloqué par un parent)',
 
   'kid.status.ok': 'Actif',
+  'kid.status.winddown': 'Bientôt le dodo',
+  'kid.status.stillOpen': 'Encore ouvert',
   'kid.status.warn': 'Ralenti',
   'kid.status.bad': 'Bloqué',
   'kid.curfewIn': 'Couvre-feu dans {time}',
@@ -66,14 +74,17 @@ const fr = {
   'kid.noCurfew': "Pas de couvre-feu aujourd'hui",
   'kid.pausedUntil': "En pause jusqu'à {time}",
   'kid.pausedUntilWake': "En pause jusqu'au réveil, {time}",
+  'kid.pausedThenCurfew': "En pause, puis couvre-feu jusqu'à {time}",
   'kid.blockedUntil': "Bloqué par un parent jusqu'à {time}",
+  'kid.blockedThenCurfew': "Bloqué par un parent, puis couvre-feu jusqu'à {time}",
   'kid.curfewActive': 'Couvre-feu, de retour à {time}',
+  'kid.curfewNotObeyed': 'Couvre-feu, mais ses appareils ne sont pas bloqués',
   'kid.bonusUntil': "Temps bonus jusqu'à {time}",
-  'kid.winddown': 'Ralenti avant le dodo, couvre-feu à {time}',
   'kid.homeworkUntil': "Devoirs jusqu'à {time}",
   'kid.budget.label': "Budget d'écran",
-  'kid.budget.remaining': "Il reste {duration} aujourd'hui",
-  'kid.budget.exhausted': "Plus de temps d'écran aujourd'hui",
+  // Its day begins at noon, so in the morning these are the minutes of yesterday.
+  'kid.budget.remaining': 'Budget : il reste {duration}',
+  'kid.budget.exhausted': "Budget d'écran épuisé",
   'kid.budget.countedOnly': 'compté, pas appliqué',
 
   'quick.aria': 'Actions rapides pour {name}',
@@ -89,6 +100,8 @@ const fr = {
   'devices.screens': 'Écrans',
   'devices.shared': 'Appareils partagés',
   'devices.kids': 'Appareils des enfants',
+  'devices.kidsNote': "Les données cellulaires d'un téléphone ne sont pas coupées.",
+  'devices.none': 'Aucun appareil connu pour cet écran',
   'devices.block': 'Bloquer',
   'devices.unblock': 'Débloquer',
   'devices.overrideUntil': "Débloqué jusqu'à {time}",
@@ -126,7 +139,7 @@ const fr = {
   'hold.until': "jusqu'à {time}",
 
   // CoverageBadges: how firmly the network can close a device.
-  'coverage.hardPause': 'Coupe tout internet',
+  'coverage.hardPause': 'Coupe son accès à internet par la maison',
   'coverage.services': 'Coupe certains services',
   'coverage.presence': 'Suivi seulement, aucun blocage',
   'coverage.confirmed': 'blocage confirmé',
@@ -149,7 +162,8 @@ const fr = {
 
   // Schedule: the standing week.
   'schedule.intro': "Aujourd'hui : {date}",
-  'schedule.holiday': 'Congé : {name}',
+  // An exam period stands in the calendar too, and it is no day off.
+  'schedule.holiday': 'Au calendrier : {name}',
   'schedule.layer.weekday': 'Semaine',
   'schedule.layer.friday': 'Vendredi',
   'schedule.layer.saturday': 'Samedi',
@@ -159,12 +173,13 @@ const fr = {
   'schedule.layer.study_mode': 'Études',
   'schedule.hint.weekday': "Lundi au jeudi, et dimanche s'il n'est pas défini.",
   'schedule.hint.weekend': "Seulement si vendredi ou samedi n'est pas défini.",
-  'schedule.hint.holiday': 'Les soirs de congé, à la place du jour.',
+  'schedule.hint.holiday': "La veille d'un jour de congé, à la place du jour.",
   'schedule.hint.study_mode': "Passe devant les autres jours tant que c'est activé.",
   'schedule.studyOn': 'Activé',
   'schedule.studyUntil': "Activé jusqu'au {date}",
   'schedule.studyExpired': 'La date est passée.',
   'schedule.effectiveNow': 'En vigueur',
+  'schedule.effectiveHours': 'En ce moment : couvre-feu {curfew} · réveil {wake}',
   'schedule.times': 'Couvre-feu {curfew} · réveil {wake}',
   'schedule.notSet': 'Pas défini',
   'schedule.edit': 'Modifier',
@@ -198,15 +213,17 @@ const fr = {
   'settings.connection.down': 'Serveur injoignable',
 
   'settings.pairing.title': 'Accès téléphone',
-  'settings.pairing.staged': "En attente d'activation",
+  'settings.pairing.staged': 'Pas de code sur cette adresse',
   'settings.pairing.stagedHint':
-    "Pour l'instant, le serveur est accessible seulement depuis cet ordinateur. " +
-    "Dès que l'accès à distance sera activé, le code de jumelage va apparaître ici.",
+    "Le code de jumelage n'apparaît pas sur localhost. Ouvre l'application avec l'adresse " +
+    'que ton téléphone utilise, sur un appareil qui a déjà le jeton.',
   'settings.pairing.scan':
     "Scanne ce code avec la caméra du téléphone : l'application va s'ouvrir déjà connectée.",
   'settings.pairing.qrAlt': 'Code QR de jumelage',
   'settings.pairing.noToken':
     "Aucun jeton d'accès sur cet appareil : impossible de créer le code de jumelage.",
+  'settings.pairing.refused':
+    "Ce jeton n'est plus valide. Scanne un nouveau code depuis un appareil qui fonctionne encore.",
 
   'settings.mirrors.title': "Miroirs d'horaire",
   'settings.mirrors.intro':
@@ -241,7 +258,8 @@ const fr = {
   'audit.what.reload': 'Relecture des réglages',
   'audit.untilWake': "jusqu'au réveil",
   'audit.actor.parent': 'un parent',
-  'audit.actor.server': 'le serveur',
+  // A program there and a parent there look the same to the engine.
+  'audit.actor.server': "depuis l'ordinateur du serveur",
   'audit.actor.unknown': 'inconnu',
   'audit.actor.unknownAt': 'inconnu ({from})',
   'audit.result.partly': 'en partie',
@@ -275,11 +293,14 @@ const en: Record<MessageKey, string> = {
   'common.confirm': 'Confirm',
   'common.close': 'Close',
 
-  'error.auth': 'Access denied. The token is no longer valid: pair again from Settings.',
+  'error.auth': 'Access denied. Open the app with a new code, from a device that is signed in.',
+  'error.locked': 'First unlock the parental controls on the computer.',
+  'error.refused': 'The server refuses this action.',
   'error.network': "Can't reach the server. Make sure you're on the home network.",
   'error.server': 'The server returned an error.',
   'error.partial': "It didn't work everywhere.",
   'error.failuresTitle': "Devices that didn't obey: {count}",
+  'error.late': 'Your last action, on another screen:',
 
   'home.pause.button': 'Pause the internet',
   'home.pause.sheetTitle': 'Pause the internet',
@@ -294,12 +315,16 @@ const en: Record<MessageKey, string> = {
   'home.pause.durationHint': 'Pick a duration to continue.',
   'home.pause.confirm': 'Pause now',
   'home.pause.also': 'Also paused, for everyone: {list}.',
+  'home.pause.nobody': '{name} has no device to pause.',
   'home.resume.button': 'Resume the internet',
+  'home.resume.also': 'Also open, for everyone: {list}.',
   'home.resume.still': 'Still blocked: {list}.',
   'home.resume.curfew': '{name} (curfew)',
   'home.resume.manual': '{name} (blocked by a parent)',
 
   'kid.status.ok': 'Active',
+  'kid.status.winddown': 'Bedtime soon',
+  'kid.status.stillOpen': 'Still open',
   'kid.status.warn': 'Slowed down',
   'kid.status.bad': 'Blocked',
   'kid.curfewIn': 'Curfew in {time}',
@@ -307,14 +332,16 @@ const en: Record<MessageKey, string> = {
   'kid.noCurfew': 'No curfew today',
   'kid.pausedUntil': 'Paused until {time}',
   'kid.pausedUntilWake': 'Paused until morning, {time}',
+  'kid.pausedThenCurfew': 'Paused, then curfew until {time}',
   'kid.blockedUntil': 'Blocked by a parent until {time}',
+  'kid.blockedThenCurfew': 'Blocked by a parent, then curfew until {time}',
   'kid.curfewActive': 'Curfew, back at {time}',
+  'kid.curfewNotObeyed': 'Curfew, but the devices are not blocked',
   'kid.bonusUntil': 'Bonus time until {time}',
-  'kid.winddown': 'Winding down, curfew at {time}',
   'kid.homeworkUntil': 'Homework until {time}',
   'kid.budget.label': 'Screen budget',
-  'kid.budget.remaining': '{duration} left today',
-  'kid.budget.exhausted': 'No screen time left today',
+  'kid.budget.remaining': 'Budget: {duration} left',
+  'kid.budget.exhausted': 'Screen budget used up',
   'kid.budget.countedOnly': 'counted, not enforced',
 
   'quick.aria': 'Quick actions for {name}',
@@ -329,6 +356,8 @@ const en: Record<MessageKey, string> = {
   'devices.screens': 'Screens',
   'devices.shared': 'Shared devices',
   'devices.kids': "Kids' devices",
+  'devices.kidsNote': "A phone's mobile data is not cut.",
+  'devices.none': 'No known device for this screen',
   'devices.block': 'Block',
   'devices.unblock': 'Unblock',
   'devices.overrideUntil': 'Unblocked until {time}',
@@ -364,7 +393,7 @@ const en: Record<MessageKey, string> = {
   'hold.since': 'since {time}',
   'hold.until': 'until {time}',
 
-  'coverage.hardPause': 'Stops all internet',
+  'coverage.hardPause': 'Cuts its internet at home',
   'coverage.services': 'Stops some services',
   'coverage.presence': 'Tracked only, no block',
   'coverage.confirmed': 'block confirmed',
@@ -385,7 +414,7 @@ const en: Record<MessageKey, string> = {
   'slowlane.hint': 'Pick a duration to continue.',
 
   'schedule.intro': 'Today: {date}',
-  'schedule.holiday': 'Holiday: {name}',
+  'schedule.holiday': 'On the calendar: {name}',
   'schedule.layer.weekday': 'Weekdays',
   'schedule.layer.friday': 'Friday',
   'schedule.layer.saturday': 'Saturday',
@@ -395,12 +424,13 @@ const en: Record<MessageKey, string> = {
   'schedule.layer.study_mode': 'Study',
   'schedule.hint.weekday': 'Monday to Thursday, and Sunday when it is not set.',
   'schedule.hint.weekend': 'Used only when Friday or Saturday is not set.',
-  'schedule.hint.holiday': 'Holiday evenings, instead of that day.',
+  'schedule.hint.holiday': 'The evening before a day off, instead of that day.',
   'schedule.hint.study_mode': 'Overrides the other days while it is on.',
   'schedule.studyOn': 'On',
   'schedule.studyUntil': 'On until {date}',
   'schedule.studyExpired': 'That date has passed.',
   'schedule.effectiveNow': 'Active now',
+  'schedule.effectiveHours': 'Right now: curfew {curfew} · wake {wake}',
   'schedule.times': 'Curfew {curfew} · wake {wake}',
   'schedule.notSet': 'Not set',
   'schedule.edit': 'Edit',
@@ -432,15 +462,17 @@ const en: Record<MessageKey, string> = {
   'settings.connection.down': "Can't reach the server",
 
   'settings.pairing.title': 'Phone access',
-  'settings.pairing.staged': 'Waiting for activation',
+  'settings.pairing.staged': 'No code at this address',
   'settings.pairing.stagedHint':
-    'For now the server is only reachable from this computer. ' +
-    'As soon as remote access is switched on, the pairing code will show up here.',
+    'The pairing code does not show on localhost. Open the app at the address ' +
+    'that your phone uses, on a device that already has the token.',
   'settings.pairing.scan':
     "Scan this code with the phone's camera: the app will open already signed in.",
   'settings.pairing.qrAlt': 'Pairing QR code',
   'settings.pairing.noToken':
     'No access token on this device: the pairing code cannot be created.',
+  'settings.pairing.refused':
+    'This token is no longer valid. Scan a new code from a device that still works.',
 
   'settings.mirrors.title': 'Schedule mirrors',
   'settings.mirrors.intro':
@@ -474,7 +506,7 @@ const en: Record<MessageKey, string> = {
   'audit.what.reload': 'Read the settings again',
   'audit.untilWake': 'until morning',
   'audit.actor.parent': 'a parent',
-  'audit.actor.server': 'the server',
+  'audit.actor.server': "from the server's computer",
   'audit.actor.unknown': 'unknown',
   'audit.actor.unknownAt': 'unknown ({from})',
   'audit.result.partly': 'in part',

@@ -16,6 +16,13 @@ export interface TestEngine {
   state: DemoState;
   /** These requests get a server error, and nothing changes. */
   broken: 'reads' | 'actions' | null;
+  /**
+   * The real engine's recorded refusal of an old key, or of a computer without
+   * the parents' unlock. That one can look, so only its actions are refused.
+   */
+  refusal: 'old_key' | 'old_key_too_often' | 'pause_without_unlock' | null;
+  /** An action waits for this before the engine answers. */
+  gate: Promise<void> | null;
   /** Every action that the screen sent, in order: [method, path, body]. */
   actions: unknown[][];
   status: () => StatusResponse;
@@ -43,6 +50,8 @@ export function startTestEngine(): TestEngine {
   const engine: TestEngine = {
     state: makeDemoState(),
     broken: null,
+    refusal: null,
+    gate: null,
     actions: [],
     status: () => answer(engine.state, 'GET', '/screen/status').body as StatusResponse,
   };
@@ -50,6 +59,8 @@ export function startTestEngine(): TestEngine {
   beforeEach(() => {
     engine.state = makeDemoState();
     engine.broken = null;
+    engine.refusal = null;
+    engine.gate = null;
     engine.actions = [];
     unproven = [];
     setLocale('fr-CA');
@@ -58,11 +69,19 @@ export function startTestEngine(): TestEngine {
       const { method = 'GET' } = init;
       const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : null;
       if (!RECORDED.has(form(method, path, body))) unproven.push(form(method, path, body));
-      if (method !== 'GET') engine.actions.push(body === null ? [method, path] : [method, path, body]);
-      const broken = engine.broken === (method === 'GET' ? 'reads' : 'actions');
-      const reply = broken
-        ? { http: 502, body: { error: BROKEN } }
-        : answer(engine.state, method, path, body);
+      const looks = method === 'GET';
+      if (!looks) {
+        engine.actions.push(body === null ? [method, path] : [method, path, body]);
+        await engine.gate;
+      }
+      if (engine.refusal !== null && !(looks && engine.refusal === 'pause_without_unlock')) {
+        const { status, reply } = recorded.exchanges[engine.refusal];
+        return new Response(JSON.stringify(reply), { status });
+      }
+      const reply =
+        engine.broken === (looks ? 'reads' : 'actions')
+          ? { http: 502, body: { error: BROKEN } }
+          : answer(engine.state, method, path, body);
       return new Response(JSON.stringify(reply.body), { status: reply.http });
     });
   });

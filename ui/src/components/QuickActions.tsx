@@ -19,6 +19,18 @@ export type QuickActionId =
   | 'unblock';
 
 /**
+ * How long before the curfew a parent can move it. An earlier grant would also
+ * open the child's consoles from then on, for hours.
+ */
+const MORE_TIME_MINUTES = 90;
+
+/** More time only moves a curfew: the one that runs, or the one of this evening. */
+function canGetMoreTime({ curfew, curfew_active, minutes_until_curfew }: ChildStatus): boolean {
+  const soon = minutes_until_curfew > 0 && minutes_until_curfew <= MORE_TIME_MINUTES;
+  return curfew !== null && (curfew_active || soon);
+}
+
+/**
  * The actions that do something for this child now. More time does not open the
  * devices of a child who is paused or blocked, so those buttons are not there.
  */
@@ -28,7 +40,7 @@ export function quickActions(child: ChildStatus, homeworkRuns: boolean): QuickAc
   // Blocked by a parent, or still closed because the device missed a release.
   const closed = child.personal_blocked && !child.curfew_active;
   if (child.hold_kind === 'manual' || closed) return ['unblock', homework];
-  return ['plus15', 'plus30', homework, 'bedtime'];
+  return [...(canGetMoreTime(child) ? (['plus15', 'plus30'] as const) : []), homework, 'bedtime'];
 }
 
 export interface QuickActionsProps {

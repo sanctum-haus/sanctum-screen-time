@@ -41,11 +41,18 @@ function pauseEnd(body: Body): string | null {
   return body.until === 'wake' ? t('audit.untilWake') : duration(body.duration_minutes);
 }
 
-/** `until` is "HH:MM" from the app, and any other form stays as it is. */
+/**
+ * The app sends "HH:MM", or a full date of the engine's clock. A refused
+ * request stands in the log too, so an hour can be any text: it stays as it is.
+ */
+function clock(value: string): string {
+  const hm = /^\d{4}-\d\d-\d\dT/.test(value) ? value.slice(11, 16) : value;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(hm) ? formatWallClock(hm) : value;
+}
+
 function grant(body: Body): string | null {
   const until = text(body.until);
-  if (until === null) return duration(body.minutes);
-  return t('hold.until', { time: /^\d\d:\d\d$/.test(until) ? formatWallClock(until) : until });
+  return until === null ? duration(body.minutes) : t('hold.until', { time: clock(until) });
 }
 
 function hours(body: Body): (string | null)[] {
@@ -54,9 +61,7 @@ function hours(body: Body): (string | null)[] {
   const wake = text(body.wake);
   return [
     layer ? t(`schedule.layer.${layer}`) : null,
-    curfew && wake
-      ? t('schedule.times', { curfew: formatWallClock(curfew), wake: formatWallClock(wake) })
-      : null,
+    curfew && wake ? t('schedule.times', { curfew: clock(curfew), wake: clock(wake) }) : null,
   ];
 }
 

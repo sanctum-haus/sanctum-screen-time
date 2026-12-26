@@ -3,6 +3,7 @@
  * (pause, block, slow lane). Renders an overlay + panel on the token set; Escape or
  * overlay tap cancels; the confirm button can be disabled (REQUIRED
  * choices) and styled destructive (--bad — a status use, not decoration).
+ * The keyboard stays in the sheet, and goes back to where it was at the end.
  */
 
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -22,6 +23,21 @@ export interface ConfirmSheetProps {
   children?: ReactNode;
 }
 
+/** Tab goes round in the sheet: the screen behind it is covered. */
+function keepInside(e: KeyboardEvent, panel: HTMLElement): void {
+  const stops = panel.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), input:not(:disabled), a[href]',
+  );
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  const at = document.activeElement;
+  const outside = !panel.contains(at);
+  const over = e.shiftKey ? at === first || at === panel || outside : at === last || outside;
+  if (!over) return;
+  e.preventDefault();
+  (e.shiftKey ? last : first)?.focus();
+}
+
 export function ConfirmSheet({
   title,
   confirmLabel,
@@ -38,12 +54,17 @@ export function ConfirmSheet({
   // Once, when the sheet opens. A second focus would take the keyboard away
   // from a parent who is typing while the screen behind fetches the truth.
   useEffect(() => {
+    const opener = document.activeElement;
     panelRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel();
+      if (e.key === 'Tab' && panelRef.current !== null) keepInside(e, panelRef.current);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

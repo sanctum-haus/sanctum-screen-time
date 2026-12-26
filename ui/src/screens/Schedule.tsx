@@ -70,8 +70,25 @@ function formatStudyDate(iso: string): string {
 }
 
 /**
+ * The hours in force, when no row of the week shows them: the engine has hours
+ * of its own for a night or a layer that nobody set.
+ */
+export function effectiveLine(member: MemberSchedule): string | null {
+  const { effective_curfew: curfew, effective_wake: wake, schedule_type: type } = member;
+  if (curfew === null || wake === null) return t('kid.noCurfew');
+  const row = SCHEDULE_LAYERS.find((layer) => layerIsEffective(type, layer));
+  const shown = row === undefined ? {} : layerSlot(member, row);
+  if (shown.curfew === curfew && shown.wake === wake) return null;
+  return t('schedule.effectiveHours', {
+    curfew: formatWallClock(curfew),
+    wake: formatWallClock(wake),
+  });
+}
+
+/**
  * Why this row exists. Study mode says «Activé» only while its date still
- * covers today. A stored switch whose date has passed is not tonight.
+ * covers today. A stored switch whose date has passed is not tonight. The
+ * last study night holds until noon of the next day, and the engine knows it.
  */
 export function layerNote(
   member: MemberSchedule,
@@ -84,7 +101,8 @@ export function layerNote(
   if (layer === 'study_mode') {
     const slot = layerSlot(member, layer);
     if (slot.enabled) {
-      const expired = Boolean(slot.until && today && slot.until < today);
+      const runs = layerIsEffective(member.schedule_type, layer);
+      const expired = !runs && Boolean(slot.until && today && slot.until < today);
       if (expired) {
         parts.push(t('schedule.studyExpired'));
       } else {
@@ -158,41 +176,46 @@ export function Schedule() {
           )}
 
           <div className="schedule-list">
-            {Object.entries(schedule.schedules).map(([member, memberSchedule]) => (
-              <article className="schedule-card" key={member} data-testid={`schedule-${member}`}>
-                <h2 className="schedule-member">{member}</h2>
-                <ul className="layer-list">
-                  {SCHEDULE_LAYERS.map((layer) => {
-                    const effective = layerIsEffective(memberSchedule.schedule_type, layer);
-                    const note = layerNote(memberSchedule, layer, schedule.date);
-                    return (
-                      <li
-                        key={layer}
-                        className={effective ? 'layer-row layer-effective' : 'layer-row'}
-                        data-testid={`layer-${member}-${layer}`}
-                      >
-                        <span className="layer-name">
-                          {layerLabel(layer)}
-                          {effective && (
-                            <span className="layer-badge">{t('schedule.effectiveNow')}</span>
-                          )}
-                        </span>
-                        <span className="layer-times">{layerLine(memberSchedule, layer)}</span>
-                        {note && <span className="layer-note">{note}</span>}
-                        <button
-                          type="button"
-                          className="device-btn layer-edit"
-                          aria-label={[t('schedule.edit'), member, layerLabel(layer)].join(', ')}
-                          onClick={() => openEdit(member, layer, memberSchedule)}
+            {Object.entries(schedule.schedules).map(([member, memberSchedule]) => {
+              const inForce = effectiveLine(memberSchedule);
+              return (
+                <article className="schedule-card" key={member} data-testid={`schedule-${member}`}>
+                  <h2 className="schedule-member">{member}</h2>
+                  {inForce && <p className="schedule-effective">{inForce}</p>}
+                  <ul className="layer-list">
+                    {SCHEDULE_LAYERS.map((layer) => {
+                      const effective = layerIsEffective(memberSchedule.schedule_type, layer);
+                      const note = layerNote(memberSchedule, layer, schedule.date);
+                      return (
+                        <li
+                          key={layer}
+                          className={effective ? 'layer-row layer-effective' : 'layer-row'}
+                          data-testid={`layer-${member}-${layer}`}
                         >
-                          {t('schedule.edit')}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </article>
-            ))}
+                          <span className="layer-name">
+                            {layerLabel(layer)}
+                            {effective && (
+                              <span className="layer-badge">{t('schedule.effectiveNow')}</span>
+                            )}
+                          </span>
+                          <span className="layer-times">{layerLine(memberSchedule, layer)}</span>
+                          {note && <span className="layer-note">{note}</span>}
+                          <button
+                            type="button"
+                            className="device-btn layer-edit"
+                            aria-label={[t('schedule.edit'), member, layerLabel(layer)].join(', ')}
+                            disabled={saving}
+                            onClick={() => openEdit(member, layer, memberSchedule)}
+                          >
+                            {t('schedule.edit')}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </article>
+              );
+            })}
           </div>
 
           {edit && (

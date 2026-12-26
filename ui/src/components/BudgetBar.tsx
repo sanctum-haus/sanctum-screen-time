@@ -18,7 +18,7 @@ export function budgetTone(budget: Budget): BudgetTone {
   return usedPct >= budget.warn_at_pct ? 'warn' : 'ok';
 }
 
-/** «Il reste 36 min aujourd'hui · compté, pas appliqué» */
+/** «Budget : il reste 36 min · compté, pas appliqué» */
 export function budgetLine(budget: Budget): string {
   const left =
     budget.remaining_minutes <= 0

@@ -472,10 +472,13 @@ function override(state: DemoState, body: Body): Reply {
   let end: string;
   let minutes: number;
   if (time !== '') {
-    if (!isTime(time)) return refuse('until must be HH:MM, 1am, or YYYY-MM-DDTHH:MM');
-    end = next(time);
-    minutes = Math.max(1, Math.floor(minutesUntil(end)));
+    // A clock time, or a full local date. The engine cuts the seconds.
+    const full = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(time);
+    if (!full && !isTime(time)) return refuse('until must be HH:MM, 1am, or YYYY-MM-DDTHH:MM');
+    end = full ? `${time.slice(0, 16)}:00` : next(time);
+    if (minutesUntil(end) <= 0) return refuse('until is not in the future');
     if (minutesUntil(end) > 10 * 60) return refuse('until must be within 10 hours');
+    minutes = Math.max(1, Math.floor(minutesUntil(end)));
   } else {
     const asked = wholeNumber(body.minutes ?? 30);
     if (asked === null) return refuse('minutes must be an integer');

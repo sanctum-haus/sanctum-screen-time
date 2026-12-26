@@ -641,8 +641,11 @@ def _schedule_has_named_days(info):
 
 
 def _wake_dt_on(info, day_noon):
-    """Wake clock for the calendar day of day_noon, as a datetime that day."""
-    _, wake_str, _ = _get_effective_schedule(info, day_noon)
+    """Wake clock for the calendar day of day_noon, as a datetime that day.
+
+    Read at 06:00: that morning still belongs to the night before. At noon the
+    schedule already counts for the night to come."""
+    _, wake_str, _ = _get_effective_schedule(info, day_noon.replace(hour=6))
     wh, wm = _parse_time(wake_str)
     return day_noon.replace(hour=wh, minute=wm, second=0, microsecond=0)
 
@@ -2185,6 +2188,30 @@ def _next_wake_dt(target, dt=None):
     except Exception as e:
         log.warning(f"_next_wake_dt({target}): {e} — falling back to +24h")
     return dt + timedelta(hours=24)
+
+
+def _shared_opens_at(now):
+    """When the shared devices open again: as soon as no child is in a curfew,
+    which is the rule of the curfew round.
+
+    `_next_wake_dt("shared")` is the end of a parent's block. It waits for every
+    child, also for one who is awake already and next opens tomorrow."""
+    at = now
+    try:
+        children = [i for i in _cfg("family").values() if i.get("role") == "child"]
+        for _ in range(len(children) + 7):
+            closed = []
+            for info in children:
+                curfew, wake, _layer = _get_effective_schedule(info, at)
+                if curfew and wake and _window_blocks(curfew, wake, at):
+                    closed.append(info)
+            if not closed:
+                break
+            at = max(_next_wake_datetime(info, at) for info in closed)
+    except Exception as e:
+        log.warning(f"_shared_opens_at: {e}")
+        at = now
+    return at if at > now else _next_wake_dt("shared", now)
 
 
 def _v3_blocked_category(target, kind):
@@ -7868,6 +7895,7 @@ async def handle_screen_status(request):
 
     shared_status = []
     shared_slowlane = _slowlane_payload("shared", now=now)
+    shared_next_wake = _shared_opens_at(now).isoformat()
     for key, dev in _cfg("shared_devices").items():
         mac = dev.get("mac", "").upper()
         s_dev = {
@@ -7876,7 +7904,7 @@ async def handle_screen_status(request):
             "mac": mac,
             "online": mac in _host_online_cache,
             "blocked": "shared" in _blocked_shared,
-            "next_wake": _next_wake_dt("shared", now).isoformat(),
+            "next_wake": shared_next_wake,
             **_hold_status_fields(holds_by_target, "shared"),
         }
         if shared_slowlane is not None:
@@ -8034,8 +8062,9 @@ async def handle_screen_override(request):
     for m, i in _cfg("family").items():
         # v4 fix: members configured with the schedule dict have no flat
         # legacy `curfew` key — the v3 check rejected them ("Unknown
-        # target"). A member is overridable when it has EITHER format.
-        if i.get("curfew") or i.get("schedule"):
+        # target"). A member is overridable when it has EITHER format. A child
+        # without hours still closes at the default hour, so it counts too.
+        if i.get("role") == "child" or i.get("curfew") or i.get("schedule"):
             valid.add(m)
     valid.add("shared")
     for k in _cfg("screens"):
@@ -8819,7 +8848,9 @@ async def handle_screen_schedule(request):
         schedule = info.get("schedule") or {}
         weekday_raw = schedule.get("weekday")
         if not isinstance(weekday_raw, dict):
-            weekday_raw = {"curfew": info.get("curfew", ""), "wake": info.get("wake", "")}
+            # The entry's own hours count only while it has no layer at all.
+            flat = schedule or info
+            weekday_raw = {"curfew": flat.get("curfew", ""), "wake": flat.get("wake", "")}
         layers = {}
         for key in _PUBLIC_SCHEDULE_LAYERS:
             raw = weekday_raw if key == "weekday" else schedule.get(key, {})
@@ -10157,6 +10188,22 @@ def _apply_devices_yaml_change(mutate_fn, *, op):
 #   until:   "YYYY-MM-DD"
 #   screens: list[str]  — which screens to mirror onto (default = every screen)
 
+def _schedule_for_write(entry):
+    """The `schedule` of a child or a screen, ready to take one more layer.
+
+    Without layers, an entry lives by its own `curfew` and `wake`, or by 22:00
+    and 07:00. The first layer ends that. So these hours become the `weekday`
+    layer first: who sets Friday must not move Monday."""
+    schedule = entry.get("schedule")
+    if not schedule:
+        hours = {}
+        for key, default in (("curfew", "22:00"), ("wake", "07:00")):
+            value = entry.get(key, default)
+            hours[key] = None if value is None else _sq(_public_clock(value) or str(value))
+        schedule = entry["schedule"] = {"weekday": hours}
+    return schedule
+
+
 async def handle_screen_study_mode(request):
     """POST /screen/study-mode/<child>"""
     child = request.match_info.get("child", "")
@@ -10239,14 +10286,14 @@ async def handle_screen_study_mode(request):
     def mutate(cfg):
         fam = cfg.setdefault("family", {})
         fam_entry = fam.setdefault(child, {})
-        sched = fam_entry.setdefault("schedule", {})
+        sched = _schedule_for_write(fam_entry)
         sched["study_mode"] = _merge(sched.get("study_mode"))
         applied_to.append(child)
 
         scr = cfg.setdefault("screens", {})
         for screen_key in screens_list:
             scr_entry = scr.setdefault(screen_key, {})
-            scr_sched = scr_entry.setdefault("schedule", {})
+            scr_sched = _schedule_for_write(scr_entry)
             scr_sched["study_mode"] = _merge(scr_sched.get("study_mode"))
             applied_to.append(screen_key)
 
@@ -10331,7 +10378,7 @@ async def handle_screen_schedule_write(request):
 
     def mutate(cfg):
         entry = cfg[target_kind].setdefault(target, {})
-        sched = entry.setdefault("schedule", {})
+        sched = _schedule_for_write(entry)
         before_snapshot["value"] = {k: str(v) for k, v in (sched.get(layer) or {}).items()}
         # For study_mode, preserve any existing enabled/until keys when
         # only curfew + wake are being set; for the other layers there

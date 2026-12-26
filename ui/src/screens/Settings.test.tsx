@@ -4,8 +4,9 @@
  * Gates:
  *  - connection status: liveness poll ok ⇒ green; a refusal ⇒ red,
  *    classified, NEVER «Connecté» (the honesty gate)
- *  - pairing: loopback ⇒ staged («En attente d'activation», no QR);
+ *  - pairing: loopback ⇒ no QR, a phone could not open it;
  *    non-loopback + token ⇒ local QR of https://<host>/app/#token=…;
+ *    a refused token ⇒ no QR of it;
  *    #token adoption stores + scrubs the fragment
  *  - schedule mirrors: the state per child and per screen, the Parents'
  *    Guide link, and «C'est copié»
@@ -103,11 +104,13 @@ describe('mirror helpers (pure)', () => {
 });
 
 describe('rendering', () => {
-  it('connection green, pairing staged on loopback', async () => {
+  it('connection green, no pairing code on localhost', async () => {
     await renderSettings();
     expect(section('connection').dataset['tone']).toBe('ok');
-    // Staged, not flipped: jsdom runs on localhost ⇒ waiting state, no QR.
-    expect(section('pairing').textContent).toContain("En attente d'activation");
+    expect(section('pairing').textContent).toContain('Pas de code sur cette adresse');
+    expect(section('pairing').textContent).toContain(
+      "Ouvre l'application avec l'adresse que ton téléphone utilise, sur un appareil qui a déjà le jeton.",
+    );
     expect(section('pairing').querySelector('svg')).toBeNull();
   });
 
@@ -121,6 +124,26 @@ describe('rendering', () => {
       "aujourd'hui 19 h 42 · inconnu (192.0.2.10) · refusé",
     ]);
     expect(lines[3]).toEqual(['Pause · Tous les enfants · 1 h', 'hier 18 h 02 · un parent']);
+  });
+
+  it('the log is read again when the app comes back to the front', async () => {
+    await renderSettings();
+    await screen.findByText('Pause · Tous les enfants · 1 h');
+    // The other parent, on another phone.
+    await fetch('/screen/block', { method: 'POST', body: '{"target": "Sam"}' });
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByText('Blocage · Sam')).toBeTruthy();
+  });
+
+  it('a log row that holds nonsense does not empty the app', async () => {
+    const summary = '{"curfew": "x", "wake": "y"}';
+    const [first] = engine.state.audit;
+    engine.state.audit = [
+      { ...first!, path: '/screen/schedule/Alex', target: 'Alex', summary, status: 401 },
+    ];
+    await renderSettings();
+    const row = await within(section('audit')).findByRole('listitem');
+    expect(row.textContent).toContain("Changement d'horaire · Alex · Couvre-feu x · réveil y");
   });
 
   it('language toggle flips fr-CA ⇄ en and persists the choice', async () => {
@@ -190,8 +213,11 @@ describe("schedule mirrors: «C'est copié»", () => {
     const dialog = screen.getByRole('dialog');
     expect(screen.queryByRole('alert')).toBeNull(); // the sheet starts without the old refusal
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Xbox' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: "C'est copié" }));
+    const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: "C'est copié" });
+    fireEvent.click(confirm);
     expect(dialog.contains(await screen.findByRole('alert'))).toBe(true);
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(document.contains(dialog)).toBe(true);
   });
 });
 
@@ -205,7 +231,19 @@ describe('pairing card states (non-loopback)', () => {
     expect(
       screen.getByText('https://mini.tailnet.example/app/#token=secret-jeton'),
     ).toBeTruthy();
-    expect(screen.queryByText("En attente d'activation")).toBeNull();
+    expect(screen.queryByText('Pas de code sur cette adresse')).toBeNull();
+  });
+
+  it('a refused token: no code of it, and where a new one comes from', async () => {
+    setToken('dead-token');
+    engine.refusal = 'old_key';
+    vi.stubGlobal('location', new URL('https://mini.tailnet.example/app/'));
+    render(<Settings />);
+    await within(section('pairing')).findByText(
+      "Ce jeton n'est plus valide. Scanne un nouveau code depuis un appareil qui fonctionne encore.",
+    );
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(section('pairing').textContent).not.toContain('dead-token');
   });
 
   it('without a stored token: honest message, no QR', () => {
@@ -236,6 +274,15 @@ describe('honest connection status (the honesty gate)', () => {
     await screen.findByText('Connecté au serveur');
     expect(await screen.findByText('Pause · Tous les enfants · 1 h')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a server that stops answering later → red too, and the green line goes', async () => {
+    await renderSettings();
+    engine.broken = 'reads';
+    fireEvent(document, new Event('visibilitychange'));
+    await within(section('connection')).findByRole('alert');
+    expect(section('connection').dataset['tone']).toBe('bad');
+    expect(screen.queryByText('Connecté au serveur')).toBeNull();
   });
 
   it('a server that cannot be reached is named so', async () => {

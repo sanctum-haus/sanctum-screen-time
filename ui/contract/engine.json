@@ -138,7 +138,7 @@
         "schedule": {
           "weekday": {
             "curfew": "20:00",
-            "wake": "15:00"
+            "wake": "07:00"
           },
           "weekend": {
             "curfew": "21:30",
@@ -152,7 +152,7 @@
         "mirror": {
           "platform": "nintendo",
           "configured_at": "2026-07-02T19:30:00",
-          "schedule_hash": "5b686110510be47663cf89171e9e79737a1f673432d79f3867c4e88048a2e5e5"
+          "schedule_hash": "e4a50a0dcbfd05175593f0c58270845e68a4bc389ee5c217ae3067dc5c9b48c0"
         }
       }
     },
@@ -2415,14 +2415,29 @@
       "path": "/screen/override",
       "body": {
         "target": "Alex",
-        "minutes": 15
+        "until": "2026-07-17T22:15:00"
       },
       "status": 200,
       "reply": {
         "status": "ok",
         "target": "Alex",
-        "override_until": "2026-07-17T21:00:00.250000",
-        "minutes": 15
+        "override_until": "2026-07-17T22:15:00",
+        "minutes": 89
+      }
+    },
+    "more_time_alex_again": {
+      "method": "POST",
+      "path": "/screen/override",
+      "body": {
+        "target": "Alex",
+        "until": "2026-07-17T22:45:00"
+      },
+      "status": 200,
+      "reply": {
+        "status": "ok",
+        "target": "Alex",
+        "override_until": "2026-07-17T22:45:00",
+        "minutes": 119
       }
     },
     "more_time_tv_until": {
@@ -2489,7 +2504,7 @@
             "considered_awake": true,
             "personal_blocked": false,
             "minutes_until_curfew": 75.0,
-            "override_until": "2026-07-17T21:00:00.250000",
+            "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
             "hold_kind": null,
@@ -2732,7 +2747,7 @@
             "considered_awake": true,
             "personal_blocked": false,
             "minutes_until_curfew": 75.0,
-            "override_until": "2026-07-17T21:00:00.250000",
+            "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
             "hold_kind": null,
@@ -3005,7 +3020,7 @@
             "considered_awake": true,
             "personal_blocked": false,
             "minutes_until_curfew": 105.0,
-            "override_until": "2026-07-17T21:00:00.250000",
+            "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
             "hold_kind": null,
@@ -3195,7 +3210,7 @@
             "considered_awake": true,
             "personal_blocked": false,
             "minutes_until_curfew": 105.0,
-            "override_until": "2026-07-17T21:00:00.250000",
+            "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
             "hold_kind": null,
@@ -3380,6 +3395,18 @@
       "status": 400,
       "reply": {
         "error": "until must be within 10 hours"
+      }
+    },
+    "more_time_in_the_past": {
+      "method": "POST",
+      "path": "/screen/override",
+      "body": {
+        "target": "Alex",
+        "until": "2026-07-17T20:15:00"
+      },
+      "status": 400,
+      "reply": {
+        "error": "until is not in the future"
       }
     },
     "more_time_for_nobody": {
@@ -3983,7 +4010,7 @@
         "since": "2026-07-10T20:45:00.250000",
         "entries": [
           {
-            "id": 51,
+            "id": 53,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -3993,7 +4020,7 @@
             "status": 501
           },
           {
-            "id": 50,
+            "id": 52,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "DELETE",
@@ -4003,7 +4030,7 @@
             "status": 502
           },
           {
-            "id": 49,
+            "id": 51,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4013,7 +4040,7 @@
             "status": 502
           },
           {
-            "id": 48,
+            "id": 50,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4023,7 +4050,7 @@
             "status": 502
           },
           {
-            "id": 47,
+            "id": 49,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4033,7 +4060,7 @@
             "status": 200
           },
           {
-            "id": 46,
+            "id": 48,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4043,7 +4070,7 @@
             "status": 502
           },
           {
-            "id": 45,
+            "id": 47,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4053,7 +4080,7 @@
             "status": 207
           },
           {
-            "id": 44,
+            "id": 46,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4063,7 +4090,7 @@
             "status": 207
           },
           {
-            "id": 43,
+            "id": 45,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4073,7 +4100,7 @@
             "status": 502
           },
           {
-            "id": 42,
+            "id": 44,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4083,7 +4110,17 @@
             "status": 400
           },
           {
-            "id": 41,
+            "id": 43,
+            "ts": "2026-07-17T20:45:00.250000",
+            "actor": "parent",
+            "method": "POST",
+            "path": "/screen/override",
+            "target": "Alex",
+            "summary": "{\"target\": \"Alex\", \"until\": \"2026-07-17T20:15:00\"}",
+            "status": 400
+          },
+          {
+            "id": 42,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4093,7 +4130,7 @@
             "status": 400
           },
           {
-            "id": 40,
+            "id": 41,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4103,7 +4140,7 @@
             "status": 400
           },
           {
-            "id": 39,
+            "id": 40,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4113,7 +4150,7 @@
             "status": 400
           },
           {
-            "id": 38,
+            "id": 39,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4123,7 +4160,7 @@
             "status": 400
           },
           {
-            "id": 37,
+            "id": 38,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4133,7 +4170,7 @@
             "status": 200
           },
           {
-            "id": 36,
+            "id": 37,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4143,7 +4180,7 @@
             "status": 200
           },
           {
-            "id": 35,
+            "id": 36,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4153,7 +4190,7 @@
             "status": 200
           },
           {
-            "id": 34,
+            "id": 35,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "DELETE",
@@ -4163,7 +4200,7 @@
             "status": 200
           },
           {
-            "id": 33,
+            "id": 34,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "DELETE",
@@ -4173,7 +4210,7 @@
             "status": 200
           },
           {
-            "id": 32,
+            "id": 33,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4183,7 +4220,7 @@
             "status": 200
           },
           {
-            "id": 31,
+            "id": 32,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4193,7 +4230,7 @@
             "status": 200
           },
           {
-            "id": 30,
+            "id": 31,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4203,7 +4240,7 @@
             "status": 200
           },
           {
-            "id": 29,
+            "id": 30,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4213,7 +4250,7 @@
             "status": 200
           },
           {
-            "id": 28,
+            "id": 29,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4223,7 +4260,7 @@
             "status": 200
           },
           {
-            "id": 27,
+            "id": 28,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4233,7 +4270,7 @@
             "status": 200
           },
           {
-            "id": 26,
+            "id": 27,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
@@ -4243,13 +4280,23 @@
             "status": 200
           },
           {
+            "id": 26,
+            "ts": "2026-07-17T20:45:00.250000",
+            "actor": "parent",
+            "method": "POST",
+            "path": "/screen/override",
+            "target": "Alex",
+            "summary": "{\"target\": \"Alex\", \"until\": \"2026-07-17T22:45:00\"}",
+            "status": 200
+          },
+          {
             "id": 25,
             "ts": "2026-07-17T20:45:00.250000",
             "actor": "parent",
             "method": "POST",
             "path": "/screen/override",
             "target": "Alex",
-            "summary": "{\"minutes\": 15, \"target\": \"Alex\"}",
+            "summary": "{\"target\": \"Alex\", \"until\": \"2026-07-17T22:15:00\"}",
             "status": 200
           },
           {
@@ -4463,7 +4510,7 @@
             "status": 200
           }
         ],
-        "count": 48
+        "count": 50
       }
     },
     "block_console_again": {
@@ -4482,6 +4529,171 @@
         ],
         "failures": [],
         "expires_at": "2026-07-18T09:00:00"
+      }
+    },
+    "status_curfew_not_obeyed": {
+      "method": "GET",
+      "path": "/screen/status",
+      "setup": {
+        "refuses": [
+          "02:00:00:00:00:02"
+        ],
+        "clock": "2026-07-17T21:00:30.250000"
+      },
+      "status": 200,
+      "reply": {
+        "timestamp": "2026-07-17T21:00:30.250000",
+        "children": [
+          {
+            "name": "Alex",
+            "curfew": "22:30",
+            "wake": "15:00",
+            "next_wake": "2026-07-18T08:30:00",
+            "schedule_type": "friday",
+            "curfew_active": false,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "minutes_until_curfew": 89.5,
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 5.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "budget": {
+              "daily_minutes": 120,
+              "used_minutes": 84,
+              "remaining_minutes": 36,
+              "warn_at_pct": 80,
+              "armed": false
+            },
+            "mirror": {
+              "platform": "apple_downtime",
+              "configured_at": "2026-07-17T20:45:00.250000",
+              "stale": false
+            }
+          },
+          {
+            "name": "Sam",
+            "curfew": "21:00",
+            "wake": "07:00",
+            "next_wake": "2026-07-18T07:00:00",
+            "schedule_type": "weekend",
+            "curfew_active": true,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "minutes_until_curfew": 0,
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 3.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "mirror": {
+              "platform": "apple_downtime",
+              "configured_at": "2026-07-02T19:30:00",
+              "stale": true
+            }
+          }
+        ],
+        "shared_devices": [
+          {
+            "key": "ordi_famille",
+            "name": "Ordi de la famille",
+            "mac": "02:00:00:00:00:06",
+            "online": true,
+            "blocked": true,
+            "next_wake": "2026-07-18T08:30:00",
+            "hold_kind": "curfew",
+            "held_by": "system",
+            "held_since": "2026-07-17T21:00:30.250000",
+            "hold_expires_at": null,
+            "hold_reason": "curfew (child schedule)"
+          }
+        ],
+        "shared_blocked": true,
+        "shared_override_until": null,
+        "screens": [
+          {
+            "key": "salon_tv",
+            "name": "Télé du salon",
+            "curfew": "21:00",
+            "wake": "07:00",
+            "next_wake": "2026-07-18T07:00:00",
+            "schedule_type": "weekend",
+            "curfew_active": true,
+            "blocked": true,
+            "minutes_until_curfew": 0,
+            "override_until": null,
+            "device_count": 1,
+            "hold_kind": "curfew",
+            "held_by": "system",
+            "held_since": "2026-07-17T21:00:30.250000",
+            "hold_expires_at": null,
+            "hold_reason": "pause curfew 21:00",
+            "mirror": {
+              "platform": "apple_downtime",
+              "configured_at": "2026-07-17T20:45:00.250000",
+              "stale": false
+            }
+          },
+          {
+            "key": "console",
+            "name": "Console du sous-sol",
+            "curfew": "21:30",
+            "wake": "09:00",
+            "next_wake": "2026-07-18T09:00:00",
+            "schedule_type": "weekend",
+            "curfew_active": false,
+            "blocked": true,
+            "minutes_until_curfew": 29.5,
+            "override_until": null,
+            "device_count": 2,
+            "hold_kind": "manual",
+            "held_by": "parent",
+            "held_since": "2026-07-17T20:45:00.250000",
+            "hold_expires_at": "2026-07-18T09:00:00",
+            "hold_reason": null,
+            "mirror": {
+              "platform": "nintendo",
+              "configured_at": "2026-07-02T19:30:00",
+              "stale": false
+            }
+          }
+        ],
+        "recently_discovered": [
+          {
+            "mac": "02:00:00:00:00:07",
+            "name": "appareil-inconnu",
+            "ip": "192.0.2.16",
+            "category": "unknown",
+            "manufacturer": "Unknown",
+            "first_seen": "2026-07-17T20:33:00",
+            "last_seen": "2026-07-17T21:00:30.250000",
+            "online": true,
+            "auto_assigned": false,
+            "fw_groups": [],
+            "fw_exempt_group": null
+          }
+        ],
+        "build": {
+          "git_sha": null,
+          "src_sha256": {
+            "screen_time": null,
+            "holds": null,
+            "budgets": null
+          },
+          "tree": "",
+          "loaded_at": null
+        }
       }
     },
     "status_in_curfew": {
@@ -4564,7 +4776,7 @@
             "next_wake": "2026-07-18T08:30:00",
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew (child schedule)"
           }
@@ -4586,7 +4798,7 @@
             "device_count": 1,
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
             "mirror": {
@@ -4936,7 +5148,7 @@
             "next_wake": "2026-07-18T08:30:00",
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew (child schedule)"
           }
@@ -4958,7 +5170,7 @@
             "device_count": 1,
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
             "mirror": {
@@ -5110,7 +5322,7 @@
             "next_wake": "2026-07-18T08:30:00",
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew (child schedule)"
           }
@@ -5132,7 +5344,7 @@
             "device_count": 1,
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
             "mirror": {
@@ -5272,7 +5484,7 @@
             "next_wake": "2026-07-18T08:30:00",
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew (child schedule)"
           }
@@ -5294,7 +5506,7 @@
             "device_count": 1,
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
             "mirror": {
@@ -5352,6 +5564,21 @@
           "tree": "",
           "loaded_at": null
         }
+      }
+    },
+    "more_time_in_curfew_again": {
+      "method": "POST",
+      "path": "/screen/override",
+      "body": {
+        "target": "Sam",
+        "until": "2026-07-17T21:40:00"
+      },
+      "status": 200,
+      "reply": {
+        "status": "ok",
+        "target": "Sam",
+        "override_until": "2026-07-17T21:40:00",
+        "minutes": 29
       }
     },
     "unblock_in_curfew": {
@@ -5422,7 +5649,7 @@
             "considered_awake": true,
             "personal_blocked": false,
             "minutes_until_curfew": 0,
-            "override_until": "2026-07-17T21:25:00.250000",
+            "override_until": "2026-07-17T21:40:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
             "hold_kind": null,
@@ -5447,7 +5674,7 @@
             "next_wake": "2026-07-18T08:30:00",
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew (child schedule)"
           }
@@ -5584,7 +5811,7 @@
             "considered_awake": true,
             "personal_blocked": false,
             "minutes_until_curfew": 0,
-            "override_until": "2026-07-17T21:25:00.250000",
+            "override_until": "2026-07-17T21:40:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
             "hold_kind": null,
@@ -5609,7 +5836,7 @@
             "next_wake": "2026-07-18T08:30:00",
             "hold_kind": "curfew",
             "held_by": "system",
-            "held_since": "2026-07-17T21:10:00.250000",
+            "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew (child schedule)"
           }
@@ -5689,6 +5916,513 @@
           "tree": "",
           "loaded_at": null
         }
+      }
+    },
+    "old_key": {
+      "method": "GET",
+      "path": "/screen/status",
+      "setup": {
+        "caller": "old_key"
+      },
+      "status": 401,
+      "reply": {
+        "error": "unauthorized"
+      }
+    },
+    "old_key_too_often": {
+      "method": "GET",
+      "path": "/screen/status",
+      "setup": {
+        "caller": "old_key"
+      },
+      "status": 429,
+      "reply": {
+        "error": "rate_limited",
+        "retry_after_seconds": 300
+      }
+    },
+    "look_without_unlock": {
+      "method": "GET",
+      "path": "/screen/homework/status",
+      "setup": {
+        "caller": "mac_browser"
+      },
+      "status": 200,
+      "reply": {}
+    },
+    "pause_without_unlock": {
+      "method": "POST",
+      "path": "/screen/pause",
+      "body": {
+        "who": "kids",
+        "duration_minutes": 60
+      },
+      "setup": {
+        "caller": "mac_browser"
+      },
+      "status": 403,
+      "reply": {
+        "error": "parent_unlock_required",
+        "detail": "Unlock with Touch ID or PIN in Holocron / Command Center"
+      }
+    },
+    "schedule_day_off": {
+      "method": "GET",
+      "path": "/screen/schedule",
+      "setup": {
+        "clock": "2026-07-20T18:00:00.250000"
+      },
+      "status": 200,
+      "reply": {
+        "today": "Monday",
+        "date": "2026-07-20",
+        "is_weekend_night": false,
+        "is_holiday": true,
+        "holiday_name": "Congé pédagogique",
+        "schedules": {
+          "Alex": {
+            "effective_curfew": "22:15",
+            "effective_wake": "08:30",
+            "schedule_type": "holiday",
+            "weekday": {
+              "curfew": "20:30",
+              "wake": "07:00"
+            },
+            "friday": {
+              "curfew": "22:30",
+              "wake": "15:00"
+            },
+            "saturday": {
+              "curfew": "22:00",
+              "wake": "08:30"
+            },
+            "sunday": {
+              "curfew": "20:30",
+              "wake": "08:30"
+            },
+            "weekend": {
+              "curfew": "22:00",
+              "wake": "07:30"
+            },
+            "holiday": {
+              "curfew": "22:15",
+              "wake": "08:30"
+            },
+            "study_mode": {
+              "curfew": "20:00",
+              "wake": "07:00",
+              "enabled": false
+            }
+          },
+          "Sam": {
+            "effective_curfew": "21:15",
+            "effective_wake": "08:00",
+            "schedule_type": "holiday",
+            "weekday": {
+              "curfew": "20:00",
+              "wake": "07:00"
+            },
+            "friday": {},
+            "saturday": {},
+            "sunday": {},
+            "weekend": {
+              "curfew": "21:00",
+              "wake": "07:00"
+            },
+            "holiday": {
+              "curfew": "21:15",
+              "wake": "08:00"
+            },
+            "study_mode": {}
+          }
+        }
+      }
+    },
+    "schedule_last_day_off": {
+      "method": "GET",
+      "path": "/screen/schedule",
+      "setup": {
+        "clock": "2026-07-21T18:00:00.250000"
+      },
+      "status": 200,
+      "reply": {
+        "today": "Tuesday",
+        "date": "2026-07-21",
+        "is_weekend_night": false,
+        "is_holiday": true,
+        "holiday_name": "Congé pédagogique",
+        "schedules": {
+          "Alex": {
+            "effective_curfew": "20:30",
+            "effective_wake": "07:00",
+            "schedule_type": "weekday",
+            "weekday": {
+              "curfew": "20:30",
+              "wake": "07:00"
+            },
+            "friday": {
+              "curfew": "22:30",
+              "wake": "15:00"
+            },
+            "saturday": {
+              "curfew": "22:00",
+              "wake": "08:30"
+            },
+            "sunday": {
+              "curfew": "20:30",
+              "wake": "08:30"
+            },
+            "weekend": {
+              "curfew": "22:00",
+              "wake": "07:30"
+            },
+            "holiday": {
+              "curfew": "22:15",
+              "wake": "08:30"
+            },
+            "study_mode": {
+              "curfew": "20:00",
+              "wake": "07:00",
+              "enabled": false
+            }
+          },
+          "Sam": {
+            "effective_curfew": "20:00",
+            "effective_wake": "07:00",
+            "schedule_type": "weekday",
+            "weekday": {
+              "curfew": "20:00",
+              "wake": "07:00"
+            },
+            "friday": {},
+            "saturday": {},
+            "sunday": {},
+            "weekend": {
+              "curfew": "21:00",
+              "wake": "07:00"
+            },
+            "holiday": {
+              "curfew": "21:15",
+              "wake": "08:00"
+            },
+            "study_mode": {}
+          }
+        }
+      }
+    },
+    "status_consoles": {
+      "method": "GET",
+      "path": "/screen/status",
+      "setup": {
+        "home": "consoles"
+      },
+      "status": 200,
+      "reply": {
+        "timestamp": "2026-07-21T18:00:00.250000",
+        "children": [
+          {
+            "name": "Alex",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-22T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "minutes_until_curfew": 150.0,
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 5.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "budget": {
+              "daily_minutes": 120,
+              "used_minutes": 0,
+              "remaining_minutes": 120,
+              "warn_at_pct": 80,
+              "armed": false
+            }
+          },
+          {
+            "name": "Sam",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-22T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "minutes_until_curfew": 150.0,
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 3.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null
+          }
+        ],
+        "shared_devices": [
+          {
+            "key": "ordi_famille",
+            "name": "Ordi de la famille",
+            "mac": "02:00:00:00:00:06",
+            "online": true,
+            "blocked": false,
+            "next_wake": "2026-07-22T07:00:00",
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null
+          }
+        ],
+        "shared_blocked": false,
+        "shared_override_until": null,
+        "screens": [
+          {
+            "key": "ps5",
+            "name": "PS5 du salon",
+            "curfew": "21:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-22T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "blocked": false,
+            "minutes_until_curfew": 210.0,
+            "override_until": null,
+            "device_count": 1,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "psn": {
+              "blocked": true,
+              "reason": "limit_reached_logout",
+              "child": "Alex",
+              "children": [
+                {
+                  "blocked": true,
+                  "reason": "limit_reached_logout",
+                  "today_limit_seconds": 7200,
+                  "used_today_seconds": 7200,
+                  "remaining_seconds": 0,
+                  "on_limit_reached": "FORCE_LOGOUT",
+                  "window_start_minutes": null,
+                  "window_end_minutes": null,
+                  "inside_window": null,
+                  "display_name": "Alex"
+                }
+              ],
+              "today_limit_seconds": 7200,
+              "used_today_seconds": 7200,
+              "remaining_seconds": 0,
+              "on_limit_reached": "FORCE_LOGOUT",
+              "window_start_minutes": null,
+              "window_end_minutes": null,
+              "inside_window": null,
+              "configured": true,
+              "fetched_at": "2026-07-21T17:58:00-04:00",
+              "error": null
+            }
+          },
+          {
+            "key": "switch",
+            "name": "Switch de Sam",
+            "curfew": "21:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-22T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "blocked": false,
+            "minutes_until_curfew": 210.0,
+            "override_until": null,
+            "device_count": 1,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "nintendo": {
+              "blocked": false,
+              "reason": "within_limit",
+              "device": "Switch de Sam",
+              "devices": [
+                {
+                  "blocked": false,
+                  "reason": "within_limit",
+                  "today_limit_seconds": 3600,
+                  "used_today_seconds": 1500,
+                  "remaining_seconds": 2100,
+                  "on_limit_reached": "FORCE_SUSPEND",
+                  "window_start_minutes": null,
+                  "window_end_minutes": null,
+                  "inside_window": null,
+                  "name": "Switch de Sam"
+                }
+              ],
+              "today_limit_seconds": 3600,
+              "used_today_seconds": 1500,
+              "remaining_seconds": 2100,
+              "on_limit_reached": "FORCE_SUSPEND",
+              "window_start_minutes": null,
+              "window_end_minutes": null,
+              "inside_window": null,
+              "configured": true,
+              "fetched_at": "2026-07-21T17:58:00-04:00",
+              "error": null
+            }
+          },
+          {
+            "key": "xbox",
+            "name": "Xbox du sous-sol",
+            "curfew": "21:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-22T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "blocked": false,
+            "minutes_until_curfew": 210.0,
+            "override_until": null,
+            "device_count": 1,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "xbox": {
+              "configured": false,
+              "fetched_at": null,
+              "error": null,
+              "blocked": null,
+              "reason": "no_credentials",
+              "child": null,
+              "children": []
+            }
+          },
+          {
+            "key": "chambre_tv",
+            "name": "Télé de la chambre",
+            "curfew": "21:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-22T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "blocked": false,
+            "minutes_until_curfew": 210.0,
+            "override_until": null,
+            "device_count": 0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null
+          }
+        ],
+        "recently_discovered": [
+          {
+            "mac": "02:00:00:00:00:07",
+            "name": "appareil-inconnu",
+            "ip": "192.0.2.16",
+            "category": "unknown",
+            "manufacturer": "Unknown",
+            "first_seen": "2026-07-17T20:33:00",
+            "last_seen": "2026-07-21T18:00:00.250000",
+            "online": true,
+            "auto_assigned": false,
+            "fw_groups": [],
+            "fw_exempt_group": null
+          }
+        ],
+        "build": {
+          "git_sha": null,
+          "src_sha256": {
+            "screen_time": null,
+            "holds": null,
+            "budgets": null
+          },
+          "tree": "",
+          "loaded_at": null
+        }
+      }
+    },
+    "coverage_consoles": {
+      "method": "GET",
+      "path": "/screen/coverage",
+      "setup": {
+        "home": "consoles"
+      },
+      "status": 200,
+      "reply": {
+        "timestamp": "2026-07-21T18:00:00.250000",
+        "devices": [
+          {
+            "mac": "02:00:00:00:00:01",
+            "name": "Téléphone d'Alex",
+            "enforcement_class": "hard-pause",
+            "last_verified_block": false,
+            "known_bypasses": [],
+            "owner": "Alex"
+          },
+          {
+            "mac": "02:00:00:00:00:02",
+            "name": "Tablette de Sam",
+            "enforcement_class": "hard-pause",
+            "last_verified_block": false,
+            "known_bypasses": [],
+            "owner": "Sam"
+          },
+          {
+            "mac": "02:00:00:00:00:06",
+            "name": "Ordi de la famille",
+            "enforcement_class": "hard-pause",
+            "last_verified_block": false,
+            "known_bypasses": [],
+            "shared_key": "ordi_famille"
+          },
+          {
+            "mac": "02:00:00:00:00:04",
+            "name": "PS5 du salon",
+            "enforcement_class": "hard-pause",
+            "last_verified_block": false,
+            "known_bypasses": [],
+            "screen_key": "ps5"
+          },
+          {
+            "mac": "02:00:00:00:00:05",
+            "name": "Switch de Sam",
+            "enforcement_class": "hard-pause",
+            "last_verified_block": null,
+            "known_bypasses": [],
+            "screen_key": "switch"
+          },
+          {
+            "mac": "02:00:00:00:00:03",
+            "name": "Xbox du sous-sol",
+            "enforcement_class": "hard-pause",
+            "last_verified_block": false,
+            "known_bypasses": [],
+            "screen_key": "xbox"
+          }
+        ],
+        "summary": {
+          "hard-pause": 6,
+          "services-dns": 0,
+          "presence-only": 0
+        },
+        "global_caveats": [
+          "Cellular / 5G / hotspot is invisible to a network box (cellular-invisible) — Apple Screen Time on the device is the only fix.",
+          "Enforcement runs on this Mac; if it is powered off or asleep, all curfews stop. The liveness heartbeat is the tell."
+        ]
       }
     }
   }

@@ -12,15 +12,15 @@
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BROKEN, startTestEngine } from '../testEngine';
-import type { DeviceCoverage, HoldFields } from '../types';
+import type { ConsolePlaytime, DeviceCoverage, HoldFields, StatusResponse } from '../types';
 import { confirmation, CoverageBadges, coverageText } from '../components/CoverageBadges';
 import { failureLine } from '../components/ErrorBanner';
 import { holdLine, type Held } from '../components/HoldBadge';
 import { ApiError } from '../api';
 import { ErrorBanner } from '../components/ErrorBanner';
-import { deviceTone, Devices, playtimeText } from './Device';
+import { deviceTone, Devices, playtimeLine } from './Device';
 
 const engine = startTestEngine();
 
@@ -79,7 +79,7 @@ describe('coverage (pure)', () => {
   const refuted = device({ last_verified_block: false });
 
   it('says how firmly the network closes a device', () => {
-    expect(coverageText('hard-pause')).toBe('Coupe tout internet');
+    expect(coverageText('hard-pause')).toBe('Coupe son accès à internet par la maison');
     expect(coverageText('services-dns')).toBe('Coupe certains services');
     expect(coverageText('presence-only')).toBe('Suivi seulement, aucun blocage');
     expect(coverageText('new-class')).toBe('new-class');
@@ -94,7 +94,8 @@ describe('coverage (pure)', () => {
   it('confirms nothing where the network cannot block, or where nothing is blocked', () => {
     expect(confirmation([device({ enforcement_class: 'presence-only' })])).toBeNull();
     render(<CoverageBadges devices={[device(), device()]} blocked={false} />);
-    expect(screen.getByText('Coupe tout internet')).toBeTruthy(); // one badge per class
+    // One badge per class.
+    expect(screen.getByText('Coupe son accès à internet par la maison')).toBeTruthy();
     expect(screen.queryByText('blocage confirmé')).toBeNull();
   });
 });
@@ -117,7 +118,7 @@ describe('failureLine (pure)', () => {
   });
 });
 
-describe('deviceTone / playtimeText (pure)', () => {
+describe('deviceTone / playtimeLine (pure)', () => {
   it('device tone: blocked → bad, slow lane → warn, else ok', () => {
     const slow = { mbit: 5, expires_at: '2026-07-17T21:45:00' };
     expect(deviceTone(true, slow)).toBe('bad');
@@ -126,20 +127,27 @@ describe('deviceTone / playtimeText (pure)', () => {
   });
 
   it("the console maker's own playtime", () => {
+    const line = (row: ConsolePlaytime) => playtimeLine('PlayStation', row);
     const left = { remaining_seconds: 9000, today_limit_seconds: 14400 };
-    expect(playtimeText('PlayStation', { blocked: false, reason: 'within_limit', ...left })).toBe(
-      'PlayStation · 2 h 30 restantes',
+    const locked = { blocked: true, reason: 'outside_window' };
+    const unread = { text: 'PlayStation · lecture impossible', locked: false };
+
+    expect(line({ blocked: false, reason: 'within_limit', ...left })).toEqual({
+      text: 'PlayStation · 2 h 30 restantes',
+      locked: false,
+    });
+    expect(line({ blocked: false, reason: 'unrestricted' }).text).toBe('PlayStation · ouvert');
+    expect(line(locked)).toEqual({ text: 'PlayStation · bloqué · hors des heures', locked: true });
+    expect(line({ blocked: null, reason: 'no_credentials', configured: false })).toEqual({
+      text: 'PlayStation · pas connecté',
+      locked: false,
+    });
+    expect(line({ blocked: null, reason: 'multiple_children', configured: true }).text).toBe(
+      'PlayStation · plusieurs enfants',
     );
-    expect(playtimeText('Nintendo', { blocked: true, reason: 'outside_window' })).toBe(
-      'Nintendo · bloqué · hors des heures',
-    );
-    expect(playtimeText('Xbox', { blocked: null, reason: 'read_failed' })).toBe(
-      'Xbox · lecture impossible',
-    );
-    expect(playtimeText('Xbox', { blocked: false, reason: 'x', configured: false })).toBe(
-      'Xbox · pas connecté',
-    );
-    expect(playtimeText('Xbox', { blocked: false, reason: 'unrestricted' })).toBe('Xbox · ouvert');
+    // A read that failed: nothing yet, or the values from before.
+    expect(line({ blocked: null, reason: 'read_failed', configured: false, error: 'x' })).toEqual(unread);
+    expect(line({ ...locked, ...left, configured: true, error: 'x' })).toEqual(unread);
   });
 });
 
@@ -150,8 +158,42 @@ describe('rendering from status + coverage', () => {
     expect(row('shared').textContent).toContain('Ordi de la famille');
     // Kids' devices (coverage rows with an owner) — badges only.
     const phone = screen.getByTestId('kid-device-02:00:00:00:00:01');
-    expect(phone.textContent).toBe("Téléphone d'AlexCoupe tout internet");
+    expect(phone.textContent).toBe("Téléphone d'AlexCoupe son accès à internet par la maison");
     expect(screen.getByTestId('kid-device-02:00:00:00:00:02').textContent).toContain('Tablette de Sam');
+    expect(
+      screen.getByText("Les données cellulaires d'un téléphone ne sont pas coupées."),
+    ).toBeTruthy();
+  });
+
+  it('the buttons of a device stand in a group with its name', async () => {
+    await renderDevices();
+    const names = (device: string) =>
+      within(screen.getByRole('group', { name: device }))
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    expect(names('Télé du salon')).toEqual(['Bloquer', "Jusqu'à…", 'Ralentir']);
+    expect(names('Console du sous-sol')).toEqual(['Débloquer', "Jusqu'à…", 'Ralentir']);
+    expect(names('Ordi de la famille')).toEqual(['Bloquer', "Jusqu'à…", 'Ralentir']);
+  });
+
+  it('a screen without a known device says so, and offers nothing that the engine refuses', async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      const reply = await real(path, init);
+      if (path !== '/screen/status') return reply;
+      const status = (await reply.json()) as StatusResponse;
+      const screens = status.screens.map((s) => ({ ...s, device_count: 0 }));
+      return new Response(JSON.stringify({ ...status, screens }));
+    });
+    await renderDevices();
+    expect(row('salon_tv').textContent).toContain('Aucun appareil connu pour cet écran');
+    expect(within(row('salon_tv')).queryAllByRole('button')).toEqual([]);
+    // It was blocked before, so a parent can still open it.
+    expect(within(row('console')).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Débloquer',
+      "Jusqu'à…",
+    ]);
+    expect(row('shared').textContent).not.toContain('Aucun appareil');
   });
 
   it('the blocked console says by whom, until when, and what is confirmed', async () => {
@@ -188,6 +230,18 @@ describe('keep open until a clock time', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(engine.actions).toEqual([['POST', '/screen/override', { target, until: '23:30' }]]);
   });
+
+  it('sends the hour that a parent types', async () => {
+    await renderDevices();
+    tap('salon_tv', "Jusqu'à…");
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Ou choisir une heure'), { target: { value: '22:15' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Garder ouvert' }));
+    await waitFor(() => expect(row('salon_tv').textContent).toContain("Débloqué jusqu'à 22 h 15"));
+    expect(engine.actions).toEqual([
+      ['POST', '/screen/override', { target: 'salon_tv', until: '22:15' }],
+    ]);
+  });
 });
 
 describe('block / unblock', () => {
@@ -202,6 +256,7 @@ describe('block / unblock', () => {
     expect(row(target).textContent).toContain(
       `Bloqué par un parent · depuis 20 h 45 · jusqu'à demain ${opening}`,
     );
+    expect(row(target).textContent).toContain('pas encore confirmé');
     expect(within(row(target)).getByRole('button', { name: 'Débloquer' })).toBeTruthy();
   });
 
@@ -211,6 +266,19 @@ describe('block / unblock', () => {
     await waitFor(() => expect(row('console').dataset['tone']).toBe('ok'));
     expect(engine.actions).toEqual([['POST', '/screen/unblock', { target: 'console' }]]);
     expect(row('console').textContent).not.toContain('Bloqué par un parent');
+  });
+
+  it('one tap at a time: no button works before the engine has answered', async () => {
+    await renderDevices();
+    let answers = () => {};
+    engine.gate = new Promise((resolve) => {
+      answers = resolve;
+    });
+    tap('salon_tv', 'Bloquer');
+    for (const b of screen.getAllByRole<HTMLButtonElement>('button')) expect(b.disabled).toBe(true);
+    answers();
+    await waitFor(() => expect(row('salon_tv').dataset['tone']).toBe('bad'));
+    expect(engine.actions).toHaveLength(1);
   });
 });
 
@@ -241,6 +309,20 @@ describe('slow lane', () => {
       ['POST', '/screen/slowlane', { target, mbit: 5, duration_minutes: 60 }],
       ['DELETE', `/screen/slowlane/${target}`],
     ]);
+  });
+
+  it.each([
+    ['1 Mbit/s', '30 min', { mbit: 1, duration_minutes: 30 }],
+    ['10 Mbit/s', '2 h', { mbit: 10, duration_minutes: 120 }],
+  ])('sends the speed and the duration of the buttons: %s, %s', async (speed, duration, sent) => {
+    await renderDevices();
+    tap('salon_tv', 'Ralentir');
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('radio', { name: speed }));
+    fireEvent.click(dialog.getByRole('radio', { name: duration }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Ralentir' }));
+    await waitFor(() => expect(row('salon_tv').textContent).toContain(`Ralenti à ${speed}`));
+    expect(engine.actions).toEqual([['POST', '/screen/slowlane', { target: 'salon_tv', ...sent }]]);
   });
 });
 

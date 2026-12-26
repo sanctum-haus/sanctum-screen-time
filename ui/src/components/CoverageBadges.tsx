@@ -1,6 +1,7 @@
 /*
  * CoverageBadges — how firmly the network can close a device, and whether the
- * firewall confirmed the block: «Coupe tout internet» «blocage confirmé».
+ * firewall confirmed the block: «Coupe son accès à internet par la maison»
+ * «blocage confirmé». It never sees a phone's mobile data.
  * Colors are STATUS, never decoration: confirmed --ok, all else --unknown.
  */
 

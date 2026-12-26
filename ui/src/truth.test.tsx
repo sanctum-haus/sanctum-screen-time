@@ -5,7 +5,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
-import { POLL_MS, useTruth } from './truth';
+import { dismissLostRefusal, POLL_MS, useLostRefusal, useTruth } from './truth';
 
 /** Answers that the test gives by hand, in any order. */
 interface Pending {
@@ -28,6 +28,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  dismissLostRefusal();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -92,6 +93,18 @@ describe('what it shows', () => {
     expect(result.current.loadError).toBeNull();
   });
 
+  it('shows what comes later than the next poll, an answer and a failure', async () => {
+    const { result } = await opened();
+    await wait(POLL_MS);
+    await wait(POLL_MS);
+    await settle(() => asked[1]!.resolve('slow'));
+    expect(result.current.truth).toBe('slow');
+
+    await wait(POLL_MS);
+    await settle(() => asked[2]!.reject(REFUSED));
+    expect(result.current).toMatchObject({ truth: 'slow', loadError: REFUSED });
+  });
+
   it('keeps the last truth after a failed fetch, and says that it failed', async () => {
     const { result } = await opened();
     await wait(POLL_MS);
@@ -104,18 +117,18 @@ describe('what it shows', () => {
   });
 });
 
-describe('an action', () => {
-  /** Starts an action that the test answers by hand. */
-  async function tap(result: { current: ReturnType<typeof useTruth<string>> }) {
-    let reply!: Pending;
-    const call = () => new Promise<string>((resolve, reject) => (reply = { resolve, reject }));
-    let answered: Promise<string | null> | undefined;
-    await settle(() => {
-      answered = result.current.act(call, (truth) => `${truth}, expected`);
-    });
-    return { reply, answered: answered! };
-  }
+/** Starts an action that the test answers by hand. */
+async function tap(result: { current: ReturnType<typeof useTruth<string>> }) {
+  let reply!: Pending;
+  const call = () => new Promise<string>((resolve, reject) => (reply = { resolve, reject }));
+  let answered: Promise<string | null> | undefined;
+  await settle(() => {
+    answered = result.current.act(call, (truth) => `${truth}, expected`);
+  });
+  return { reply, answered: answered! };
+}
 
+describe('an action', () => {
   it('shows the expected result, then the truth, and returns the reply', async () => {
     const { result } = await opened();
     const { reply, answered } = await tap(result);
@@ -164,5 +177,34 @@ describe('an action', () => {
     await settle(() => asked[1]!.resolve('same'));
     await tap(result);
     expect(result.current.actionError).toBeNull();
+  });
+});
+
+describe('a refusal that comes after the parent left the screen', () => {
+  it('is kept for the next screen, until the next action', async () => {
+    const lost = renderHook(() => useLostRefusal());
+    const { result, unmount } = await opened();
+    const { reply } = await tap(result);
+    unmount();
+    expect(lost.result.current).toBeNull();
+    await settle(() => reply.reject(REFUSED));
+    expect(lost.result.current).toBe(REFUSED);
+    expect(asked).toHaveLength(1); // nobody looks at the old screen any more
+
+    const next = renderHook(() => useTruth(load));
+    await settle(() => asked[1]!.resolve('first'));
+    expect(lost.result.current).toBe(REFUSED);
+    await tap(next.result);
+    expect(lost.result.current).toBeNull();
+  });
+
+  it('is not kept twice: a screen that is still there shows it itself', async () => {
+    const lost = renderHook(() => useLostRefusal());
+    const { result } = renderHook(() => useTruth(load), { reactStrictMode: true });
+    await settle(() => asked.forEach((pending) => pending.resolve('first')));
+    const { reply } = await tap(result);
+    await settle(() => reply.reject(REFUSED));
+    expect(result.current.actionError).toBe(REFUSED);
+    expect(lost.result.current).toBeNull();
   });
 });

@@ -8,6 +8,7 @@
  *  - a child with no named days still marks fin de semaine
  *  - unset layer reads «Pas défini»
  *  - the engine's "study" type marks Études, including «Activé jusqu'au»
+ *  - hours in force that no row shows stand below the name
  *  - edit posts {layer, curfew, wake} to /screen/schedule/{target}
  *  - both times REQUIRED before save
  *  - honesty: 502 → red ErrorBanner, sheet stays open, values unchanged
@@ -18,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api';
 import { BROKEN, startTestEngine } from '../testEngine';
 import type { MemberSchedule, ScheduleResponse } from '../types';
-import { layerLine, layerNote, Schedule } from './Schedule';
+import { effectiveLine, layerLine, layerNote, Schedule } from './Schedule';
 
 const engine = startTestEngine();
 afterEach(() => vi.restoreAllMocks());
@@ -52,6 +53,23 @@ describe('layerLine (pure)', () => {
     expect(layerLine(sam, 'study_mode')).toBe('Pas défini');
     expect(layerNote(sam, 'weekend')).toContain("n'est pas défini");
     expect(layerNote(alex, 'friday')).toBeNull();
+  });
+});
+
+describe('effectiveLine (pure)', () => {
+  it('names the hours in force only when no row shows them', async () => {
+    const sam = (await week()).schedules['Sam']!;
+    const line = (change: Partial<MemberSchedule>) => effectiveLine({ ...sam, ...change });
+    expect(line({})).toBeNull();
+    // The engine has hours of its own for a layer without any.
+    const study = { schedule_type: 'study', study_mode: { enabled: true } };
+    expect(line({ ...study, effective_curfew: '20:00', effective_wake: '07:00' })).toBe(
+      'En ce moment : couvre-feu 20 h 00 · réveil 7 h 00',
+    );
+    expect(line({ schedule_type: 'legacy' })).toBe(
+      'En ce moment : couvre-feu 21 h 00 · réveil 7 h 00',
+    );
+    expect(line({ effective_curfew: null })).toBe("Pas de couvre-feu aujourd'hui");
   });
 });
 
@@ -106,6 +124,24 @@ describe('standing week', () => {
     expect(study.textContent).not.toContain('En vigueur');
     expect(screen.getByTestId('layer-Sam-weekend').textContent).toContain('En vigueur');
   });
+
+  it('the last study night holds until noon, so its date has not passed in the morning', async () => {
+    withSam({
+      schedule_type: 'study',
+      study_mode: { enabled: true, until: '2026-07-16' },
+      effective_curfew: '20:00',
+    });
+    await renderSchedule();
+    const study = screen.getByTestId('layer-Sam-study_mode');
+    expect(study.textContent).toContain('En vigueur');
+    expect(study.textContent).toContain("Activé jusqu'au 16 juillet");
+    expect(study.textContent).not.toContain('La date est passée.');
+    // Its row has no hours, so the card names those of the engine.
+    expect(screen.getByTestId('schedule-Sam').textContent).toContain(
+      'En ce moment : couvre-feu 20 h 00 · réveil 7 h 00',
+    );
+    expect(screen.getByTestId('schedule-Alex').textContent).not.toContain('En ce moment');
+  });
 });
 
 describe('layer edit (POST /screen/schedule/{target})', () => {
@@ -121,15 +157,31 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     expect((wake as HTMLInputElement).value).toBe('07:00');
 
     fireEvent.change(curfew, { target: { value: '21:00' } });
+    fireEvent.change(wake, { target: { value: '06:30' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(engine.actions).toEqual([
-      ['POST', '/screen/schedule/Alex', { layer: 'weekday', curfew: '21:00', wake: '07:00' }],
+      ['POST', '/screen/schedule/Alex', { layer: 'weekday', curfew: '21:00', wake: '06:30' }],
     ]);
     expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
-      'Couvre-feu 21 h 00 · réveil 7 h 00',
+      'Couvre-feu 21 h 00 · réveil 6 h 30',
     );
+  });
+
+  it('opens no other row before the engine has answered: its answer would close it', async () => {
+    await renderSchedule();
+    let answers = () => {};
+    engine.gate = new Promise((resolve) => {
+      answers = resolve;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier, Alex, Semaine' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    const other = screen.getByRole<HTMLButtonElement>('button', { name: 'Modifier, Sam, Semaine' });
+    expect(other.disabled).toBe(true);
+    answers();
+    await waitFor(() => expect(other.disabled).toBe(false));
   });
 
   it('posts a Friday layer and keeps that row in effect', async () => {
@@ -181,6 +233,9 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     expect(banner.className).toBe('error-banner');
     expect(banner.textContent).toContain(BROKEN);
     // The sheet stays open with the reason; the read view still shows engine truth.
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Enregistrer' });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(document.contains(dialog)).toBe(true);
     expect(dialog.contains(banner)).toBe(true);
     expect(screen.getByTestId('layer-Alex-weekday').textContent).toContain(
       'Couvre-feu 20 h 30 · réveil 7 h 00',

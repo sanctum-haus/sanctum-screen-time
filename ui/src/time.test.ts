@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLocale } from './i18n';
-import { formatDayTime, formatMoment } from './time';
+import { formatDayTime, formatMoment, isoLocal, nextAt } from './time';
 
 const NOW = new Date('2026-07-17T20:45:00');
 
@@ -30,5 +30,15 @@ describe('formatDayTime / formatMoment', () => {
   it('speaks English too', () => {
     setLocale('en');
     expect(formatDayTime('2026-07-16T18:02:00', NOW)).toMatch(/^yesterday 6:02/);
+  });
+});
+
+describe('nextAt', () => {
+  it('is today while the hour is ahead, and tomorrow after it', () => {
+    const next = (hm: string, now = NOW) => isoLocal(nextAt(hm, now));
+    expect(next('22:00')).toBe('2026-07-17T22:00:00');
+    expect(next('07:00')).toBe('2026-07-18T07:00:00');
+    expect(next('20:45')).toBe('2026-07-18T20:45:00');
+    expect(next('00:30', new Date('2026-07-31T23:00:00'))).toBe('2026-08-01T00:30:00');
   });
 });

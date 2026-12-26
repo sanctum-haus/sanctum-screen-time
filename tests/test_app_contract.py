@@ -39,6 +39,9 @@ WRITE = os.environ.get("SCREEN_CONTRACT_WRITE") == "1"
 # timestamps have one, so a reader that cannot take it fails here.
 NOW = datetime(2026, 7, 17, 20, 45, 0, 250000)
 PARENT = {"Authorization": "Bearer sample"}
+OLD_KEY = {"Authorization": "Bearer old", "X-Forwarded-For": "192.0.2.20"}
+MAC_BROWSER = {"User-Agent": "Mozilla/5.0"}  # a browser on the Mac itself needs no key
+CALLERS = {"parent": PARENT, "old_key": OLD_KEY, "mac_browser": MAC_BROWSER}
 
 ALEX_PHONE = "02:00:00:00:00:01"
 SAM_TABLET = "02:00:00:00:00:02"
@@ -107,7 +110,7 @@ HOME = {
         "console": {
             "name": "Console du sous-sol",
             "schedule": {
-                "weekday": {"curfew": "20:00", "wake": "15:00"},
+                "weekday": {"curfew": "20:00", "wake": "07:00"},
                 "weekend": {"curfew": "21:30", "wake": "09:00"},
             },
             "macs": [CONSOLE_CABLE, CONSOLE_WIFI],
@@ -119,6 +122,28 @@ HOME = {
         "streaming": ["netflix", "youtube"],
     },
 }
+
+# The same family in a home with consoles whose makers count the time too. The
+# engine reads their numbers from Sony, Nintendo and Microsoft every few
+# minutes. Here the 3 readers have read once: a console whose time is used up,
+# one with time left, and one that nobody connected. The TV has no known device.
+CONSOLES = {
+    **HOME,
+    "screens": {
+        key: {"name": name, "macs": macs, "schedule": {"weekday": {"curfew": "21:30", "wake": "07:00"}}}
+        for key, name, macs in (
+            ("ps5", "PS5 du salon", [CONSOLE_CABLE]),
+            ("switch", "Switch de Sam", [CONSOLE_WIFI]),
+            ("xbox", "Xbox du sous-sol", [TV]),
+            ("chambre_tv", "Télé de la chambre", []),
+        )
+    },
+}
+
+# Monday and Tuesday are days off. On Tuesday evening, school is tomorrow.
+HOLIDAYS = {"holidays": [
+    {"name": "Congé pédagogique", "start": "2026-07-20", "end": "2026-07-21"},
+]}
 
 # What the children did today: (device, service, first minute, minutes).
 # Sam still plays at 20:45. The names of the services are the engine's own.
@@ -223,6 +248,7 @@ class Recording:
 
     def __init__(self, st, client, clock, box):
         self.st, self.client, self.clock, self.box = st, client, clock, box
+        self.home = None
         self.exchanges = {}
 
     async def _send(self, method, path, body, headers):
@@ -242,20 +268,30 @@ class Recording:
         await self.st._reap_expired_holds(None)
         await self.st._enforce_curfews(None)
 
+    def move(self, home, config):
+        """Another home from here on. Its name stands in `setup`."""
+        self.home = home
+        self.st.DEVICES_PATH.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
+        self.st._load_config()
+
     async def ask(self, name, method, path, body=None, *, status=200,
-                  refuses=(), slow_lane=True, clock=None):
+                  refuses=(), slow_lane=True, clock=None, caller="parent"):
         """One question of the app. `setup` in the file says what was special."""
         setup = {}
-        if clock is not None:
-            setup["clock"] = clock
-            await self.engine_round(clock)
+        if self.home is not None:
+            setup["home"] = self.home
+        if caller != "parent":
+            setup["caller"] = caller
         if refuses:
             setup["refuses"] = list(refuses)
         if not slow_lane:
             setup["slow_lane"] = False
         self.box.refuses, self.box.slow_lane = set(refuses), slow_lane
+        if clock is not None:
+            setup["clock"] = clock
+            await self.engine_round(clock)
         self.st._winddown_caps.update({"at": 0.0, "ready": None})
-        got, reply = await self._send(method, path, body, PARENT)
+        got, reply = await self._send(method, path, body, CALLERS[caller])
         self.box.refuses, self.box.slow_lane = set(), True
         assert got == status, (name, got, reply)
         if "snapshot_path" in reply:  # the folder is the test's own
@@ -358,8 +394,11 @@ async def _the_evening(r):
     await ask("status_shared_blocked", "GET", "/screen/status")
     await ask("unblock_shared", "POST", "/screen/unblock", {"target": "shared"})
 
-    # More time.
-    await ask("more_time_alex", "POST", "/screen/override", {"target": "Alex", "minutes": 15})
+    # More time. Before a curfew it counts from the curfew, and a second tap adds to the first.
+    await ask("more_time_alex", "POST", "/screen/override",
+              {"target": "Alex", "until": "2026-07-17T22:15:00"})
+    await ask("more_time_alex_again", "POST", "/screen/override",
+              {"target": "Alex", "until": "2026-07-17T22:45:00"})
     await ask("more_time_tv_until", "POST", "/screen/override",
               {"target": "salon_tv", "until": "23:30"})
     await ask("more_time_console", "POST", "/screen/override", {"target": "console", "minutes": 30})
@@ -399,6 +438,8 @@ async def _the_evening(r):
               status=400)
     await ask("more_time_too_far", "POST", "/screen/override",
               {"target": "Alex", "until": "08:00"}, status=400)
+    await ask("more_time_in_the_past", "POST", "/screen/override",
+              {"target": "Alex", "until": "2026-07-17T20:15:00"}, status=400)
     await ask("more_time_for_nobody", "POST", "/screen/override", {"target": "x", "minutes": 15},
               status=400)
     await ask("limits_of_nobody", "GET", "/screen/limits?member=x", status=404)
@@ -431,6 +472,9 @@ async def _the_evening(r):
 
     # Later: Sam's curfew came at 21:00, and with it the TV and the family computer.
     await ask("block_console_again", "POST", "/screen/block", {"target": "console"})
+    # The tablet does not obey, so the curfew counts and the tablet is open.
+    await ask("status_curfew_not_obeyed", "GET", "/screen/status",
+              clock="2026-07-17T21:00:30.250000", refuses=[SAM_TABLET])
     await ask("status_in_curfew", "GET", "/screen/status", clock="2026-07-17T21:10:00.250000")
     await ask("pause_in_curfew", "POST", "/screen/pause", {"who": "kids", "duration_minutes": 30})
     await ask("status_paused_in_curfew", "GET", "/screen/status")
@@ -440,10 +484,53 @@ async def _the_evening(r):
     # The engine opens the device in its next round, up to 30 seconds later.
     await ask("status_more_time_in_curfew", "GET", "/screen/status")
     await ask("status_open_in_curfew", "GET", "/screen/status", clock="2026-07-17T21:10:30.250000")
+    await ask("more_time_in_curfew_again", "POST", "/screen/override",
+              {"target": "Sam", "until": "2026-07-17T21:40:00"})
     # In a curfew, "unblock" holds for 3 minutes only. More time needs an override.
     await ask("unblock_in_curfew", "POST", "/screen/unblock", {"target": "salon_tv"})
     await ask("status_unblocked_in_curfew", "GET", "/screen/status")
     await ask("status_curfew_is_back", "GET", "/screen/status", clock="2026-07-17T21:14:00.250000")
+
+    # A phone with an old key. After 5 wrong tries the engine stops to look for 5 minutes.
+    await ask("old_key", "GET", "/screen/status", status=401, caller="old_key")
+    for _ in range(4):
+        await r.before(r.clock.moment.isoformat(), "GET", "/screen/coverage", None,
+                       status=401, headers=OLD_KEY)
+    await ask("old_key_too_often", "GET", "/screen/status", status=429, caller="old_key")
+
+    # A browser on the Mac itself can look, and it needs the parents' unlock to change something.
+    r.st._PARENT_UNLOCK_POLICY.write_text('{"enabled": true}')
+    await ask("look_without_unlock", "GET", "/screen/homework/status", caller="mac_browser")
+    await ask("pause_without_unlock", "POST", "/screen/pause",
+              {"who": "kids", "duration_minutes": 60}, status=403, caller="mac_browser")
+    r.st._PARENT_UNLOCK_POLICY.unlink()
+
+    # 2 evenings of the days off: the hours of a holiday, then those before a school day.
+    await ask("schedule_day_off", "GET", "/screen/schedule", clock="2026-07-20T18:00:00.250000")
+    await ask("schedule_last_day_off", "GET", "/screen/schedule",
+              clock="2026-07-21T18:00:00.250000")
+
+    r.move("consoles", CONSOLES)
+    await ask("status_consoles", "GET", "/screen/status")
+    await ask("coverage_consoles", "GET", "/screen/coverage")
+
+
+def _consoles_read(st):
+    """What the engine keeps after it asked Sony and Nintendo. Nobody connected the Xbox."""
+    read = {"configured": True, "fetched_at": "2026-07-21T17:58:00-04:00", "error": None}
+    sony = st.psn_family.assess(
+        today_limit_seconds=7200, used_today_seconds=7200, on_limit_reached="FORCE_LOGOUT",
+        window_start_minutes=None, window_end_minutes=None, now_minutes=18 * 60)
+    nintendo = st.nintendo_parental.assess(
+        limit_minutes=60, used_minutes=25, remaining_minutes=35, forced_termination=True,
+        bedtime_start_minutes=None, bedtime_end_minutes=None, now_minutes=18 * 60)
+    return {
+        st.psn_family: {
+            **st.psn_family.summarize([{**sony, "display_name": "Alex"}], None), **read},
+        st.nintendo_parental: {
+            **st.nintendo_parental.summarize([{**nintendo, "name": "Switch de Sam"}], None), **read},
+        st.xbox_family: st.xbox_family._empty("no_credentials"),
+    }
 
 
 @pytest.fixture
@@ -467,6 +554,8 @@ def engine(patched_module, monkeypatch, tmp_path):
         "_notify_parents": nothing, "_sonos_warning": nothing, "_start_loop": nothing,
         "_arp_mac_set": set,
         "YAML_CHANGE_LOG": tmp_path / "devices-yaml-changes.jsonl",
+        "_PARENT_UNLOCK_POLICY": tmp_path / "parent-unlock-policy.json",
+        "_PARENT_UNLOCK_STATE": tmp_path / "parent-unlock-state.json",
         "_winddown_caps": {"at": 0.0, "ready": None},
         # The real stamp names a folder and a commit of this computer.
         "BUILD": {"git_sha": None,
@@ -476,6 +565,10 @@ def engine(patched_module, monkeypatch, tmp_path):
         monkeypatch.setattr(st, name, stand_in)
     st.DEVICES_PATH.write_text(yaml.safe_dump(HOME, sort_keys=False, allow_unicode=True))
     st._load_config()
+    st.HOLIDAYS_PATH.write_text(yaml.safe_dump(HOLIDAYS, allow_unicode=True))
+    st._load_holidays()
+    for reader, state in _consoles_read(st).items():
+        monkeypatch.setattr(reader, "_cache", state)
     _seed_usage(st.DB_PATH)
     return st, clock, box
 

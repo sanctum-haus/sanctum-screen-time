@@ -52,13 +52,15 @@ describe('budgetTone / budgetLine (pure)', () => {
 
   it('says what is left, and when it only counts', () => {
     expect(budgetTone(budget)).toBe('ok');
-    expect(budgetLine(budget)).toBe("Il reste 36 min aujourd'hui");
-    expect(budgetLine({ ...budget, armed: false })).toBe("Il reste 36 min aujourd'hui · compté, pas appliqué");
+    expect(budgetLine(budget)).toBe('Budget : il reste 36 min');
+    expect(budgetLine({ ...budget, armed: false })).toBe(
+      'Budget : il reste 36 min · compté, pas appliqué',
+    );
     expect(budgetTone({ ...budget, used_minutes: 96, remaining_minutes: 24 })).toBe('warn');
 
     const spent = { ...budget, used_minutes: 130, remaining_minutes: 0 };
     expect(budgetTone(spent)).toBe('bad');
-    expect(budgetLine(spent)).toBe("Plus de temps d'écran aujourd'hui");
+    expect(budgetLine(spent)).toBe("Budget d'écran épuisé");
   });
 });
 
@@ -79,7 +81,7 @@ describe('per-kid cards', () => {
 
   it('budget view: bar for Alex, honest absence for Sam', async () => {
     await renderActivity();
-    expect(card('Alex').textContent).toContain("Il reste 36 min aujourd'hui · compté, pas appliqué");
+    expect(card('Alex').textContent).toContain('Budget : il reste 36 min · compté, pas appliqué');
     expect(card('Sam').querySelector('.budget')).toBeNull();
     expect(card('Sam').textContent).toContain("Pas de budget d'écran pour cet enfant.");
   });

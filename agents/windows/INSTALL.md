@@ -34,12 +34,16 @@ Copy `sanctum-agent.exe` to the PC, e.g. `C:\Program Files\Sanctum\sanctum-agent
 
 ## 1. Parent: generate a pairing code
 
-In the Screen Time UI → **Settings → Devices → Pair a PC agent**, pick the
-device (`gaming_pc`) and generate a pairing code.
+On the Mac that runs the engine, ask for a code for the device (`gaming_pc`):
 
+```sh
+curl -s http://localhost:4077/screen/agent/pairing \
+  -H 'Content-Type: application/json' -d '{"device": "gaming_pc"}'
+```
+
+- The answer holds the `pairing_code` that you type on the PC.
 - The code is **single-use** and **expires in 10 minutes**.
-- Under the hood this is `POST /screen/agent/pairing` with the parent token;
-  the returned `pairing_code` is what you type on the PC.
+- From another computer the request also needs the parent token.
 
 ## 2. On the PC: enroll (writes agent.toml)
 
@@ -163,17 +167,19 @@ correct, not a typo.)
    `tasklist /FI "IMAGENAME eq sanctum-agent.exe"` → exactly one process,
    and `schtasks /Query /TN "SanctumAgent" /V | findstr /I "status"` →
    `Running`.
-2. On the Mac that runs the engine: `curl -s http://localhost:4077/screen/status | jq '..|.last_seen?'`
-   (or check the device row in the UI) — `last_seen` for `gaming_pc` must
-   move within ~60 s (the agent beats every cycle, even with 0 active
-   minutes).
-3. Activity smoke: use the PC (mouse/keyboard) for a couple of minutes →
-   the device's active minutes in the UI must increase. This proves the
-   agent sees the interactive session's input, not an empty session-0
-   queue.
-4. Optional enforcement smoke: set a 1-minute manual block for the PC's
-   target in the UI → the workstation should lock on the next poll
-   (≤ 60 s), then release after wake/expiry.
+2. On the Mac that runs the engine, look into the `usage.db` of its data
+   folder (`--config-dir`, or `~/.sanctum/screen-time`):
+   `sqlite3 usage.db "SELECT device, last_seen FROM agent_devices"`.
+   `last_seen` for `gaming_pc` must move within ~60 s (the agent beats every
+   cycle, even with 0 active minutes).
+3. Activity smoke: use the PC (mouse/keyboard) for a couple of minutes.
+   `sqlite3 usage.db "SELECT count(*) FROM category_activity WHERE source='agent'"`
+   must grow. This proves the agent sees the interactive session's input,
+   not an empty session-0 queue.
+4. Optional enforcement smoke: `POST /screen/block` with
+   `{"target": "<child or screen of this PC>", "minutes": 1}` → the
+   workstation should lock on the next poll (≤ 60 s), then release when the
+   minute is over. The block also stops the other devices of that target.
 
 ## 6. Process gating (Steam example)
 
@@ -186,9 +192,9 @@ process list. The engine's policy response includes:
 
 While a gate is active the agent terminates matching image names every
 poll (case-insensitive match on the executable name, e.g. `steam.exe`).
-Add or remove processes in the engine's device config (`devices.yaml` /
-UI); the agent picks the change up on its next 60 s poll — nothing to
-reinstall on the PC.
+Add or remove processes in the engine's device config (`devices.yaml`);
+the agent picks the change up on its next 60 s poll — nothing to reinstall
+on the PC.
 
 ## 7. Token rotation / re-enrollment
 

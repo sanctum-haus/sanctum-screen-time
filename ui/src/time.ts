@@ -29,6 +29,14 @@ export function parseLocalIso(iso: string): Date {
   return new Date(iso);
 }
 
+/** The next moment at which a clock shows "HH:MM". */
+export function nextAt(hm: string, now: Date): Date {
+  const [h = 0, m = 0] = hm.split(':').map(Number);
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+  return d;
+}
+
 /** «21 h 00» (fr-CA) / "9:00 p.m." (en-CA) from an engine ISO timestamp. */
 export function formatClock(iso: string): string {
   return new Intl.DateTimeFormat(intlLocale(), {

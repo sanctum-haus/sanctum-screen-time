@@ -52,7 +52,8 @@ describe('auditWhat', () => {
       'Blocage · Console du sous-sol',
       'Blocage · Ordi de la famille',
       'Déblocage · Ordi de la famille',
-      'Temps de plus · Alex · 15 min',
+      "Temps de plus · Alex · jusqu'à 22 h 15",
+      "Temps de plus · Alex · jusqu'à 22 h 45",
       "Temps de plus · Télé du salon · jusqu'à 23 h 30",
       'Temps de plus · Console du sous-sol · 30 min',
       "Temps de plus · Ordi de la famille · jusqu'à 23 h 30",
@@ -70,6 +71,7 @@ describe('auditWhat', () => {
       'Pause · Tous les enfants',
       'Temps de plus · Alex · 2 h 01',
       "Temps de plus · Alex · jusqu'à 8 h 00",
+      "Temps de plus · Alex · jusqu'à 20 h 15",
       'Temps de plus · x · 15 min',
       // Some devices did not obey.
       'Blocage · Télé du salon',
@@ -92,6 +94,18 @@ describe('auditWhat', () => {
     ['POST', '/screen/pause', '["Alex", "Sam"]', '{"duration_minutes": 5}', 'Pause · Alex, Sam · 5 min'],
   ])('%s %s', (method, path, target, summary, expected) => {
     expect(auditWhat({ ...BLOCK, method, path, target, summary }, names())).toBe(expected);
+  });
+
+  it('shows an hour that is none as it is: anybody in the home can write into the log', () => {
+    const schedule = { ...BLOCK, path: '/screen/schedule/Alex', target: 'Alex', status: 401 };
+    for (const [curfew, wake] of [['x', 'y'], ['24:00', '7:60'], ['2026-07-17T', '٢١:٠٠']]) {
+      const summary = JSON.stringify({ curfew, wake });
+      expect(auditWhat({ ...schedule, summary }, names())).toBe(
+        `Changement d'horaire · Alex · Couvre-feu ${curfew} · réveil ${wake}`,
+      );
+    }
+    const more = { ...BLOCK, path: '/screen/override', summary: '{"until": "1am"}' };
+    expect(auditWhat(more, names())).toBe("Temps de plus · Console du sous-sol · jusqu'à 1am");
   });
 
   it('shows a route that is new here, and never hides a row', () => {
@@ -118,7 +132,7 @@ describe('auditWhen', () => {
   it('says when and by whom', () => {
     expect(when({})).toBe("aujourd'hui 19 h 30 · un parent");
     expect(when({ ts: '2026-07-16T18:02:00' })).toBe('hier 18 h 02 · un parent');
-    expect(when({ actor: 'loopback' })).toBe("aujourd'hui 19 h 30 · le serveur");
+    expect(when({ actor: 'loopback' })).toBe("aujourd'hui 19 h 30 · depuis l'ordinateur du serveur");
     expect(when({ actor: 'kid:Sam' })).toBe("aujourd'hui 19 h 30 · Sam");
     expect(when({ actor: 'agent:pc-01' })).toBe("aujourd'hui 19 h 30 · pc-01");
     expect(when({ actor: 'unknown' })).toBe("aujourd'hui 19 h 30 · inconnu");

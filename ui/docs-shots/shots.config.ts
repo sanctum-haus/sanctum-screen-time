@@ -73,10 +73,11 @@ const COPY: Record<
     weekendEffective: string;
     videoUsed: RegExp;
     connectionChecked: RegExp;
-    pairingStaged: string;
+    noPairingCode: string;
     bonusUntil: RegExp;
     homeworkUntil: RegExp;
     pausedUntil: RegExp;
+    pausedThenCurfew: RegExp;
     resumeButton: string;
   }
 > = {
@@ -87,14 +88,15 @@ const COPY: Record<
     alexCountdown: /Couvre-feu dans 1 h 15/,
     consoleHold:
       /Bloqué par un parent · depuis 19\s*h\s*30 · jusqu'à demain 9\s*h\s*00/,
-    hardPause: 'Coupe tout internet',
+    hardPause: 'Coupe son accès à internet par la maison',
     weekendEffective: 'En vigueur',
     videoUsed: /49 min \/ 1 h 30/,
     connectionChecked: /vérifié à 20\s*h\s*45/,
-    pairingStaged: "En attente d'activation",
-    bonusUntil: /Temps bonus jusqu'à 21\s*h\s*15/,
+    noPairingCode: 'Pas de code sur cette adresse',
+    bonusUntil: /Temps bonus jusqu'à 22\s*h\s*30/,
     homeworkUntil: /Devoirs jusqu'à 22\s*h\s*45/,
     pausedUntil: /En pause jusqu'à 21\s*h\s*45/,
+    pausedThenCurfew: /En pause, puis couvre-feu jusqu'à 7\s*h\s*00/,
     resumeButton: 'Reprendre internet',
   },
   en: {
@@ -103,14 +105,15 @@ const COPY: Record<
     confirm: 'Pause now',
     alexCountdown: /Curfew in 1 hr 15 min/,
     consoleHold: /Blocked by a parent · since 7:30.* · until tomorrow 9:00/,
-    hardPause: 'Stops all internet',
+    hardPause: 'Cuts its internet at home',
     weekendEffective: 'Active now',
     videoUsed: /49 min \/ 1 hr 30 min/,
     connectionChecked: /checked at 8:45/,
-    pairingStaged: 'Waiting for activation',
-    bonusUntil: /Bonus time until 9:15/,
+    noPairingCode: 'No code at this address',
+    bonusUntil: /Bonus time until 10:30/,
     homeworkUntil: /Homework until 10:45/,
     pausedUntil: /Paused until 9:45/,
+    pausedThenCurfew: /Paused, then curfew until 7:00/,
     resumeButton: 'Resume the internet',
   },
 };
@@ -132,7 +135,7 @@ async function settleSettings(page: Page, locale: ShotLocale): Promise<void> {
   await expect(connection).toHaveAttribute('data-tone', 'ok');
   // Also proves the fixed page clock works: «vérifié à 20 h 45».
   await expect(connection).toContainText(COPY[locale].connectionChecked);
-  await expect(page.getByTestId('settings-pairing')).toContainText(COPY[locale].pairingStaged);
+  await expect(page.getByTestId('settings-pairing')).toContainText(COPY[locale].noPairingCode);
   await expect(page.getByTestId('settings-mirrors').locator('.mirror-row')).toHaveCount(4);
   await expect(page.getByTestId('settings-audit').locator('.audit-row').first()).toBeVisible();
 }
@@ -228,7 +231,8 @@ export const SHOTS: readonly ShotDef[] = [
   {
     name: 'more-time',
     tab: 0,
-    arm: (api) => post(api, '/screen/override', { target: 'Alex', minutes: 30 }),
+    // What «+30 min» sends: 30 minutes after the curfew of tonight.
+    arm: (api) => post(api, '/screen/override', { target: 'Alex', until: '2026-07-17T22:30:00' }),
     prepare: async (page, locale) => {
       await expect(page.getByTestId('kid-card-Alex')).toContainText(COPY[locale].bonusUntil);
       await expect(page.getByTestId('kid-card-Sam')).toBeVisible();
@@ -251,9 +255,9 @@ export const SHOTS: readonly ShotDef[] = [
       await post(api, '/screen/pause', { who: 'kids', duration_minutes: 60 });
     },
     prepare: async (page, locale) => {
-      for (const kid of ['Alex', 'Sam']) {
-        await expect(page.getByTestId(`kid-card-${kid}`)).toContainText(COPY[locale].pausedUntil);
-      }
+      await expect(page.getByTestId('kid-card-Alex')).toContainText(COPY[locale].pausedUntil);
+      // Sam's curfew begins before the pause ends.
+      await expect(page.getByTestId('kid-card-Sam')).toContainText(COPY[locale].pausedThenCurfew);
       await expect(page.getByRole('button', { name: COPY[locale].resumeButton })).toBeVisible();
     },
   },

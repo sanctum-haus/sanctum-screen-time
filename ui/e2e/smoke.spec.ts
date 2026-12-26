@@ -16,7 +16,8 @@
  *   6. prefers-reduced-motion honored (animation/transition durations
  *      collapse to zero);
  *   7. an error stays in view, and every sheet can be reached on a small
- *      phone, also when the parent holds it sideways.
+ *      phone, also when the parent holds it sideways;
+ *   8. the address of the pairing code signs a phone in.
  *
  * Error injection uses the demo server's own ?inject=… contract: route
  * interception rewrites the app's request, so the failure is a real answer
@@ -47,13 +48,15 @@ const FR = {
 
 const RE = {
   alexCountdown: /Couvre-feu dans 1 h 15/,
-  samWinddown: /Ralenti avant le dodo, couvre-feu à 21\s*h\s*00/,
+  samCurfew: /Bientôt le dodo.*Couvre-feu à 21\s*h\s*00/,
   consoleHold:
     /Bloqué par un parent · depuis 19\s*h\s*30 · jusqu'à demain 9\s*h\s*00/,
   scheduleAlexFriday: /Couvre-feu 22\s*h\s*00 · réveil 15\s*h\s*00/,
   auditPause: /Pause · Tous les enfants · 1 h\s*hier 18\s*h\s*02 · un parent/,
   pausedUntil2145: /En pause jusqu'à 21\s*h\s*45/,
-  pausedUntilAny: /En pause jusqu'à/,
+  // Sam's curfew begins at 21:00, before the pause ends.
+  pausedThenCurfew: /En pause, puis couvre-feu jusqu'à 7\s*h\s*00/,
+  pausedAny: /En pause/,
 };
 
 // ── Helpers ─────────────────────────────────────────────────────
@@ -130,14 +133,14 @@ test('Home renders the roster in fr-CA', async ({ page }) => {
   await expect(alex).toContainText(RE.alexCountdown);
   // Budget bar renders only when configured — Alex has one, Sam does not.
   await expect(alex.getByRole('progressbar', { name: "Budget d'écran" })).toBeVisible();
-  await expect(alex).toContainText("Il reste 36 min aujourd'hui · compté, pas appliqué");
+  await expect(alex).toContainText('Budget : il reste 36 min · compté, pas appliqué');
   for (const label of ['+15 min', '+30 min', 'Devoirs', 'Dodo maintenant']) {
     await expect(alex.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
 
   const sam = page.getByTestId('kid-card-Sam');
   await expect(sam).toHaveAttribute('data-tone', 'warn');
-  await expect(sam).toContainText(RE.samWinddown);
+  await expect(sam).toContainText(RE.samCurfew);
   await expect(sam.getByRole('progressbar')).toHaveCount(0);
 
   // THE pause button — present, full-width class, NOT armed while idle.
@@ -166,7 +169,7 @@ test('Devices renders holds and what the network can close', async ({ page }) =>
 
   const alexPhone = page.getByTestId('kid-device-02:00:00:00:00:01');
   await expect(alexPhone).toContainText("Téléphone d'Alex");
-  await expect(alexPhone).toContainText('Coupe tout internet');
+  await expect(alexPhone).toContainText('Coupe son accès à internet par la maison');
 });
 
 test('Schedule renders the standing week per member', async ({ page }) => {
@@ -205,7 +208,7 @@ test('Activity renders usage bars, budget and no-budget states', async ({ page }
   await expect(sam).toContainText("Pas de budget d'écran pour cet enfant.");
 });
 
-test('Settings renders connection, staged pairing, mirrors and audit', async ({ page }) => {
+test('Settings renders connection, pairing, mirrors and audit', async ({ page }) => {
   await gotoHome(page);
   await navTab(page, 'Réglages').click();
 
@@ -213,10 +216,10 @@ test('Settings renders connection, staged pairing, mirrors and audit', async ({ 
   await expect(connection).toHaveAttribute('data-tone', 'ok');
   await expect(connection).toContainText('Connecté au serveur');
 
-  // Loopback host ⇒ pairing waits: a phone cannot reach this address.
+  // Loopback host ⇒ no code: a phone cannot reach this address.
   const pairing = page.getByTestId('settings-pairing');
   await expect(pairing).toContainText('Accès téléphone');
-  await expect(pairing).toContainText("En attente d'activation");
+  await expect(pairing).toContainText('Pas de code sur cette adresse');
 
   const mirrors = page.getByTestId('settings-mirrors');
   await expect(mirrors.locator('.mirror-row')).toHaveCount(4);
@@ -257,9 +260,9 @@ test('pause flow: confirm → optimistic flip → engine 200 → truth → resum
     await expect(page.getByRole('dialog')).toBeHidden({ timeout: DEMO_SLOW_MS + 5000 });
     await expect(page.getByTestId('kid-card-Alex')).toHaveAttribute('data-tone', 'bad');
     await expect(page.getByTestId('kid-card-Sam')).toHaveAttribute('data-tone', 'bad');
-    // Pinned 20:45 + «Souper 1 h» = engine hold until 21:45, on BOTH cards.
+    // Pinned 20:45 + «Souper 1 h» = engine hold until 21:45, for both.
     await expect(page.getByTestId('kid-card-Alex')).toContainText(RE.pausedUntil2145);
-    await expect(page.getByTestId('kid-card-Sam')).toContainText(RE.pausedUntil2145);
+    await expect(page.getByTestId('kid-card-Sam')).toContainText(RE.pausedThenCurfew);
 
     // Engine-side truth, not just pixels.
     for (const child of await demoChildren(request)) {
@@ -302,7 +305,7 @@ test('honesty gate: injected 502 on pause → red banner, full revert, zero succ
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByTestId('kid-card-Alex')).toHaveAttribute('data-tone', 'ok');
   await expect(page.getByTestId('kid-card-Sam')).toHaveAttribute('data-tone', 'warn');
-  await expect(page.getByText(RE.pausedUntilAny)).toHaveCount(0);
+  await expect(page.locator('.kid-card').getByText(RE.pausedAny)).toHaveCount(0);
 
   // Injection never mutates: the engine state is untouched.
   for (const child of await demoChildren(request)) {
@@ -364,6 +367,7 @@ test('fr-CA is the default; the EN toggle flips the copy and persists', async ({
 
   // Persisted: a reload comes back in English.
   await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(navTab(page, 'Home')).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Pause the internet', exact: true }),
@@ -432,7 +436,17 @@ test('reduced motion: animation and transition durations collapse to zero', asyn
   expect(baseline.tabTransitionS).toBeCloseTo(0.18, 3);
 });
 
-// ── 7. Small phones ─────────────────────────────────────────────
+// ── 7. Pairing ──────────────────────────────────────────────────
+
+test('the address of the pairing code signs in, and the key leaves the address', async ({ page }) => {
+  const asks = page.waitForRequest('**/screen/status');
+  await page.goto('/app/#token=sample');
+  expect((await asks).headers()['authorization']).toBe('Bearer sample');
+  await expect(page.getByTestId('kid-card-Alex')).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('');
+});
+
+// ── 8. Small phones ─────────────────────────────────────────────
 
 test('a refused tap at the end of a long screen shows its reason there', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });

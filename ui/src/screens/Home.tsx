@@ -12,6 +12,7 @@
 import { useState } from 'react';
 import { apiGet, apiPost } from '../api';
 import { t } from '../i18n';
+import { moreTime } from '../moreTime';
 import { targetNames, type Names } from '../names';
 import { addMinutes, isoLocal, parseLocalIso } from '../time';
 import { useTruth } from '../truth';
@@ -74,11 +75,11 @@ export function optimisticPause(status: StatusResponse, request: PauseRequest): 
 }
 
 /** Optimistic +N: the grant is there. The engine opens the devices, not the app. */
-export function optimisticBonus(status: StatusResponse, kid: string, minutes: number): StatusResponse {
+export function optimisticBonus(status: StatusResponse, kid: string, end: Date): StatusResponse {
   return {
     ...status,
     children: status.children.map((c) =>
-      c.name === kid ? { ...c, override_until: inMinutes(status, minutes) } : c,
+      c.name === kid ? { ...c, override_until: isoLocal(end) } : c,
     ),
   };
 }
@@ -110,6 +111,49 @@ export function stillBlockedLine(rows: ResumeResponse['still_blocked'], names: N
   return t('home.resume.still', { list: list.join(', ') });
 }
 
+/** The targets in the engine's yes to a pause, or to the end of one. */
+export type Answered =
+  | { paused: string[]; /** Chosen children who have no device to pause. */ without: string[] }
+  | { resumed: string[]; still: ResumeResponse['still_blocked'] };
+
+/** What holds a target now, and if its devices are closed. */
+function rowNow(status: StatusResponse, target: string): { hold: string | null; closed: boolean } {
+  if (target === 'shared') {
+    const hold = status.shared_devices[0]?.hold_kind ?? null;
+    return { hold, closed: status.shared_blocked };
+  }
+  const child = status.children.find((c) => c.name === target);
+  if (child) return { hold: child.hold_kind, closed: child.personal_blocked };
+  const screen = status.screens.find((s) => s.key === target);
+  return { hold: screen?.hold_kind ?? null, closed: screen?.blocked ?? false };
+}
+
+/**
+ * What the cards of the children do not show: which other devices stopped or
+ * opened with the last action, and which are still closed. The line names only
+ * what is true now, so it empties when a pause ends.
+ */
+export function noticeLine(answered: Answered, status: StatusResponse, names: Names): string {
+  const others = (targets: string[]) =>
+    targets.filter((target) => !status.children.some((c) => c.name === target));
+  const list = (targets: string[]) => targets.map((target) => names.get(target) ?? target).join(', ');
+  const parts: string[] = [];
+  if ('paused' in answered) {
+    parts.push(...answered.without.map((name) => t('home.pause.nobody', { name })));
+    const also = others(answered.paused).filter((target) => rowNow(status, target).hold === 'pause');
+    if (also.length > 0) parts.push(t('home.pause.also', { list: list(also) }));
+  } else {
+    const also = others(answered.resumed).filter((target) => !rowNow(status, target).closed);
+    if (also.length > 0) parts.push(t('home.resume.also', { list: list(also) }));
+    const still = answered.still.filter(({ target }) => rowNow(status, target).closed);
+    if (still.length > 0) parts.push(stillBlockedLine(still, names));
+  }
+  return parts.join(' ');
+}
+
+/** How long the line about the last action stays. */
+const NOTICE_MS = 10 * 60_000;
+
 /** The action that is on its way, on the card of one child or on none. */
 interface Busy {
   kid: string | null;
@@ -122,8 +166,8 @@ export function Home() {
   const home = useTruth(loadHome);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState<Busy | null>(null);
-  /** What the engine added to its yes. It stays until the next action. */
-  const [notice, setNotice] = useState<string | null>(null);
+  /** The last yes of the engine to a pause, or to the end of one. The next action empties it. */
+  const [answered, setAnswered] = useState<(Answered & { at: number }) | null>(null);
 
   const names = targetNames(home.truth?.status ?? null);
   const kids = home.truth?.status.children.map((c) => c.name) ?? [];
@@ -134,7 +178,7 @@ export function Home() {
     patch?: (truth: HomeTruth) => HomeTruth,
   ): Promise<R | null> {
     setBusy(mine);
-    setNotice(null);
+    setAnswered(null);
     const reply = await home.act(call, patch);
     setBusy(null);
     return reply;
@@ -148,30 +192,30 @@ export function Home() {
     );
     if (reply === null) return; // an open sheet stays open: it says why, and a tap tries again
     setSheetOpen(false);
-    const others = reply.paused.filter((target) => !kids.includes(target));
-    if (others.length > 0) {
-      const list = others.map((target) => names.get(target) ?? target).join(', ');
-      setNotice(t('home.pause.also', { list }));
-    }
+    const chosen = request.who === 'kids' ? kids : request.who;
+    const without = chosen.filter((name) => !reply.paused.includes(name));
+    setAnswered({ at: Date.now(), paused: reply.paused, without });
   }
 
   async function resume(who: PauseRequest['who'], mine: Busy): Promise<void> {
     const reply = await run(mine, () => apiPost<ResumeResponse>('/screen/resume', { who }));
-    if (reply !== null && reply.still_blocked.length > 0) {
-      setNotice(stillBlockedLine(reply.still_blocked, names));
-    }
+    if (reply === null) return;
+    // «Reprendre internet» says it already. One child's button opens the TV too.
+    const resumed = who === 'kids' ? [] : reply.resumed;
+    setAnswered({ at: Date.now(), resumed, still: reply.still_blocked });
   }
 
-  function quickAction(kid: string, action: QuickActionId): void {
+  function quickAction(child: ChildStatus, now: Date, action: QuickActionId): void {
+    const kid = child.name;
     const mine = { kid, action };
     switch (action) {
       case 'plus15':
       case 'plus30': {
-        const minutes = action === 'plus15' ? 15 : 30;
+        const { end, body } = moreTime(child, action === 'plus15' ? 15 : 30, now);
         void run(
           mine,
-          () => apiPost<MutationResponse>('/screen/override', { target: kid, minutes }),
-          (h) => ({ ...h, status: optimisticBonus(h.status, kid, minutes) }),
+          () => apiPost<MutationResponse>('/screen/override', body),
+          (h) => ({ ...h, status: optimisticBonus(h.status, kid, end) }),
         );
         break;
       }
@@ -203,60 +247,66 @@ export function Home() {
 
   return (
     <Screen title={t('app.title')} source={home} names={names} sheetOpen={sheetOpen}>
-      {({ status, homework }) => (
-        <>
-          <div className="kid-list">
-            {status.children.map((child) => {
-              const lesson = homework[child.name];
-              return (
-                <KidCard
-                  key={child.name}
-                  child={child}
-                  homeworkUntil={lesson?.active ? lesson.until : null}
-                  busyAction={busy?.kid === child.name ? busy.action : null}
-                  disabled={busy !== null}
-                  onQuickAction={(action) => quickAction(child.name, action)}
-                />
-              );
-            })}
-          </div>
+      {({ status, homework }) => {
+        const now = parseLocalIso(status.timestamp);
+        const fresh = answered !== null && Date.now() - answered.at < NOTICE_MS;
+        return (
+          <>
+            <div className="kid-list">
+              {status.children.map((child) => {
+                const lesson = homework[child.name];
+                return (
+                  <KidCard
+                    key={child.name}
+                    child={child}
+                    now={now}
+                    homeworkUntil={lesson?.active ? lesson.until : null}
+                    busyAction={busy?.kid === child.name ? busy.action : null}
+                    disabled={busy !== null}
+                    onQuickAction={(action) => quickAction(child, now, action)}
+                  />
+                );
+              })}
+            </div>
 
-          {/* THE Pause button — full width, --bad ONLY while armed. It never moves. */}
-          <button
-            type="button"
-            className={sheetOpen ? 'pause-button pause-armed' : 'pause-button'}
-            onClick={() => {
-              home.clearActionError();
-              setSheetOpen(true);
-            }}
-          >
-            {t('home.pause.button')}
-          </button>
-          {pauseRuns(status) && (
+            {/* THE Pause button — full width, --bad ONLY while armed. It never moves. */}
             <button
               type="button"
-              className="pause-button resume-button"
+              className={sheetOpen ? 'pause-button pause-armed' : 'pause-button'}
               disabled={busy !== null}
-              onClick={() => void resume('kids', WHOLE_HOME)}
+              onClick={() => {
+                home.clearActionError();
+                setSheetOpen(true);
+              }}
             >
-              {t('home.resume.button')}
+              {t('home.pause.button')}
             </button>
-          )}
-          <p className="screen-notice" role="status">
-            {notice}
-          </p>
+            {pauseRuns(status) && (
+              <button
+                type="button"
+                className="pause-button resume-button"
+                disabled={busy !== null}
+                onClick={() => void resume('kids', WHOLE_HOME)}
+              >
+                {t('home.resume.button')}
+              </button>
+            )}
+            <p className="screen-notice" role="status">
+              {fresh && noticeLine(answered, status, names)}
+            </p>
 
-          {sheetOpen && (
-            <PauseSheet
-              kids={kids}
-              busy={busy !== null}
-              banner={home.actionError && <ErrorBanner error={home.actionError} names={names} />}
-              onConfirm={(request) => void pause(request, WHOLE_HOME)}
-              onCancel={() => setSheetOpen(false)}
-            />
-          )}
-        </>
-      )}
+            {sheetOpen && (
+              <PauseSheet
+                kids={kids}
+                busy={busy !== null}
+                banner={home.actionError && <ErrorBanner error={home.actionError} names={names} />}
+                onConfirm={(request) => void pause(request, WHOLE_HOME)}
+                onCancel={() => setSheetOpen(false)}
+              />
+            )}
+          </>
+        );
+      }}
     </Screen>
   );
 }

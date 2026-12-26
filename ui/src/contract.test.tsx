@@ -115,10 +115,9 @@ describe('Home', () => {
     pick('Souper 1 h');
     click('Mettre en pause');
     await shows(card('Alex'), "En pause jusqu'à 21 h 45");
-    await shows(card('Sam'), "En pause jusqu'à 21 h 45");
-    await screen.findByText(
-      'En pause aussi, pour tout le monde : Télé du salon, Console du sous-sol, Ordi de la famille.',
-    );
+    await shows(card('Sam'), "En pause, puis couvre-feu jusqu'à 7 h 00");
+    // Not the console: a parent had blocked it before.
+    await screen.findByText('En pause aussi, pour tout le monde : Télé du salon, Ordi de la famille.');
 
     expectAction('resume_everyone', 'status_resumed');
     click('Reprendre internet');
@@ -135,15 +134,19 @@ describe('Home', () => {
 
     expectAction('resume_sam', 'status_sam_resumed');
     await tap('Sam', 'Reprendre');
-    await shows(card('Sam'), "Temps bonus jusqu'à 21 h 00");
+    await shows(card('Sam'), 'Couvre-feu à 21 h 00');
+    await screen.findByText(
+      'Ouvert aussi, pour tout le monde : Télé du salon, Ordi de la famille. ' +
+        'Encore bloqué : Console du sous-sol (bloqué par un parent).',
+    );
   });
 
   it('opens a child that a parent blocked', async () => {
     await open('status_sam_blocked');
-    await shows(card('Sam'), "Bloqué par un parent jusqu'à 7 h 00");
+    await shows(card('Sam'), "Bloqué par un parent jusqu'à demain 7 h 00");
     expectAction('unblock_sam', 'status_sam_unblocked');
     await tap('Sam', 'Débloquer');
-    await shows(card('Sam'), "Temps bonus jusqu'à 21 h 00");
+    await shows(card('Sam'), 'Couvre-feu à 21 h 00');
   });
 
   it('offers no more time where the engine would not open the devices', async () => {
@@ -155,11 +158,27 @@ describe('Home', () => {
     }
   });
 
-  it('gives more time', async () => {
+  it('gives more time after the curfew of tonight', async () => {
     await open('status_at_rest');
-    expectAction('more_time_alex', 'status_more_time');
+    expectAction('more_time_alex');
     await tap('Alex', '+15 min');
-    await shows(card('Alex'), "Temps bonus jusqu'à 21 h 00");
+    await shows(card('Alex'), "Temps bonus jusqu'à 22 h 15");
+    cleanup();
+    await open('status_more_time'); // after 30 minutes more
+    await shows(card('Alex'), "Temps bonus jusqu'à 22 h 45");
+  });
+
+  it('a computer without the unlock of the parents can look, and a tap says what to do', async () => {
+    engineSays('look_without_unlock', 'status_at_rest');
+    render(<Home />);
+    await screen.findByTestId(card('Alex'));
+    expectAction('pause_without_unlock');
+    click('Pause internet');
+    pick('Souper 1 h');
+    click('Mettre en pause');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      "Déverrouille d'abord le contrôle parental sur l'ordinateur.",
+    );
   });
 
   it('starts homework, and ends it', async () => {
@@ -202,7 +221,8 @@ describe('Home', () => {
     pick('Personnalisé');
     fireEvent.change(screen.getByLabelText('Durée (1 à 1440 minutes)'), { target: { value: '30' } });
     click('Mettre en pause');
-    await shows(card('Sam'), "En pause jusqu'à 21 h 40");
+    await shows(card('Alex'), "En pause jusqu'à 21 h 40");
+    await shows(card('Sam'), "En pause, puis couvre-feu jusqu'à 7 h 00");
 
     expectAction('resume_in_curfew', 'status_resumed_in_curfew');
     click('Reprendre internet');
@@ -214,7 +234,19 @@ describe('Home', () => {
     expectAction('more_time_in_curfew', 'status_more_time_in_curfew');
     await tap('Sam', '+15 min');
     await shows(card('Sam'), "Temps bonus jusqu'à 21 h 25");
-    expect(screen.getByTestId(card('Sam')).dataset['tone']).toBe('ok');
+
+    expectAction('more_time_in_curfew_again', 'status_curfew_is_back');
+    await tap('Sam', '+15 min');
+    await shows(card('Sam'), "Temps bonus jusqu'à 21 h 40");
+    await shows(card('Sam'), 'Bientôt le dodo'); // 26 minutes are left
+    expect(screen.getByTestId(card('Sam')).dataset['tone']).toBe('warn');
+  });
+
+  it('never says «Bloqué» of a child whose devices did not obey the curfew', async () => {
+    await open('status_curfew_not_obeyed');
+    await shows(card('Sam'), 'Encore ouvert');
+    await shows(card('Sam'), 'Couvre-feu, mais ses appareils ne sont pas bloqués');
+    expect(screen.getByTestId(card('Sam')).dataset['tone']).toBe('warn');
   });
 });
 
@@ -316,10 +348,22 @@ describe('Devices', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  it("a home with consoles: each maker's own playtime, and a screen without a device", async () => {
+    await open('status_consoles', 'coverage_consoles');
+    await shows('device-ps5', 'PlayStation · bloqué · temps écoulé');
+    await shows('device-switch', 'Nintendo · 35 min restantes');
+    await shows('device-xbox', 'Xbox · pas connecté');
+    await shows('device-chambre_tv', 'Aucun appareil connu pour cet écran');
+    const red = document.querySelectorAll('.device-playtime-bad');
+    expect([...red].map((line) => line.textContent)).toEqual(['PlayStation · bloqué · temps écoulé']);
+    expect(inside('device-xbox').getAllByRole('button')).toHaveLength(3);
+    expect(inside('device-chambre_tv').queryAllByRole('button')).toEqual([]);
+  });
+
   it('in a curfew: says when it ends, and for how long a parent opened it', async () => {
     await open('status_in_curfew');
-    await shows('device-salon_tv', "Couvre-feu · depuis 21 h 10 · jusqu'à demain 7 h 00");
-    await shows('device-shared', "Couvre-feu · depuis 21 h 10 · jusqu'à demain 8 h 30");
+    await shows('device-salon_tv', "Couvre-feu · depuis 21 h 00 · jusqu'à demain 7 h 00");
+    await shows('device-shared', "Couvre-feu · depuis 21 h 00 · jusqu'à demain 8 h 30");
     expectAction('unblock_in_curfew', 'status_unblocked_in_curfew');
     await tap('salon_tv', 'Débloquer');
     await shows('device-salon_tv', "Débloqué jusqu'à 21 h 13");
@@ -330,7 +374,7 @@ describe('the other screens', () => {
   it('Activity counts what the engine counted', async () => {
     engineSays('status_at_rest', 'limits_alex', 'limits_sam');
     render(<Activity />);
-    await shows('activity-Alex', "Il reste 36 min aujourd'hui · compté, pas appliqué");
+    await shows('activity-Alex', 'Budget : il reste 36 min · compté, pas appliqué');
     await shows('activity-Alex', 'Vidéo49 min / 1 h 30');
     await shows('activity-Sam', 'Jeux55 min / 1 h');
   });
@@ -344,6 +388,23 @@ describe('the other screens', () => {
     expectAction('schedule_write', 'schedule_after_write');
     click('Enregistrer');
     await shows('layer-Alex-friday', 'Couvre-feu 22 h 30 · réveil 15 h 00');
+  });
+
+  it('Schedule marks the hours of a day off on the evening before it', async () => {
+    for (const [name, layer] of [
+      ['schedule_day_off', 'holiday'], // the next day is off too
+      ['schedule_last_day_off', 'weekday'], // school tomorrow
+    ] as const) {
+      engineSays(name);
+      render(<Schedule />);
+      await screen.findByText('Au calendrier : Congé pédagogique');
+      for (const kid of ['Alex', 'Sam']) {
+        await shows(`layer-${kid}-${layer}`, 'En vigueur');
+        expect(inside(`schedule-${kid}`).getAllByText('En vigueur')).toHaveLength(1);
+        expect(inside(`schedule-${kid}`).queryByText(/^En ce moment/)).toBeNull();
+      }
+      cleanup();
+    }
   });
 
   it('Settings marks a schedule as copied', async () => {
@@ -394,6 +455,7 @@ describe('the types', () => {
     'status_mirrors_fresh',
     'status_partly_paused',
     'status_partly_resumed',
+    'status_curfew_not_obeyed',
     'status_in_curfew',
     'status_paused_in_curfew',
     'status_resumed_in_curfew',
@@ -401,15 +463,22 @@ describe('the types', () => {
     'status_open_in_curfew',
     'status_unblocked_in_curfew',
     'status_curfew_is_back',
+    'status_consoles',
   ) satisfies StatusResponse[];
-  replies('coverage_at_rest') satisfies CoverageResponse[];
-  replies('schedule_at_rest', 'schedule_after_write') satisfies ScheduleResponse[];
+  replies('coverage_at_rest', 'coverage_consoles') satisfies CoverageResponse[];
+  replies(
+    'schedule_at_rest',
+    'schedule_after_write',
+    'schedule_day_off',
+    'schedule_last_day_off',
+  ) satisfies ScheduleResponse[];
   replies('limits_alex', 'limits_sam') satisfies LimitsResponse[];
   replies('audit_at_rest', 'audit_after_the_evening') satisfies AuditResponse[];
   replies(
     'homework_at_rest',
     'homework_running',
     'homework_stopped',
+    'look_without_unlock',
   ) satisfies HomeworkStatusResponse[];
   replies('homework_start', 'homework_stop') satisfies HomeworkResponse[];
   replies(
@@ -438,12 +507,14 @@ describe('the types', () => {
     'unblock_refused',
     'unblock_in_curfew',
     'more_time_alex',
+    'more_time_alex_again',
     'more_time_console',
     'more_time_tv_until',
     'more_time_shared_until',
     'more_time_in_a_pause',
     'more_time_in_a_block',
     'more_time_in_curfew',
+    'more_time_in_curfew_again',
   ) satisfies MutationResponse[];
   replies(
     'slow_console',
@@ -458,11 +529,15 @@ describe('the types', () => {
     'pause_without_end',
     'more_time_too_long',
     'more_time_too_far',
+    'more_time_in_the_past',
     'more_time_for_nobody',
     'limits_of_nobody',
     'slow_refused',
     'slow_end_refused',
     'slow_unavailable',
+    'old_key',
+    'old_key_too_often',
+    'pause_without_unlock',
   ) satisfies { error: string }[];
 
   it('cover every recorded answer', () => {

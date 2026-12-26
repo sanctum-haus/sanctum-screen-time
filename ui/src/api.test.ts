@@ -1,12 +1,22 @@
 /*
  * Honest-transport contract tests:
- *   401 → auth · 502 → server · {failures:[...]} → partial · fetch reject → network
+ *   401, 429 → auth · 403 → locked or refused · 502 → server
+ *   {failures:[...]} → partial · no answer, or one that is not JSON → network
  *   + token from localStorage['sanctum.screen.token']
  *   + a non-2xx NEVER resolves as success.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, apiGet, apiPost, asApiError, TOKEN_STORAGE_KEY } from './api';
+import recorded from '../contract/engine.json' with { type: 'json' };
+import {
+  api,
+  ApiError,
+  apiGet,
+  apiPost,
+  asApiError,
+  READ_TIMEOUT_MS,
+  TOKEN_STORAGE_KEY,
+} from './api';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -38,19 +48,27 @@ afterEach(() => {
 });
 
 describe('error classification', () => {
-  it('classifies 401 as auth', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'bad token' }, 401));
-    const err = await classify(apiGet('/screen/status'));
-    expect(err.kind).toBe('auth');
-    expect(err.status).toBe(401);
-    expect(err.message).toBe('bad token');
+  it.each([
+    ['old_key', 'auth', 'unauthorized'],
+    // After 5 wrong tries the engine does not look at the key for 5 minutes.
+    ['old_key_too_often', 'auth', 'rate_limited'],
+    ['pause_without_unlock', 'locked', 'Unlock with Touch ID or PIN in Holocron / Command Center'],
+  ] as const)("the engine's «%s» is %s, and its words are kept", async (name, kind, message) => {
+    const { status, reply } = recorded.exchanges[name];
+    fetchMock.mockResolvedValueOnce(jsonResponse(reply, status));
+    expect(await classify(apiPost('/screen/pause'))).toMatchObject({ kind, status, message });
   });
 
-  it('classifies 403 as auth', async () => {
+  it('any other 403 is a refusal: a new code does not help', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'forbidden' }, 403));
     const err = await classify(apiGet('/screen/status'));
-    expect(err.kind).toBe('auth');
-    expect(err.status).toBe(403);
+    expect(err).toMatchObject({ kind: 'refused', status: 403, message: 'forbidden' });
+  });
+
+  it('a page that is not JSON is no answer of the engine, also with a 200', async () => {
+    const page = '<!doctype html><title>Sign in to this Wi-Fi</title>';
+    fetchMock.mockResolvedValueOnce(new Response(page, { status: 200 }));
+    expect(await classify(apiGet('/screen/status'))).toMatchObject({ kind: 'network', status: 200 });
   });
 
   it('classifies a bare 502 as server', async () => {
@@ -116,6 +134,35 @@ describe('error classification', () => {
       fetchMock.mockResolvedValueOnce(jsonResponse({ error: `status ${status}` }, status));
       await expect(apiGet('/screen/status')).rejects.toBeInstanceOf(ApiError);
     }
+  });
+});
+
+describe('how long it waits', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('gives a look up after 10 seconds, also when only the start of the answer came', async () => {
+    const stalled = new Response(new ReadableStream(), { status: 200 });
+    for (const answer of [null, stalled]) {
+      fetchMock.mockImplementationOnce((_path, init) => {
+        const cut = new Promise<never>((_resolve, reject) => {
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+        });
+        if (answer !== null) answer.json = () => cut;
+        return answer === null ? cut : Promise.resolve(answer);
+      });
+      const failed = classify(apiGet('/screen/status'));
+      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS);
+      expect((await failed).kind).toBe('network');
+    }
+  });
+
+  it('lets an action take its time, and leaves no clock running after a look', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ ok: true }));
+    await apiPost('/screen/pause', { who: 'kids', until: 'wake' });
+    expect(fetchMock.mock.calls[0]![1]?.signal).toBeUndefined();
+    await apiGet('/screen/status');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

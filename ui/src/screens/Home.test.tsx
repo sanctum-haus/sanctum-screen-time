@@ -3,8 +3,9 @@
  *
  * Gates:
  *  - KidCard per child from the roster (nothing hardcoded)
- *  - status dot ok/warn/bad from blocked/wind-down state
+ *  - the card says «Bloqué» only when the devices are closed
  *  - budget bar only when configured, and it says when it only counts
+ *  - more time adds to the evening, and never takes some away
  *  - Pause flow: armed --bad button → sheet → REQUIRED duration → engine truth
  *  - a pause can be ended, for all and for one child
  *  - a paused or blocked child gets the one button that helps
@@ -15,14 +16,16 @@
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { makeDemoState } from '../../demo/engine';
 import { setLocale } from '../i18n';
 import { BROKEN, startTestEngine } from '../testEngine';
 import type { ChildStatus } from '../types';
-import { kidTone, nextEventLine } from '../components/KidCard';
+import { KidCard, kidTone, nextEventLine } from '../components/KidCard';
 import { pauseRequest } from '../components/PauseSheet';
 import { quickActions } from '../components/QuickActions';
-import { Home, stillBlockedLine } from './Home';
+import { targetNames } from '../names';
+import { Home, noticeLine, pauseRuns, stillBlockedLine } from './Home';
 
 const engine = startTestEngine();
 
@@ -34,6 +37,12 @@ async function renderHome() {
 const card = (kid: string) => screen.getByTestId(`kid-card-${kid}`);
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+/** The line under the pause button. */
+const notice = () => screen.getByRole('status').textContent;
+
+/** The app comes back to the front, and looks at the engine again. */
+const lookAgain = () => fireEvent(document, new Event('visibilitychange'));
 
 /** The buttons of one child. */
 const quick = (kid: string) => within(screen.getByRole('group', { name: `Actions rapides pour ${kid}` }));
@@ -51,6 +60,9 @@ function child(name: string, change: Partial<ChildStatus> = {}): ChildStatus {
   if (!found) throw new Error(`no child ${name}`);
   return { ...found, ...change };
 }
+
+/** The engine's clock in the invented evening. Alex: curfew 22:00, open again 8:30. */
+const NOW = new Date('2026-07-17T20:45:00');
 
 const PAUSED: Partial<ChildStatus> = {
   personal_blocked: true,
@@ -71,24 +83,85 @@ const CURFEW: Partial<ChildStatus> = {
   held_by: 'system',
   minutes_until_curfew: 0,
 };
-const BONUS: Partial<ChildStatus> = { override_until: '2026-07-17T21:15:00' };
+/** The curfew has begun, and a device did not obey. */
+const NOT_OBEYED: Partial<ChildStatus> = { curfew_active: true, minutes_until_curfew: 0 };
+const BONUS: Partial<ChildStatus> = { override_until: '2026-07-17T22:15:00' };
 
-describe('kidTone / nextEventLine (pure)', () => {
+describe('the card of a child (pure)', () => {
   const line = (change: Partial<ChildStatus>, homework: string | null = null) =>
-    nextEventLine(child('Alex', change), homework);
+    nextEventLine(child('Alex', change), homework, NOW);
+  const tone = (change: Partial<ChildStatus>) => kidTone(child('Alex', change), NOW);
 
-  it('classifies ok / warn (wind-down) / bad (blocked)', () => {
-    expect(kidTone(child('Alex'))).toBe('ok'); // 75 min out, 30 min wind-down
-    expect(kidTone(child('Sam'))).toBe('warn'); // 15 min out
-    expect(kidTone(child('Alex', { personal_blocked: true }))).toBe('bad');
-    expect(kidTone(child('Alex', { curfew_active: true }))).toBe('bad');
-    expect(kidTone(child('Alex', { wind_down_minutes: 0, minutes_until_curfew: 0 }))).toBe('ok');
+  it('classifies ok / warn (bedtime soon) / bad (closed)', () => {
+    expect(tone({})).toBe('ok'); // 75 min out, 30 min wind-down
+    expect(kidTone(child('Sam'), NOW)).toBe('warn'); // 15 min out
+    expect(tone({ personal_blocked: true })).toBe('bad');
+    expect(tone({ wind_down_minutes: 0, minutes_until_curfew: 0 })).toBe('ok');
   });
 
   it('more time opens a curfew, not a pause and not a block', () => {
-    expect(kidTone(child('Alex', { ...CURFEW, ...BONUS }))).toBe('ok');
-    expect(kidTone(child('Alex', { ...PAUSED, ...BONUS }))).toBe('bad');
-    expect(kidTone(child('Alex', { ...BLOCKED, ...BONUS }))).toBe('bad');
+    expect(tone({ ...CURFEW, ...BONUS })).toBe('ok');
+    expect(tone({ ...PAUSED, ...BONUS })).toBe('bad');
+    expect(tone({ ...BLOCKED, ...BONUS })).toBe('bad');
+  });
+
+  it('a curfew that the devices do not obey is no block', () => {
+    const open = 'Couvre-feu, mais ses appareils ne sont pas bloqués';
+    expect(tone(NOT_OBEYED)).toBe('warn');
+    expect(line(NOT_OBEYED)).toBe(open);
+    expect(line(NOT_OBEYED, '2026-07-17T22:45:00')).toBe(open); // homework does not hide it
+  });
+
+  it('more time that ends before the curfew changes nothing, so the card does not name it', () => {
+    expect(line({ override_until: '2026-07-17T21:00:00' })).toBe('Couvre-feu dans 1 h 15');
+    // The engine's end can be a part of a second after the curfew.
+    expect(line({ override_until: '2026-07-17T22:00:00.250000' })).toBe('Couvre-feu dans 1 h 15');
+    expect(line({ ...BONUS, curfew: null, minutes_until_curfew: 0 })).toBe(
+      "Pas de couvre-feu aujourd'hui",
+    );
+  });
+
+  it('names the curfew that follows a pause or a block, and the day of a late end', () => {
+    const late = { hold_expires_at: '2026-07-17T23:00:00' };
+    expect(line({ ...PAUSED, ...late })).toBe("En pause, puis couvre-feu jusqu'à 8 h 30");
+    expect(line({ ...BLOCKED, ...late })).toBe(
+      "Bloqué par un parent, puis couvre-feu jusqu'à 8 h 30",
+    );
+    expect(line({ ...CURFEW, ...PAUSED, curfew_active: true })).toBe(
+      "En pause, puis couvre-feu jusqu'à 8 h 30",
+    );
+    expect(line({ ...PAUSED, ...late, curfew: null })).toBe("En pause jusqu'à 23 h 00");
+    expect(line({ ...PAUSED, hold_expires_at: '2026-07-18T20:45:00' })).toBe(
+      "En pause jusqu'à demain 20 h 45",
+    );
+  });
+
+  it.each([
+    ['at rest', {}, 'Actif', '1 h 15'],
+    ['with more time', BONUS, 'Actif', '1 h 30'],
+    ['shortly before the curfew', { curfew: '21:00', minutes_until_curfew: 15 }, 'Bientôt le dodo', '15 min'],
+    [
+      'shortly before the end of more time',
+      { ...CURFEW, override_until: '2026-07-17T21:00:00' },
+      'Bientôt le dodo',
+      '15 min',
+    ],
+    ['in the curfew', CURFEW, 'Bloqué', undefined],
+    ['in a curfew that is not obeyed', NOT_OBEYED, 'Encore ouvert', undefined],
+    ['without a curfew', { curfew: null, minutes_until_curfew: 0 }, 'Actif', undefined],
+  ])('the headline %s', (_when, change, word, left) => {
+    render(
+      <KidCard
+        child={child('Alex', change)}
+        now={NOW}
+        homeworkUntil={null}
+        busyAction={null}
+        disabled={false}
+        onQuickAction={() => {}}
+      />,
+    );
+    expect(card('Alex').querySelector('.kid-state')?.textContent).toBe(word);
+    expect(card('Alex').querySelector('.kid-remaining')?.textContent).toBe(left);
   });
 
   it('says what comes next: what closes the child first, then homework, bonus, curfew', () => {
@@ -97,14 +170,14 @@ describe('kidTone / nextEventLine (pure)', () => {
     expect(line({ ...PAUSED, hold_expires_at: '2026-07-18T08:30:00' })).toBe(
       "En pause jusqu'au réveil, 8 h 30",
     );
-    expect(line(BLOCKED)).toBe("Bloqué par un parent jusqu'à 8 h 30");
+    expect(line(BLOCKED)).toBe("Bloqué par un parent jusqu'à demain 8 h 30");
     expect(line(CURFEW)).toBe('Couvre-feu, de retour à 8 h 30');
     expect(line({ personal_blocked: true })).toBe('Bloqué');
     expect(line({ ...PAUSED, ...BONUS }, '2026-07-17T22:45:00')).toBe("En pause jusqu'à 21 h 45");
 
     expect(line(BONUS, '2026-07-17T22:45:00')).toBe("Devoirs jusqu'à 22 h 45");
-    expect(line(BONUS)).toBe("Temps bonus jusqu'à 21 h 15");
-    expect(nextEventLine(child('Sam'), null)).toBe('Ralenti avant le dodo, couvre-feu à 21 h 00');
+    expect(line(BONUS)).toBe("Temps bonus jusqu'à 22 h 15");
+    expect(nextEventLine(child('Sam'), null, NOW)).toBe('Couvre-feu à 21 h 00');
     expect(line({ minutes_until_curfew: 0 })).toBe('Couvre-feu à 22 h 00');
     expect(line({ curfew: null, minutes_until_curfew: 0 })).toBe("Pas de couvre-feu aujourd'hui");
   });
@@ -112,8 +185,10 @@ describe('kidTone / nextEventLine (pure)', () => {
 
 describe('quickActions (pure)', () => {
   it.each([
-    ['open', {}, ['plus15', 'plus30', 'homework', 'bedtime']],
+    ['near the curfew', { minutes_until_curfew: 90 }, ['plus15', 'plus30', 'homework', 'bedtime']],
     ['in a curfew', CURFEW, ['plus15', 'plus30', 'homework', 'bedtime']],
+    ['far from the curfew', { minutes_until_curfew: 91 }, ['homework', 'bedtime']],
+    ['without a curfew', { curfew: null, minutes_until_curfew: 0 }, ['homework', 'bedtime']],
     ['paused', PAUSED, ['resume', 'homework']],
     ['blocked', BLOCKED, ['unblock', 'homework']],
     ['still closed after a missed release', { personal_blocked: true }, ['unblock', 'homework']],
@@ -147,7 +222,7 @@ describe('rendering from the roster', () => {
   it('shows the budget only for the child who has one, and that it only counts', async () => {
     await renderHome();
     expect(card('Sam').querySelector('.budget')).toBeNull();
-    expect(card('Alex').textContent).toContain("Il reste 36 min aujourd'hui · compté, pas appliqué");
+    expect(card('Alex').textContent).toContain('Budget : il reste 36 min · compté, pas appliqué');
   });
 });
 
@@ -184,13 +259,48 @@ describe('pause flow', () => {
       ['POST', '/screen/pause', { who: 'kids', duration_minutes: 60 }],
     ]);
     expect(button('Pause internet').className).toBe('pause-button'); // disarmed
-    for (const kid of ['Alex', 'Sam']) {
+    for (const [kid, line] of [
+      ['Alex', "En pause jusqu'à 21 h 45"],
+      ['Sam', "En pause, puis couvre-feu jusqu'à 7 h 00"], // Sam's curfew begins at 21:00
+    ] as const) {
       expect(card(kid).dataset['tone']).toBe('bad');
-      expect(card(kid).textContent).toContain("En pause jusqu'à 21 h 45");
+      expect(card(kid).textContent).toContain(line);
     }
-    expect(screen.getByRole('status').textContent).toBe(
-      'En pause aussi, pour tout le monde : Télé du salon, Console du sous-sol, Ordi de la famille.',
+    // Not the console: a parent had blocked it before.
+    expect(notice()).toBe('En pause aussi, pour tout le monde : Télé du salon, Ordi de la famille.');
+  });
+
+  it('one tap at a time: no button works before the engine has answered', async () => {
+    await renderHome();
+    let answers = () => {};
+    engine.gate = new Promise((resolve) => {
+      answers = resolve;
+    });
+    tap('Sam', 'Dodo maintenant');
+    // A sheet that opens now would close with the answer for Sam.
+    expect(button('Pause internet').disabled).toBe(true);
+    for (const b of quick('Alex').getAllByRole<HTMLButtonElement>('button')) {
+      expect(b.disabled).toBe(true);
+    }
+    answers();
+    await waitFor(() => expect(button('Pause internet').disabled).toBe(false));
+    expect(engine.actions).toHaveLength(1);
+  });
+
+  it('says it when a chosen child has no device to pause', async () => {
+    await renderHome();
+    const recorded = globalThis.fetch;
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      path === '/screen/pause'
+        ? Promise.resolve(
+            new Response(
+              JSON.stringify({ status: 'paused', paused: ['shared'], failures: [], expires_at: null }),
+            ),
+          )
+        : recorded(path, init),
     );
+    tap('Sam', 'Dodo maintenant');
+    await waitFor(() => expect(notice()).toBe("Sam n'a aucun appareil à mettre en pause."));
   });
 
   it("«Jusqu'au réveil» for one child ends at that child's own hour", async () => {
@@ -221,7 +331,7 @@ describe('the end of a pause', () => {
     expect(screen.queryByRole('button', { name: 'Reprendre internet' })).toBeNull();
   });
 
-  it('«Reprendre» on a card ends the pause of that child', async () => {
+  it('«Reprendre» on a card ends the pause of that child, and says what else opened', async () => {
     await renderHome();
     pauseForSupper();
     await waitFor(() => expect(labels('Sam')).toEqual(['Reprendre', 'Devoirs']));
@@ -231,14 +341,72 @@ describe('the end of a pause', () => {
     expect(engine.actions.at(-1)).toEqual(['POST', '/screen/resume', { who: ['Sam'] }]);
     expect(card('Alex').dataset['tone']).toBe('bad'); // still paused
     expect(button('Reprendre internet')).toBeTruthy();
+    expect(notice()).toBe(
+      'Ouvert aussi, pour tout le monde : Télé du salon, Ordi de la famille. ' +
+        'Encore bloqué : Console du sous-sol (bloqué par un parent).',
+    );
   });
 
-  it('the line about the last action goes with the next one', async () => {
-    await renderHome();
-    pauseForSupper();
-    await waitFor(() => expect(screen.getByRole('status').textContent).not.toBe(''));
-    tap('Alex', 'Devoirs');
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''));
+  it('pauseRuns: also when only a screen or the shared devices are paused', () => {
+    const { children, screens, shared_devices: shared, ...rest } = engine.status();
+    const paused = { hold_kind: 'pause' };
+    const home = { ...rest, children, screens, shared_devices: shared };
+    expect(pauseRuns(home)).toBe(false);
+    expect(pauseRuns({ ...home, screens: screens.map((row, i) => (i === 0 ? { ...row, ...paused } : row)) })).toBe(true);
+    expect(pauseRuns({ ...home, shared_devices: shared.map((row) => ({ ...row, ...paused })) })).toBe(true);
+  });
+
+  describe('the line about the last action', () => {
+    afterEach(() => vi.useRealTimers());
+
+    async function pausedForSupper(): Promise<void> {
+      await renderHome();
+      pauseForSupper();
+      await waitFor(() => expect(notice()).not.toBe(''));
+    }
+
+    it('goes with the next action', async () => {
+      await pausedForSupper();
+      tap('Alex', 'Devoirs');
+      await waitFor(() => expect(notice()).toBe(''));
+    });
+
+    it('goes when the pause is over', async () => {
+      await pausedForSupper();
+      engine.state = makeDemoState(); // the engine ended the pause
+      lookAgain();
+      await waitFor(() => expect(card('Alex').dataset['tone']).toBe('ok'));
+      expect(notice()).toBe('');
+    });
+
+    it('goes after 10 minutes', async () => {
+      await pausedForSupper();
+      vi.setSystemTime(Date.now() + 9 * 60_000);
+      lookAgain();
+      await waitFor(() => expect(button('Pause internet').disabled).toBe(false));
+      expect(notice()).not.toBe('');
+      vi.setSystemTime(Date.now() + 60_000);
+      lookAgain();
+      await waitFor(() => expect(notice()).toBe(''));
+    });
+  });
+
+  it('noticeLine names only what is true now', () => {
+    const status = engine.status(); // the console is blocked, all else is open
+    const line = (answered: Parameters<typeof noticeLine>[0]) =>
+      noticeLine(answered, status, targetNames(status));
+    expect(line({ paused: ['salon_tv', 'console', 'shared', 'Alex'], without: [] })).toBe('');
+    expect(line({ resumed: ['salon_tv', 'console'], still: [] })).toBe(
+      'Ouvert aussi, pour tout le monde : Télé du salon.',
+    );
+    const still = [
+      { target: 'Sam', reason: 'curfew' },
+      { target: 'console', reason: 'manual hold' },
+      { target: 'shared', reason: 'curfew' },
+    ];
+    expect(line({ resumed: [], still })).toBe(
+      'Encore bloqué : Console du sous-sol (bloqué par un parent).',
+    );
   });
 
   it('stillBlockedLine: the reasons of the engine, and a new one in its own words', () => {
@@ -302,6 +470,29 @@ describe('honest errors (the honesty gate)', () => {
     expect(card('Alex').textContent).not.toContain('Temps bonus');
   });
 
+  it.each([
+    ['old_key', "Accès refusé. Ouvre l'application avec un nouveau code"],
+    ['old_key_too_often', "Accès refusé. Ouvre l'application avec un nouveau code"],
+  ] as const)('an old key (%s) asks for a new code', async (refusal, words) => {
+    engine.refusal = refusal;
+    render(<Home />);
+    expect((await screen.findByRole('alert')).textContent).toContain(words);
+  });
+
+  it('no network → it says so', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    render(<Home />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Impossible de joindre le serveur.');
+  });
+
+  it('a later look that fails → the banner above the last truth', async () => {
+    await renderHome();
+    engine.broken = 'reads';
+    lookAgain();
+    expect((await screen.findByRole('alert')).textContent).toContain(BROKEN);
+    expect(card('Alex').textContent).toContain('Couvre-feu dans 1 h 15');
+  });
+
   it('no answer at the start → the banner and no card, and a new try helps', async () => {
     engine.broken = 'reads';
     render(<Home />);
@@ -316,14 +507,26 @@ describe('honest errors (the honesty gate)', () => {
 });
 
 describe('quick actions', () => {
-  it.each([
-    ['+15 min', 15, "Temps bonus jusqu'à 21 h 00"],
-    ['+30 min', 30, "Temps bonus jusqu'à 21 h 15"],
-  ])('%s gives more time', async (name, minutes, expected) => {
+  it('«+30 min» moves the curfew of tonight, and «+15 min» adds to it', async () => {
     await renderHome();
-    tap('Alex', name);
-    await waitFor(() => expect(card('Alex').textContent).toContain(expected));
-    expect(engine.actions).toEqual([['POST', '/screen/override', { target: 'Alex', minutes }]]);
+    tap('Alex', '+30 min');
+    await waitFor(() => expect(card('Alex').textContent).toContain("Temps bonus jusqu'à 22 h 30"));
+    await waitFor(() => expect(button('Pause internet').disabled).toBe(false));
+    tap('Alex', '+15 min');
+    await waitFor(() => expect(card('Alex').textContent).toContain("Temps bonus jusqu'à 22 h 45"));
+    expect(engine.actions).toEqual([
+      ['POST', '/screen/override', { target: 'Alex', until: '2026-07-17T22:30:00' }],
+      ['POST', '/screen/override', { target: 'Alex', until: '2026-07-17T22:45:00' }],
+    ]);
+  });
+
+  it('in a curfew more time starts now', async () => {
+    engine.state.schedules['Sam'] = { weekday: { curfew: '20:00', wake: '07:00' } };
+    await renderHome();
+    expect(card('Sam').textContent).toContain('Couvre-feu, mais ses appareils ne sont pas bloqués');
+    tap('Sam', '+15 min');
+    await waitFor(() => expect(card('Sam').textContent).toContain("Temps bonus jusqu'à 21 h 00"));
+    expect(engine.actions).toEqual([['POST', '/screen/override', { target: 'Sam', minutes: 15 }]]);
   });
 
   it('«Dodo maintenant» pauses that child until morning, and says what else stopped', async () => {
@@ -338,7 +541,7 @@ describe('quick actions', () => {
     await fetch('/screen/block', { method: 'POST', body: '{"target": "Sam"}' });
     engine.actions = [];
     await renderHome();
-    expect(card('Sam').textContent).toContain("Bloqué par un parent jusqu'à 7 h 00");
+    expect(card('Sam').textContent).toContain("Bloqué par un parent jusqu'à demain 7 h 00");
     tap('Sam', 'Débloquer');
     await waitFor(() => expect(card('Sam').dataset['tone']).toBe('warn'));
     expect(engine.actions).toEqual([['POST', '/screen/unblock', { target: 'Sam' }]]);
