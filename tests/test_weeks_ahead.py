@@ -1,5 +1,6 @@
 """Two weeks of several homes: what the engine says of the hours ahead is what its curfew round does then."""
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -57,7 +58,12 @@ def test_the_hours_ahead(patched_module, monkeypatch, home):
     def change(i):           # the index of the next change
         return next((j for j in range(i + 1, len(steps)) if is_closed[j] != is_closed[i]), None)
 
+    def after_a_hold(at):    # what the status says of a pause that ends then
+        pause = SimpleNamespace(kind="pause", created_by="parent", created_at="", expires_at=at.isoformat(), reason="")
+        return st._hold_status_fields({"alex": [pause]}, "alex", [info])["then_curfew_until"]
+
     for i, at in enumerate(steps[:DAYS * 96]):
+        assert after_a_hold(at) == (steps[change(i)].isoformat() if is_closed[i] else None), at
         moment = at + timedelta(minutes=7) if not is_closed[i] else at
         said = st._curfew_fields("alex", info, moment)
         assert said["curfew_active"] is is_closed[i], at

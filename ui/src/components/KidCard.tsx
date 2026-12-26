@@ -11,7 +11,7 @@
  */
 
 import type { ChildStatus } from '../types';
-import { afterTheNight, bonusEnd, endsInCurfew } from '../hours';
+import { afterTheNight, bonusEnd } from '../hours';
 import { t, type MessageKey } from '../i18n';
 import { formatClock, formatDuration, formatMoment, formatWallClock, parseLocalIso } from '../time';
 import { BudgetBar } from './BudgetBar';
@@ -71,8 +71,9 @@ function closedLine(c: ChildStatus, now: Date): string {
       : t('kid.status.bad');
   }
   const end = c.hold_expires_at ?? c.next_wake;
-  if (endsInCurfew(c, end, now)) {
-    const time = formatClock(c.next_wake);
+  const opens = c.then_curfew_until;
+  if (opens !== null) {
+    const time = opens === c.next_wake ? formatClock(opens) : formatMoment(opens, now);
     return t(paused ? 'kid.pausedThenCurfew' : 'kid.blockedThenCurfew', { time });
   }
   if (paused && end === c.next_wake) return t('kid.pausedUntilWake', { time: formatClock(end) });

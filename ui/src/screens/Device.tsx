@@ -12,7 +12,7 @@
 
 import { useState } from 'react';
 import { apiDelete, apiGet, apiPost } from '../api';
-import { bonusEnd } from '../hours';
+import { afterTheNight, bonusEnd, type Bonus } from '../hours';
 import { t } from '../i18n';
 import { targetNames, type Names } from '../names';
 import { formatClock, formatDuration, parseLocalIso } from '../time';
@@ -131,10 +131,21 @@ interface DeviceGroup {
   connected: boolean;
   held: Held;
   blocked: boolean;
-  overrideUntil: string | null;
+  /** Until when more time keeps it open, or null when that changes nothing. */
+  moreTime: string | null;
   slowlane: Slowlane | undefined;
   devices: DeviceCoverage[];
   playtime: PlaytimeLine[];
+}
+
+const openUntil = (end: string) => t('devices.overrideUntil', { time: formatClock(end) });
+
+function moreTimeLine(row: Bonus, now: Date): string | null {
+  const end = bonusEnd(row, now);
+  if (end === null) return null;
+  return afterTheNight(row, end)
+    ? t('devices.overrideUntilWake', { time: formatClock(row.next_wake) })
+    : openUntil(end);
 }
 
 function screenGroup(row: ScreenStatus, coverage: CoverageResponse, now: Date): DeviceGroup {
@@ -143,16 +154,19 @@ function screenGroup(row: ScreenStatus, coverage: CoverageResponse, now: Date): 
     ['Nintendo', row.nintendo],
     ['Xbox', row.xbox],
   ] as const;
+  const known = row.device_count > 0;
   const connected = makers.some(([, line]) => line && line.reason !== 'no_credentials');
+  let moreTime = known ? moreTimeLine(row, now) : null;
+  // More time also moves the maker's own timer, so there its end always counts.
+  if (connected && row.override_until !== null) moreTime = openUntil(row.override_until);
   return {
     target: row.key,
     name: row.name,
-    known: row.device_count > 0,
+    known,
     connected,
     held: row,
     blocked: row.blocked,
-    // More time also moves the maker's own timer, so there its end always counts.
-    overrideUntil: connected ? row.override_until : bonusEnd(row, now),
+    moreTime,
     slowlane: row.slowlane,
     devices: coverage.devices.filter((d) => d.screen_key === row.key),
     playtime: makers.flatMap(([service, line]) => (line ? [playtimeLine(service, line)] : [])),
@@ -160,9 +174,19 @@ function screenGroup(row: ScreenStatus, coverage: CoverageResponse, now: Date): 
 }
 
 /** All shared devices on one card, or null in a home without any. */
-function sharedGroup(status: StatusResponse, coverage: CoverageResponse): DeviceGroup | null {
+function sharedGroup(status: StatusResponse, coverage: CoverageResponse, now: Date): DeviceGroup | null {
   const [first] = status.shared_devices;
   if (first === undefined) return null;
+  // They close with the first child that has a curfew.
+  const [child] = status.children
+    .filter((c) => c.curfew !== null)
+    .sort((a, b) => a.minutes_until_curfew - b.minutes_until_curfew);
+  const bonus: Bonus = {
+    override_until: status.shared_override_until,
+    curfew: child?.curfew ?? null,
+    curfew_active: child?.curfew_active ?? false,
+    next_wake: first.next_wake,
+  };
   return {
     target: 'shared',
     name: status.shared_devices.map((d) => d.name).join(', '),
@@ -170,7 +194,7 @@ function sharedGroup(status: StatusResponse, coverage: CoverageResponse): Device
     connected: false,
     held: first,
     blocked: status.shared_blocked,
-    overrideUntil: status.shared_override_until,
+    moreTime: moreTimeLine(bonus, now),
     slowlane: first.slowlane,
     devices: coverage.devices.filter((d) => d.shared_key !== undefined),
     playtime: [],
@@ -189,7 +213,7 @@ interface RowProps {
 }
 
 function DeviceRow({ group, now, busy, onBlockToggle, onUntil, onSlowlane, onSlowlaneLift }: RowProps) {
-  const { known, connected, blocked, slowlane, overrideUntil } = group;
+  const { known, connected, blocked, slowlane, moreTime } = group;
   const tone = deviceTone(blocked, slowlane);
   // The engine refuses to block what nothing can close. What is closed can
   // always be opened.
@@ -213,11 +237,7 @@ function DeviceRow({ group, now, busy, onBlockToggle, onUntil, onSlowlane, onSlo
           {text}
         </p>
       ))}
-      {!blocked && overrideUntil !== null && (
-        <p className="device-override">
-          {t('devices.overrideUntil', { time: formatClock(overrideUntil) })}
-        </p>
-      )}
+      {!blocked && moreTime !== null && <p className="device-override">{moreTime}</p>}
       {!known && <p className="device-unknown">{t('devices.none')}</p>}
       <CoverageBadges devices={group.devices} blocked={blocked} />
       {(canBlock || canSlow) && (
@@ -307,7 +327,7 @@ export function Devices() {
     <Screen title={t('nav.devices')} source={source} sheetOpen={sheet !== null}>
       {({ status, coverage }) => {
         const now = parseLocalIso(status.timestamp);
-        const shared = sharedGroup(status, coverage);
+        const shared = sharedGroup(status, coverage, now);
         const kidDevices = coverage.devices.filter((d) => d.owner !== undefined);
         const closed = new Set(status.children.filter((c) => c.personal_blocked).map((c) => c.name));
         return (

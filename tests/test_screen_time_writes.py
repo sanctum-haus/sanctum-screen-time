@@ -131,16 +131,19 @@ async def test_a_screen_keeps_its_own_hours_under_the_first_layer(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("layer, status", [("friday", 400), ("saturday", 400), ("sunday", 400), ("weekend", 200)])
-async def test_a_curfew_after_midnight_goes_with_the_night(write_client, write_module, layer, status):
+@pytest.mark.parametrize("layer, curfew, status", [
+    ("friday", "00:30", 400), ("saturday", "11:59", 400), ("sunday", "00:30", 400), ("friday", "12:00", 200),
+    ("weekend", "00:30", 200), ("weekday", "00:30", 200), ("holiday", "00:30", 200), ("study_mode", "00:30", 200),
+])
+async def test_a_curfew_after_midnight_goes_with_the_night(write_client, write_module, layer, curfew, status):
     """The row of Saturday counts from midnight to midnight. A curfew at 00:30 in it would close Friday night."""
     before = _yaml(write_module)
     resp = await write_client.post(
-        "/screen/schedule/jordan", json={"layer": layer, "curfew": "00:30", "wake": "09:00"})
+        "/screen/schedule/jordan", json={"layer": layer, "curfew": curfew, "wake": "09:00"})
     assert resp.status == status, await resp.text()
     if status == 400:
-        other = "weekday" if layer == "sunday" else "weekend"  # the night of Sunday is a school night
-        assert f"goes in the {other} layer" in (await resp.json())["error"]
+        assert (await resp.json())["error"] == \
+            f"the {layer} row counts for that day alone, so its curfew must be 12:00 or later"
         assert _yaml(write_module) == before
 
 

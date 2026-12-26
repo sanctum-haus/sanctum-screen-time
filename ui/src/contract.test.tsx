@@ -292,6 +292,16 @@ describe('Devices', () => {
     await waitFor(() => expect(screen.getByTestId('device-shared').dataset['tone']).toBe('ok'));
   });
 
+  it('names the curfew that follows a pause, on the shared devices too', async () => {
+    await open('status_everyone_paused');
+    const hour = "En pause · depuis 20 h 45 · jusqu'à 21 h 45 · puis couvre-feu jusqu'à demain ";
+    await shows('device-salon_tv', `${hour}7 h 00`);
+    await shows('device-shared', `${hour}8 h 30`);
+    cleanup();
+    await open('status_paused_in_curfew');
+    await shows('device-shared', "jusqu'à 21 h 40 · puis couvre-feu jusqu'à demain 8 h 30");
+  });
+
   it("keeps a TV and the shared devices open until 23:30", async () => {
     await open('status_at_rest');
     for (const [target, action] of [

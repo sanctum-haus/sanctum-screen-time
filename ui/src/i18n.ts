@@ -41,7 +41,7 @@ const fr = {
   'error.server': 'Le serveur a renvoyé une erreur.',
   'error.partial': "Appareils qui n'ont pas obéi : {count}",
   'error.action': 'Ta dernière action :',
-  'error.late': 'Ta dernière action, sur un autre écran :',
+  'error.late': "Une action sur un autre écran n'a pas marché :",
 
   // Home: the screen for the parents.
   'home.pause.button': 'Pause internet',
@@ -107,6 +107,7 @@ const fr = {
   'devices.block': 'Bloquer',
   'devices.unblock': 'Débloquer',
   'devices.overrideUntil': "Débloqué jusqu'à {time}",
+  'devices.overrideUntilWake': "Débloqué jusqu'au réveil, {time}",
   'devices.until': "Jusqu'à…",
   'devices.untilTitle': "Laisser l'accès ouvert : {name}",
   'devices.untilConfirm': 'Laisser ouvert',
@@ -192,9 +193,7 @@ const fr = {
   'schedule.wake': 'Réveil',
   'schedule.save': 'Enregistrer',
   'schedule.fillHint': 'Choisis le couvre-feu et le réveil pour continuer.',
-  'schedule.fromNoon':
-    'Cette ligne vaut pour ce jour seulement : choisis un couvre-feu à partir de midi. ' +
-    'Un couvre-feu après minuit va dans la ligne «\u00a0{layer}\u00a0».',
+  'schedule.fromNoon': 'Cette ligne vaut pour ce jour seulement : choisis un couvre-feu à partir de midi.',
 
   // Activity: minutes per category, and the budget.
   'activity.sectionGroups': 'Par catégorie',
@@ -307,7 +306,7 @@ const en: Record<MessageKey, string> = {
   'error.server': 'The server returned an error.',
   'error.partial': "Devices that didn't obey: {count}",
   'error.action': 'Your last action:',
-  'error.late': 'Your last action, on another screen:',
+  'error.late': 'An action on another screen failed:',
 
   'home.pause.button': 'Pause the internet',
   'home.pause.sheetTitle': 'Pause the internet',
@@ -370,6 +369,7 @@ const en: Record<MessageKey, string> = {
   'devices.block': 'Block',
   'devices.unblock': 'Unblock',
   'devices.overrideUntil': 'Unblocked until {time}',
+  'devices.overrideUntilWake': 'Unblocked until wake-up, {time}',
   'devices.until': 'Until…',
   'devices.untilTitle': 'Keep {name} open',
   'devices.untilConfirm': 'Keep open',
@@ -450,9 +450,7 @@ const en: Record<MessageKey, string> = {
   'schedule.wake': 'Wake',
   'schedule.save': 'Save',
   'schedule.fillHint': 'Pick a curfew and a wake time to continue.',
-  'schedule.fromNoon':
-    'This row counts for that day alone: pick a curfew from noon on. ' +
-    'A curfew after midnight goes in the “{layer}” row.',
+  'schedule.fromNoon': 'This row counts for that day alone: pick a curfew from noon on.',
 
   'activity.sectionGroups': 'By category',
   'activity.notEnforced': 'The limits are counted, not enforced.',

@@ -178,14 +178,58 @@ async def test_the_status_sends_clocks_only(clock):
     assert (await _hours(st, {"weekday": {"curfew": False, "wake": "07:00"}}))[:4] == [None, None, False, 0]
     week = json.loads((await st.handle_screen_schedule(type("Request", (), {"query": {}}))).text)
     assert week["schedules"]["jordan"]["effective_curfew"] is None
+    st = clock(datetime(2026, 7, 16, 22, 30))
+    assert (await _hours(st, {"weekday": {"curfew": 1290, "wake": 420}}))[:4] == ["21:30", "07:00", True, 0]
+    week = json.loads((await st.handle_screen_schedule(type("Request", (), {"query": {}}))).text)["schedules"]["jordan"]
+    assert (week["effective_curfew"], week["effective_wake"]) == ("21:30", "07:00")
+
+
+@pytest.mark.parametrize("minutes, opens", [
+    (45, None),                      # over at 20:15, before the curfew of 20:30
+    (75, "2026-07-17T07:00:00"),     # over at 20:45, in the curfew
+    (None, None),                    # until the wake
+    (27 * 60, "2026-07-18T08:30:00"),   # over in the next night, which is the one of a Friday
+])
+async def test_a_hold_names_the_curfew_that_follows(clock, minutes, opens):
+    st = clock(datetime(2026, 7, 16, 19, 30))
+    st._config["family"]["jordan"]["schedule"] = WEEK
+    st._config["screens"]["test_tv"]["schedule"] = WEEK
+    for target in ("jordan", "test_tv", "shared"):
+        st._hold_set(target, "pause", "", "parent", minutes)
+    status = await _status(st)
+    rows = [next(c for c in status["children"] if c["name"] == "jordan"),
+            next(s for s in status["screens"] if s["key"] == "test_tv"), *status["shared_devices"]]
+    assert [row["then_curfew_until"] for row in rows] == [opens] * len(rows)
+
+
+async def test_each_hold_names_the_curfew_of_its_own_hours(clock):
+    """A pause that ends on Saturday at 7:15. The family computer waits for the child who sleeps longest."""
+    st = clock(datetime(2026, 7, 18, 6, 15))
+    st._config["family"] = {
+        "jordan": {"role": "child", "curfew": "21:30", "wake": "08:00"}, "riley": {"role": "child", "curfew": "22:00", "wake": "09:00"}}
+    st._config["screens"]["test_tv"]["schedule"] = {"weekday": {"curfew": "21:00", "wake": "07:45"}}
+
+    async def opens(minutes):
+        for target in ("jordan", "riley", "test_tv", "shared"):
+            st._hold_set(target, "pause", "", "parent", minutes)
+        status = await _status(st)
+        [tv] = [s for s in status["screens"] if s["key"] == "test_tv"]
+        return [row["then_curfew_until"] and row["then_curfew_until"][11:16]
+                for row in (*status["children"], tv, *status["shared_devices"])]
+
+    assert await opens(60) == ["08:00", "09:00", "07:45", "09:00"]
+    assert await opens(120) == [None, "09:00", None, "09:00"]
+    assert await opens(180) == [None] * 4
 
 
 async def test_an_hour_that_cannot_be_read_does_not_hide_the_others(clock):
     st = clock(datetime(2026, 7, 16, 20, 30))
     st._config["family"]["riley"] = {"role": "child", "curfew": "9pm", "wake": "07:00"}
+    st._hold_set("riley", "pause", "", "parent", 120)
     status = await _status(st)
     child = next(c for c in status["children"] if c["name"] == "riley")
     assert (child["curfew"], child["wake"], child["curfew_active"]) == (None, None, False)
+    assert (child["hold_kind"], child["then_curfew_until"]) == ("pause", None)
     assert next(c for c in status["children"] if c["name"] == "jordan")["curfew"] == "21:30"
 
 

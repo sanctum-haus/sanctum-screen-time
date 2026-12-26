@@ -22,6 +22,8 @@ export interface HoldFields {
   /** Null for a curfew: the schedule ends it, at `next_wake`. */
   hold_expires_at: string | null;
   hold_reason: string | null;
+  /** The hold ends in a curfew, and that one ends at this moment. Else null. */
+  then_curfew_until: string | null;
 }
 
 /** Screen budget of one child. The key is absent when none is set. */

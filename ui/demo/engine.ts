@@ -175,13 +175,34 @@ function isSet(layer: ScheduleLayer | undefined): layer is ScheduleLayer {
   return Boolean(layer?.curfew && layer.wake);
 }
 
-function hoursOn(schedule: Schedule, day: 'friday' | 'saturday'): Hours {
+/** `sunday` is its morning: the night of Saturday ends then. */
+function hoursOn(schedule: Schedule, day: 'friday' | 'saturday' | 'sunday'): Hours {
   const study = schedule.study_mode;
   if (study?.enabled && (!study.until || study.until >= TODAY)) return hoursOf(study, 'study');
   const named = schedule[day];
   if (isSet(named)) return hoursOf(named, day);
   if (schedule.weekend) return hoursOf(schedule.weekend, 'weekend');
   return hoursOf(schedule.weekday ?? {}, 'weekday');
+}
+
+/** The days that a pause of this evening can reach: it has 24 hours at most. */
+const DAYS: Record<number, 'friday' | 'saturday' | 'sunday'> = { 5: 'friday', 6: 'saturday', 0: 'sunday' };
+
+function curfewRuns(schedule: Schedule, at: Date): boolean {
+  const { curfew, wake } = hoursOn(schedule, DAYS[at.getDay()] ?? 'sunday');
+  const time = iso(at).slice(11, 16);
+  return curfew > wake ? time >= curfew || time < wake : time >= curfew && time < wake;
+}
+
+/** A hold that ends in a curfew: the moment when the devices open. The shared ones wait for the last child. */
+function thenCurfewUntil(state: DemoState, target: string, end: string): string | null {
+  const closing = (target === 'shared' ? CHILDREN : [target]).map((name) => state.schedules[name] ?? {});
+  const at = new Date(end);
+  at.setSeconds(0, 0);
+  const closed = () => closing.some((schedule) => curfewRuns(schedule, at));
+  if (!closed()) return null;
+  while (closed()) at.setMinutes(at.getMinutes() + 1);
+  return iso(at);
 }
 
 function nextWake(state: DemoState, target: string): string {
@@ -192,8 +213,8 @@ function nextWake(state: DemoState, target: string): string {
 }
 
 function hoursFields(state: DemoState, target: string) {
-  const { curfew, wake, type } = hoursOn(state.schedules[target] ?? {}, 'friday');
-  const active = curfew > wake ? TIME >= curfew || TIME < wake : TIME >= curfew && TIME < wake;
+  const schedule = state.schedules[target] ?? {};
+  const { curfew, type } = hoursOn(schedule, 'friday');
   const opens = nextWake(state, target);
   return {
     curfew,
@@ -201,7 +222,7 @@ function hoursFields(state: DemoState, target: string) {
     wake: opens.slice(11, 16),
     next_wake: opens,
     schedule_type: type,
-    curfew_active: active,
+    curfew_active: curfewRuns(schedule, NOW),
     minutes_until_curfew: curfew > TIME ? Math.round(minutesUntil(next(curfew)) * 10) / 10 : 0,
   };
 }
@@ -218,6 +239,7 @@ function holdFields(state: DemoState, target: string): HoldFields {
     held_since: held?.since ?? null,
     hold_expires_at: held?.until ?? null,
     hold_reason: held?.reason ?? null,
+    then_curfew_until: held ? thenCurfewUntil(state, target, held.until) : null,
   };
 }
 
@@ -532,10 +554,7 @@ function writeSchedule(state: DemoState, target: string, body: Body): Reply {
   if (!isTime(body.curfew)) return refuse('curfew must be HH:MM');
   if (!isTime(body.wake)) return refuse('wake must be HH:MM');
   if (['friday', 'saturday', 'sunday'].includes(layer) && Number(body.curfew.split(':')[0]) < 12) {
-    return refuse(
-      `the ${layer} row counts for that day alone, so its curfew must be 12:00 or later. ` +
-        `A curfew after midnight goes in the ${layer === 'sunday' ? 'weekday' : 'weekend'} layer`,
-    );
+    return refuse(`the ${layer} row counts for that day alone, so its curfew must be 12:00 or later`);
   }
   const layers = state.schedules[target];
   if (!layers) return refuse(`unknown target: ${target}`);

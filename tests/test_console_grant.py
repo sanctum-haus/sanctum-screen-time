@@ -550,6 +550,36 @@ async def test_more_time_before_the_curfew_opens_no_console_that_is_closed(conso
     assert await more(until="22:00") == [("nintendo", 15, SWITCH, "22:00")]
 
 
+async def test_a_console_with_the_hours_of_the_child_stays_open_at_the_second_tap(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 10), closed=["xbox_one", "nintendo_switch_1"])
+    st._config["screens"]["ps5"]["curfew"] = "21:30"
+    assert await more(until="21:45") == [("playstation", 15), ("playstation hours", "21:45")]
+    assert await more(until="22:00") == [("playstation", 15), ("playstation hours", "22:00")]
+    assert st._overrides == dict.fromkeys(["jordan", "ps5"], datetime(2026, 7, 16, 22, 0))
+
+
+async def test_a_grant_that_opens_no_console_asks_no_maker(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 20, 35), closed=["ps5", "xbox_one", "nintendo_switch_1"])
+    assert await more(until="21:45") == []
+    assert set(st._overrides) == {"jordan"}
+
+
+async def test_a_console_that_opens_later_gets_all_its_minutes(consoles_at):
+    """The first grant left the PS5 closed, so the second one gives it the minutes from now on."""
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 10), closed=["ps5", "xbox_one", "nintendo_switch_1"])
+    assert await more(until="22:00") == []
+    consoles_at(datetime(2026, 7, 16, 21, 35), closed=[])
+    asked = await more(until="22:30")
+    assert ("playstation", 55) in asked and st._overrides["ps5"] == datetime(2026, 7, 16, 22, 30)
+
+
+async def test_more_time_for_a_child_opens_no_console_that_a_parent_closed(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one", "nintendo_switch_1"])
+    st._hold_set("ps5", "manual", "a parent", "parent")
+    assert {call[0] for call in await more(until="22:05")} == {"xbox", "nintendo"}
+    assert "ps5" in st._blocked_screens and "ps5" in st._manual_blocks and "ps5" not in st._overrides
+
+
 async def test_more_time_in_the_curfew_opens_every_console(consoles_at):
     more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one"])
     first = await more(until="22:05")
@@ -559,6 +589,12 @@ async def test_more_time_in_the_curfew_opens_every_console(consoles_at):
     assert not st._blocked_screens
     second = await more(until="22:20")
     assert [call[1] for call in second if call[0] in ("playstation", "nintendo")] == [15, 15]
+
+
+async def test_the_console_with_the_least_time_gets_all_its_minutes(consoles_at):
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one"])
+    st._overrides["nintendo_switch_1"] = datetime(2026, 7, 16, 22, 5)
+    assert ("playstation", 30) in await more(until="22:20")
 
 
 async def test_an_earlier_end_adds_nothing_to_a_timer(consoles_at):

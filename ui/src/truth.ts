@@ -119,20 +119,19 @@ export function useTruth<T>(load: () => Promise<T>, { poll = true, names: namesI
    */
   async function act<R>(call: () => Promise<R>, patch?: (truth: T) => T): Promise<R | null> {
     const before = truth;
+    const expected = patch && before !== null ? patch(before) : before;
     let reply: R | null = null;
-    const mark = newest.current;
-    landed.current = mark; // a fetch that is still on its way does not know this action
+    landed.current = newest.current; // a fetch that is still on its way does not know this action
     acting.current += 1;
     actedAt.current = Date.now();
-    dismissLostRefusal();
     setActionError(null);
-    if (patch && before !== null) setTruth(patch(before));
+    setTruth(expected);
     try {
       reply = await call();
     } catch (err) {
       const error = asApiError(err);
       if (!here.current) setLostRefusal({ error, names });
-      if (landed.current === mark) setTruth(before); // else a newer answer stands there
+      setTruth((shown) => (shown === expected ? before : shown)); // else a newer answer stands there
       setActionError(error);
     }
     if (here.current) await refresh();

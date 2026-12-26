@@ -225,11 +225,12 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
   });
 
   it.each([
-    ['Vendredi', 'Fin de semaine'],
-    ['Samedi', 'Fin de semaine'],
-    ['Dimanche', 'Semaine'],
-    ['Fin de semaine', null],
-  ])('a curfew after midnight in the row %s: the sheet names the row %s', async (name, other) => {
+    ['Vendredi', false],
+    ['Samedi', false],
+    ['Dimanche', false],
+    ['Fin de semaine', true],
+    ['Semaine', true],
+  ])('a curfew after midnight in the row %s: %s', async (name, allowed) => {
     await renderSchedule();
     fireEvent.click(screen.getByRole('button', { name: `Modifier, Alex, ${name}` }));
     const dialog = within(screen.getByRole('dialog'));
@@ -237,12 +238,11 @@ describe('layer edit (POST /screen/schedule/{target})', () => {
     const type = (field: string, value: string) =>
       fireEvent.change(dialog.getByLabelText(field), { target: { value } });
     const hint = () => dialog.queryByText(/à partir de midi/)?.textContent ?? null;
+    const words = 'Cette ligne vaut pour ce jour seulement : choisis un couvre-feu à partir de midi.';
 
     type('Réveil', '09:00');
     type('Couvre-feu', '00:30');
-    expect(save.disabled).toBe(other !== null);
-    if (other === null) expect(hint()).toBeNull();
-    else expect(hint()).toContain(`va dans la ligne «\u00a0${other}\u00a0»`);
+    expect([save.disabled, hint()]).toEqual(allowed ? [false, null] : [true, words]);
     type('Couvre-feu', '12:00');
     expect([save.disabled, hint()]).toEqual([false, null]);
   });

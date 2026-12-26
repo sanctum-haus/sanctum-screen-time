@@ -126,12 +126,10 @@ interface EditState {
 /**
  * The rows of Friday, Saturday and Sunday count from midnight to midnight, so
  * the engine refuses a curfew before noon there: 00:30 in the row of Saturday
- * would close the night of Friday. This is the row that such a curfew needs.
+ * would close the night of Friday.
  */
-function rowForThatNight({ layer, curfew }: EditState): ScheduleLayerId | null {
-  if (curfew === '' || curfew >= '12:00') return null;
-  if (layer === 'sunday') return 'weekday';
-  return layer === 'friday' || layer === 'saturday' ? 'weekend' : null;
+function closesTheNightBefore({ layer, curfew }: EditState): boolean {
+  return ['friday', 'saturday', 'sunday'].includes(layer) && curfew !== '' && curfew < '12:00';
 }
 
 const loadSchedule = () => apiGet<ScheduleResponse>('/screen/schedule');
@@ -140,7 +138,7 @@ export function Schedule() {
   const source = useTruth(loadSchedule);
   const [edit, setEdit] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
-  const otherRow = edit && rowForThatNight(edit);
+  const tooEarly = edit !== null && closesTheNightBefore(edit);
 
   function openEdit(member: string, layer: ScheduleLayerId, current: MemberSchedule): void {
     const slot = layerSlot(current, layer);
@@ -233,7 +231,7 @@ export function Schedule() {
             <ConfirmSheet
               title={t('schedule.editTitle', { name: edit.member, layer: layerLabel(edit.layer) })}
               confirmLabel={t('schedule.save')}
-              confirmDisabled={edit.curfew === '' || edit.wake === '' || otherRow !== null}
+              confirmDisabled={edit.curfew === '' || edit.wake === '' || tooEarly}
               busy={saving}
               banner={sheetBanner(source)}
               onConfirm={() => void save(edit)}
@@ -258,11 +256,7 @@ export function Schedule() {
               {(edit.curfew === '' || edit.wake === '') && (
                 <p className="sheet-hint">{t('schedule.fillHint')}</p>
               )}
-              {otherRow !== null && (
-                <p className="sheet-hint">
-                  {t('schedule.fromNoon', { layer: layerLabel(otherRow) })}
-                </p>
-              )}
+              {tooEarly && <p className="sheet-hint">{t('schedule.fromNoon')}</p>}
             </ConfirmSheet>
           )}
         </>

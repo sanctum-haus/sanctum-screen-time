@@ -199,6 +199,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -232,6 +233,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -251,7 +253,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -273,7 +276,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -292,6 +296,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -695,6 +700,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -728,6 +734,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
             "hold_reason": null,
+            "then_curfew_until": "2026-07-18T07:00:00",
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -747,7 +754,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": "2026-07-18T08:30:00"
           }
         ],
         "shared_blocked": true,
@@ -769,7 +777,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": "2026-07-18T07:00:00"
           },
           {
             "key": "console",
@@ -788,6 +797,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -873,6 +883,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -906,6 +917,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -925,7 +937,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -947,7 +960,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -966,6 +980,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -1049,6 +1064,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -1082,6 +1098,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T07:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -1101,7 +1118,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T08:30:00",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -1123,7 +1141,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T07:00:00",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -1142,6 +1161,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -1218,6 +1238,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -1251,6 +1272,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T07:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -1270,7 +1292,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T08:30:00",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -1292,7 +1315,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T07:00:00",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -1311,6 +1335,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -1397,6 +1422,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -1430,6 +1456,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -1449,7 +1476,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -1471,7 +1499,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -1490,6 +1519,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -1568,6 +1598,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -1601,6 +1632,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T07:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -1620,7 +1652,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -1642,7 +1675,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -1661,6 +1695,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -1737,6 +1772,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -1770,6 +1806,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T07:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -1789,7 +1826,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -1811,7 +1849,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -1830,6 +1869,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -1907,6 +1947,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -1940,6 +1981,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -1959,7 +2001,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -1981,7 +2024,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -2000,6 +2044,7 @@
             "held_since": "2026-07-17T19:30:00",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -2078,6 +2123,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -2111,6 +2157,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -2130,7 +2177,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -2152,7 +2200,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -2171,6 +2220,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -2267,6 +2317,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -2300,6 +2351,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -2319,7 +2371,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T08:30:00",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -2341,7 +2394,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -2360,6 +2414,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -2512,6 +2567,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -2545,6 +2601,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -2564,7 +2621,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -2586,7 +2644,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -2605,6 +2664,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -2755,6 +2815,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -2788,6 +2849,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -2808,6 +2870,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "slowlane": {
               "mbit": 2,
               "expires_at": "2026-07-17T21:15:00.250000"
@@ -2833,7 +2896,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -2852,6 +2916,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -3028,6 +3093,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -3061,6 +3127,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -3080,7 +3147,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -3102,7 +3170,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           },
           {
             "key": "console",
@@ -3121,6 +3190,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -3218,6 +3288,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -3251,6 +3322,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -3270,7 +3342,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -3293,6 +3366,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -3316,6 +3390,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -3446,7 +3521,7 @@
       },
       "status": 400,
       "reply": {
-        "error": "the saturday row counts for that day alone, so its curfew must be 12:00 or later. A curfew after midnight goes in the weekend layer"
+        "error": "the saturday row counts for that day alone, so its curfew must be 12:00 or later"
       }
     },
     "block_refused": {
@@ -3534,6 +3609,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -3567,6 +3643,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
             "hold_reason": null,
+            "then_curfew_until": "2026-07-18T07:00:00",
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -3586,7 +3663,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": "2026-07-18T08:30:00"
           }
         ],
         "shared_blocked": true,
@@ -3609,6 +3687,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-17T21:45:00.250000",
             "hold_reason": null,
+            "then_curfew_until": "2026-07-18T07:00:00",
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -3632,6 +3711,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -3722,6 +3802,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -3755,6 +3836,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -3774,7 +3856,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -3797,6 +3880,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -3820,6 +3904,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -4587,6 +4672,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -4620,6 +4706,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -4639,7 +4726,8 @@
             "held_by": "system",
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
-            "hold_reason": "curfew (child schedule)"
+            "hold_reason": "curfew (child schedule)",
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -4662,6 +4750,7 @@
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -4685,6 +4774,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -4749,6 +4839,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -4782,6 +4873,7 @@
             "held_since": "2026-07-17T21:10:00.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -4801,7 +4893,8 @@
             "held_by": "system",
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
-            "hold_reason": "curfew (child schedule)"
+            "hold_reason": "curfew (child schedule)",
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -4824,6 +4917,7 @@
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -4847,6 +4941,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -4929,6 +5024,7 @@
             "held_since": "2026-07-17T21:10:00.250000",
             "hold_expires_at": "2026-07-17T21:40:00.250000",
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -4962,6 +5058,7 @@
             "held_since": "2026-07-17T21:10:00.250000",
             "hold_expires_at": "2026-07-17T21:40:00.250000",
             "hold_reason": null,
+            "then_curfew_until": "2026-07-18T07:00:00",
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -4981,7 +5078,8 @@
             "held_by": "parent",
             "held_since": "2026-07-17T21:10:00.250000",
             "hold_expires_at": "2026-07-17T21:40:00.250000",
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": "2026-07-18T08:30:00"
           }
         ],
         "shared_blocked": true,
@@ -5004,6 +5102,7 @@
             "held_since": "2026-07-17T21:10:00.250000",
             "hold_expires_at": "2026-07-17T21:40:00.250000",
             "hold_reason": null,
+            "then_curfew_until": "2026-07-18T07:00:00",
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -5027,6 +5126,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -5121,6 +5221,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -5154,6 +5255,7 @@
             "held_since": "2026-07-17T21:10:00.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -5173,7 +5275,8 @@
             "held_by": "system",
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
-            "hold_reason": "curfew (child schedule)"
+            "hold_reason": "curfew (child schedule)",
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -5196,6 +5299,7 @@
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -5219,6 +5323,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -5295,6 +5400,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -5328,6 +5434,7 @@
             "held_since": "2026-07-17T21:10:00.250000",
             "hold_expires_at": null,
             "hold_reason": "curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -5347,7 +5454,8 @@
             "held_by": "system",
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
-            "hold_reason": "curfew (child schedule)"
+            "hold_reason": "curfew (child schedule)",
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -5370,6 +5478,7 @@
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -5393,6 +5502,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -5457,6 +5567,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -5490,6 +5601,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -5509,7 +5621,8 @@
             "held_by": "system",
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
-            "hold_reason": "curfew (child schedule)"
+            "hold_reason": "curfew (child schedule)",
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -5532,6 +5645,7 @@
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -5555,6 +5669,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -5647,6 +5762,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -5680,6 +5796,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -5699,7 +5816,8 @@
             "held_by": "system",
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
-            "hold_reason": "curfew (child schedule)"
+            "hold_reason": "curfew (child schedule)",
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -5722,6 +5840,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -5745,6 +5864,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -5809,6 +5929,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 84,
@@ -5842,6 +5963,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-02T19:30:00",
@@ -5861,7 +5983,8 @@
             "held_by": "system",
             "held_since": "2026-07-17T21:00:30.250000",
             "hold_expires_at": null,
-            "hold_reason": "curfew (child schedule)"
+            "hold_reason": "curfew (child schedule)",
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": true,
@@ -5884,6 +6007,7 @@
             "held_since": "2026-07-17T21:14:00.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 21:00",
+            "then_curfew_until": null,
             "mirror": {
               "platform": "apple_downtime",
               "configured_at": "2026-07-17T20:45:00.250000",
@@ -5907,6 +6031,7 @@
             "held_since": "2026-07-17T20:45:00.250000",
             "hold_expires_at": "2026-07-18T09:00:00",
             "hold_reason": null,
+            "then_curfew_until": null,
             "mirror": {
               "platform": "nintendo",
               "configured_at": "2026-07-02T19:30:00",
@@ -6163,6 +6288,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 0,
@@ -6190,7 +6316,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_devices": [
@@ -6205,7 +6332,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -6228,6 +6356,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "psn": {
               "blocked": true,
               "reason": "limit_reached_logout",
@@ -6275,6 +6404,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "nintendo": {
               "blocked": false,
               "reason": "within_limit",
@@ -6322,6 +6452,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "xbox": {
               "configured": false,
               "fetched_at": null,
@@ -6348,7 +6479,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "recently_discovered": [
@@ -6537,6 +6669,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "budget": {
               "daily_minutes": 120,
               "used_minutes": 0,
@@ -6564,7 +6697,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_devices": [
@@ -6579,7 +6713,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "shared_blocked": false,
@@ -6602,6 +6737,7 @@
             "held_since": "2026-07-21T20:10:00.250000",
             "hold_expires_at": null,
             "hold_reason": "pause curfew 20:00",
+            "then_curfew_until": null,
             "psn": {
               "blocked": true,
               "reason": "limit_reached_logout",
@@ -6649,6 +6785,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "nintendo": {
               "blocked": false,
               "reason": "within_limit",
@@ -6696,6 +6833,7 @@
             "held_since": null,
             "hold_expires_at": null,
             "hold_reason": null,
+            "then_curfew_until": null,
             "xbox": {
               "configured": false,
               "fetched_at": null,
@@ -6722,7 +6860,8 @@
             "held_by": null,
             "held_since": null,
             "hold_expires_at": null,
-            "hold_reason": null
+            "hold_reason": null,
+            "then_curfew_until": null
           }
         ],
         "recently_discovered": [

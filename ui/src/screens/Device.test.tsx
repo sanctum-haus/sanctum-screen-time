@@ -14,7 +14,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { BROKEN, startTestEngine } from '../testEngine';
-import type { ConsolePlaytime, DeviceCoverage, ScreenStatus, StatusResponse } from '../types';
+import type { ChildStatus, ConsolePlaytime, DeviceCoverage, ScreenStatus, StatusResponse } from '../types';
 import { confirmation, CoverageBadges, coverageText } from '../components/CoverageBadges';
 import { failureLine } from '../components/ErrorBanner';
 import { holdLine, type Held } from '../components/HoldBadge';
@@ -29,22 +29,27 @@ async function renderDevices() {
   await screen.findByTestId('device-salon_tv');
 }
 
-/** The engine's status, with other values in the rows of the TV and the console. */
-function withScreens(change: Partial<ScreenStatus>): void {
+/** The engine's status, with other values. */
+function withStatus(change: (status: StatusResponse) => Partial<StatusResponse>): void {
   const real = globalThis.fetch;
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const reply = await real(path, init);
     if (path !== '/screen/status') return reply;
     const status = (await reply.json()) as StatusResponse;
-    const screens = status.screens.map((s) => ({ ...s, ...change }));
-    return new Response(JSON.stringify({ ...status, screens }));
+    return new Response(JSON.stringify({ ...status, ...change(status) }));
   });
 }
+
+/** Other values in the rows of the TV and the console. */
+const withScreens = (change: Partial<ScreenStatus>) =>
+  withStatus(({ screens }) => ({ screens: screens.map((s) => ({ ...s, ...change })) }));
 
 const row = (target: string) => screen.getByTestId(`device-${target}`);
 /** The buttons of a row. */
 const labels = (target: string) =>
   within(row(target)).queryAllByRole('button').map((b) => b.textContent);
+/** The line on more time. */
+const moreTime = (target: string) => row(target).querySelector('.device-override')?.textContent ?? null;
 const tap = (target: string, name: string) =>
   fireEvent.click(within(row(target)).getByRole('button', { name }));
 
@@ -56,6 +61,7 @@ describe('holdLine (pure)', () => {
     held_since: '2026-07-17T19:30:00',
     hold_expires_at: '2026-07-18T09:00:00',
     hold_reason: null,
+    then_curfew_until: null,
     next_wake: '2026-07-18T07:00:00',
     ...change,
   });
@@ -74,15 +80,16 @@ describe('holdLine (pure)', () => {
     expect(holdLine(curfew, now)).toBe("Couvre-feu · depuis 19 h 30 · jusqu'à demain 7 h 00");
   });
 
-  it('a pause that ends in the curfew says what follows', () => {
-    const tv = { hold_kind: 'pause', curfew: '21:00', curfew_active: false };
-    const line = (end: string, change: Partial<Held> = {}) =>
-      holdLine(held({ ...tv, hold_expires_at: `2026-07-17T${end}:00`, ...change }), now);
-    const then = " · puis couvre-feu jusqu'à demain 7 h 00";
-    expect(line('21:45')).toBe(`En pause · depuis 19 h 30 · jusqu'à 21 h 45${then}`);
-    expect(line('20:55')).toBe("En pause · depuis 19 h 30 · jusqu'à 20 h 55");
-    expect(line('20:55', { curfew_active: true })).toContain(then);
-    expect(line('21:45', { curfew: null })).not.toContain(then);
+  it('a pause that ends in a curfew says what follows', () => {
+    const until = { hold_expires_at: '2026-07-17T21:45:00', then_curfew_until: '2026-07-18T07:00:00' };
+    expect(holdLine(held({ hold_kind: 'pause', ...until }), now)).toBe(
+      "En pause · depuis 19 h 30 · jusqu'à 21 h 45 · puis couvre-feu jusqu'à demain 7 h 00",
+    );
+    // It can also end in the night after this one.
+    const tomorrow = { hold_expires_at: '2026-07-18T21:45:00', then_curfew_until: '2026-07-19T08:30:00' };
+    expect(holdLine(held({ hold_kind: 'pause', ...tomorrow }), now)).toBe(
+      "En pause · depuis 19 h 30 · jusqu'à demain 21 h 45 · puis couvre-feu jusqu'à dim. 19 juill. 8 h 30",
+    );
   });
 
   it('a hold from yesterday says so, and an unknown kind is still a block', () => {
@@ -230,19 +237,38 @@ describe('rendering from status + coverage', () => {
   describe('the end of more time on a screen', () => {
     const EARLY = '2026-07-17T20:55:00'; // the curfew is at 21:00
     const LATE = '2026-07-17T21:30:00';
-    it.each<[string, Partial<ScreenStatus>, boolean]>([
-      ['before the curfew nothing closes then', { override_until: EARLY }, false],
-      [
-        'but it moves the timer of a connected maker',
-        { override_until: EARLY, psn: { blocked: false, reason: 'unrestricted' } },
-        true,
-      ],
-      ['after the curfew it closes then', { override_until: LATE }, true],
-      ['it does not open what a parent blocked', { override_until: LATE, blocked: true }, false],
-    ])('%s', async (_why, change, shown) => {
+    const psn = { blocked: false, reason: 'unrestricted' };
+    it.each<[string, Partial<ScreenStatus>, string | null]>([
+      ['before the curfew nothing closes then', { override_until: EARLY }, null],
+      ['but it moves the timer of a connected maker', { override_until: EARLY, psn }, "Débloqué jusqu'à 20 h 55"],
+      ['after the curfew it closes then', { override_until: LATE }, "Débloqué jusqu'à 21 h 30"],
+      ['after the night nothing closes then', { override_until: '2026-07-18T07:30:00' }, "Débloqué jusqu'au réveil, 7 h 00"],
+      ['it does not open what a parent blocked', { override_until: LATE, blocked: true }, null],
+      ['nothing opens a screen without a known device', { override_until: LATE, device_count: 0 }, null],
+      ['but the account of its maker does', { override_until: LATE, device_count: 0, psn }, "Débloqué jusqu'à 21 h 30"],
+    ])('%s', async (_why, change, line) => {
       withScreens(change);
       await renderDevices();
-      expect(row('salon_tv').textContent?.includes("Débloqué jusqu'à")).toBe(shown);
+      expect(moreTime('salon_tv')).toBe(line);
+    });
+  });
+
+  describe('the end of more time on the shared devices', () => {
+    // They close with the first child, Sam at 21:00, and open with the last one, Alex at 8:30.
+    const samIs = (change: Partial<ChildStatus>) =>
+      withStatus(({ children }) => ({ children: children.map((c) => (c.name === 'Sam' ? { ...c, ...change } : c)) }));
+    it.each<[string, string, Partial<ChildStatus>, string | null]>([
+      ['before the first curfew nothing closes then', '2026-07-17T20:55:00', {}, null],
+      ['after the first curfew they close then', '2026-07-17T21:30:00', {}, "Débloqué jusqu'à 21 h 30"],
+      ['a child without a curfew closes nothing', '2026-07-17T21:30:00', { curfew: null, minutes_until_curfew: 0 }, null],
+      ['and the other child still does', '2026-07-17T22:30:00', { curfew: null, minutes_until_curfew: 0 }, "Débloqué jusqu'à 22 h 30"],
+      ['the curfew of one child runs', '2026-07-17T20:55:00', { curfew_active: true, minutes_until_curfew: 0 }, "Débloqué jusqu'à 20 h 55"],
+      ['after the night nothing closes then', '2026-07-18T08:45:00', {}, "Débloqué jusqu'au réveil, 8 h 30"],
+    ])('%s', async (_why, end, sam, line) => {
+      engine.state.overrides['shared'] = end;
+      samIs(sam);
+      await renderDevices();
+      expect(moreTime('shared')).toBe(line);
     });
   });
 

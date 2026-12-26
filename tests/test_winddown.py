@@ -93,7 +93,7 @@ def _run_tick(info, bridge, member="jordan"):
 
 
 def _reset():
-    st._winddown_state.clear()
+    st._slowdown_state.clear()
 
 
 def test_inside_window_throttles_each_mac_once():
@@ -169,7 +169,7 @@ def test_window_exit_without_curfew_lifts_throttle():
     _run_tick(info_ext, bridge)
     unthrottles = [p for p in bridge.posts if p[0].endswith("/unthrottle")]
     assert len(unthrottles) == 2, f"both MACs must be lifted: {bridge.posts}"
-    assert "jordan" not in st._winddown_state
+    assert "jordan" not in st._slowdown_state
 
 
 def test_winddown_minutes_parses_junk_safely():
@@ -254,7 +254,7 @@ def test_winddown_notice_failure_never_blocks_the_throttle():
     try:
         _run_tick(info, bridge)  # must not raise
         assert any(p[0].endswith("/throttle") for p in bridge.posts)
-        assert "jordan" in st._winddown_state, "window still marked applied"
+        assert "jordan" in st._slowdown_state, "window still marked applied"
     finally:
         st._send_signal_to = orig
 

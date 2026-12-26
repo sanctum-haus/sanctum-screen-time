@@ -65,8 +65,12 @@ describe('what the recorded evening does not show', () => {
     [
       '/screen/schedule/Sam',
       { layer: 'sunday', curfew: '00:30', wake: '10:00' },
-      'the sunday row counts for that day alone, so its curfew must be 12:00 or later. ' +
-        'A curfew after midnight goes in the weekday layer',
+      'the sunday row counts for that day alone, so its curfew must be 12:00 or later',
+    ],
+    [
+      '/screen/schedule/Sam',
+      { layer: 'friday', curfew: '11:59', wake: '10:00' },
+      'the friday row counts for that day alone, so its curfew must be 12:00 or later',
     ],
   ])('POST %s %o is refused', (path, body, error) => {
     expect(post(path, body)).toEqual({ http: 400, body: { error } });
@@ -79,6 +83,22 @@ describe('what the recorded evening does not show', () => {
     expect(body).toMatchObject({
       children: [{}, { schedule_type: 'friday', curfew: '21:15', next_wake: '2026-07-18T07:00:00' }],
     });
+  });
+
+  it('a pause of 24 hours can end in the next night', () => {
+    const state = makeDemoState();
+    expect(post('/screen/schedule/Sam', { layer: 'saturday', curfew: '20:00', wake: '10:00' }, state).http).toBe(200);
+    post('/screen/pause', { who: ['Sam'], duration_minutes: 1440 }, state);
+    const { body } = answer(state, 'GET', '/screen/status');
+    expect(body).toMatchObject({
+      children: [{ then_curfew_until: null }, { then_curfew_until: '2026-07-19T07:00:00' }],
+      shared_devices: [{ then_curfew_until: '2026-07-19T08:30:00' }], // Alex sleeps longer
+      screens: [{ then_curfew_until: null }, {}],
+    });
+  });
+
+  it('a curfew at noon is one of that day', () => {
+    expect(post('/screen/schedule/Sam', { layer: 'friday', curfew: '12:00', wake: '10:00' }).http).toBe(200);
   });
 
   it('an unknown route is a 404', () => {

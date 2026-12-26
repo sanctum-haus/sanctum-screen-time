@@ -180,6 +180,16 @@ describe('an action', () => {
     expect(result.current).toMatchObject({ truth: 'newer', actionError: REFUSED });
   });
 
+  it('that is refused after a look has failed takes its expected result back too', async () => {
+    const { result } = await opened();
+    const { reply } = await tap(result);
+    await wait(POLL_MS * 3);
+    await settle(() => asked[1]!.reject(REFUSED));
+    expect(result.current.truth).toBe('first, expected');
+    await settle(() => reply.reject(REFUSED));
+    expect(result.current.truth).toBe('first');
+  });
+
   it('is not undone by a fetch that started before it, and no poll runs meanwhile', async () => {
     const { result } = await opened();
     await wait(POLL_MS);
@@ -206,7 +216,7 @@ describe('an action', () => {
 });
 
 describe('a refusal that comes after the parent left the screen', () => {
-  it('is kept for the next screen, until the next action', async () => {
+  it('is kept for the next screens, until the parent closes it', async () => {
     const lost = renderHook(() => useLostRefusal());
     const { result, unmount } = await opened();
     const { reply } = await tap(result);
@@ -220,6 +230,8 @@ describe('a refusal that comes after the parent left the screen', () => {
     await settle(() => asked[1]!.resolve('first'));
     expect(lost.result.current?.error).toBe(REFUSED);
     await tap(next.result);
+    expect(lost.result.current?.error).toBe(REFUSED);
+    await settle(dismissLostRefusal);
     expect(lost.result.current).toBeNull();
   });
 

@@ -69,6 +69,7 @@ export function optimisticPause(status: StatusResponse, request: PauseRequest): 
       held_since: status.timestamp,
       hold_expires_at: 'until' in request ? c.next_wake : inMinutes(status, request.duration_minutes),
       hold_reason: null,
+      then_curfew_until: null, // only the engine knows it
     };
   };
   const { who } = request;

@@ -274,6 +274,17 @@ describe('pairing card states (non-loopback)', () => {
     expect(await screen.findByRole('img', { name: 'Code QR de jumelage' })).toBeTruthy();
   });
 
+  it('a token that is refused while the parent looks loses its code', async () => {
+    setToken('a-token');
+    vi.stubGlobal('location', new URL('https://mini.tailnet.example/app/'));
+    await renderSettings();
+    expect(screen.getByRole('img', { name: 'Code QR de jumelage' })).toBeTruthy();
+    engine.refusal = 'old_key';
+    fireEvent(document, new Event('visibilitychange'));
+    await within(section('pairing')).findByText(/Ce jeton n'est plus valide/);
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
   it('a server with an error says nothing about the token either', async () => {
     setToken('good-token');
     engine.broken = 'reads';
@@ -313,13 +324,17 @@ describe('honest connection status (the honesty gate)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('a server that stops answering later → red too, and the green line goes', async () => {
+  it('a server that stops answering later → red too, the green line goes, and the log says it is old', async () => {
     await renderSettings();
+    const rows = () => section('audit').querySelectorAll('li').length;
+    await waitFor(() => expect(rows()).toBeGreaterThan(0));
     engine.broken = 'reads';
     fireEvent(document, new Event('visibilitychange'));
     await within(section('connection')).findByRole('alert');
     expect(section('connection').dataset['tone']).toBe('bad');
     expect(screen.queryByText('Connecté au serveur')).toBeNull();
+    await within(section('audit')).findByRole('alert');
+    expect(rows()).toBeGreaterThan(0);
   });
 
   it('a server that cannot be reached is named so', async () => {

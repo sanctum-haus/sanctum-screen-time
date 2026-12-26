@@ -1,6 +1,6 @@
 """The curfew round at its edges: a curfew that some days do not have, more time that ends, a curfew after midnight."""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -94,6 +94,31 @@ async def test_more_time_ends_for_a_target_that_the_round_skips(house):
     assert st._overrides == {}
 
 
+async def test_more_time_of_a_parent_holds_in_the_curfew(house):
+    st, targets = house.engine, {"jordan", "test_tv", "shared"}
+    for target in targets:
+        st._overrides[target] = datetime(2026, 7, 16, 23, 30)
+
+    def closed():
+        return targets & {*st._blocked_personal, *st._blocked_screens, *st._blocked_shared}
+
+    await house.at(2026, 7, 16, 22, 30)
+    assert closed() == set()
+    await house.at(2026, 7, 16, 23, 30)
+    assert closed() == targets
+
+
+async def test_a_console_without_an_address_opens_on_a_day_without_hours(house, monkeypatch):
+    """Only the account of its maker closes and opens this Switch."""
+    st, release = house.engine, AsyncMock(return_value=[])
+    monkeypatch.setattr(st.console_grant, "apply_release", release)
+    st._config["screens"] = {"nintendo_switch_1": {"name": "Nintendo Switch 1", "macs": [], "schedule": FRIDAY_ONLY}}
+    st._blocked_screens["nintendo_switch_1"] = True
+    await house.at(2026, 7, 18, 0, 1)
+    assert st._blocked_screens == {}
+    release.assert_awaited_once()
+
+
 async def test_an_hour_that_cannot_be_read_stops_only_its_own_screen(house):
     st = house.engine
     first, second = st._config["screens"]
@@ -113,6 +138,40 @@ async def test_the_warnings_of_a_curfew_after_midnight(house):
     for moment in ((0, 1), (0, 2)):
         await house.at(2026, 7, 17, *moment)
     assert len(house.said) == 2 and "4 minutes" in house.said[1]
+
+
+async def test_a_curfew_that_begins_at_midnight_is_told_the_evening_before(house):
+    """The row of Friday closes this TV on Thursday at midnight. Thursday itself has no hours."""
+    st = house.engine
+    st._config["family"] = {}
+    st._config["screens"] = {"test_tv": {"name": "Test TV", "macs": ["DD:EE:FF:00:0A:30"], "schedule": FRIDAY_ONLY}}
+    st._config["notifications"]["warn_minutes"] = [10, 5]
+    for moment in ((23, 45), (23, 51), (23, 56)):
+        await house.at(2026, 7, 16, *moment)
+    assert ["9 minutes" in house.said[0], "4 minutes" in house.said[1], len(house.said)] == [True, True, 2]
+    await house.at(2026, 7, 17, 0, 0)
+    assert "test_tv" in st._blocked_screens
+
+
+@pytest.mark.parametrize("offsets, slow_minutes", [((-30, -15), 10), ((-30, -15), 30), ((-60,), 15), ((-90,), 0)])
+async def test_each_phase_of_the_wind_down_speaks_1_time(house, monkeypatch, offsets, slow_minutes):
+    """The slow-down has a memory of its own. And a phase can begin long before the last hour."""
+    st, asked = house.engine, []
+
+    async def bridge(_session, path, _body):
+        asked.append(path.rsplit("/", 1)[-1])
+        return {"success": True}
+
+    monkeypatch.setattr(st, "_bridge_post", bridge)
+    monkeypatch.setattr(st, "_bridge_qos_ready", AsyncMock(return_value=True))
+    st._config["screens"] = {}
+    st._config["family"]["jordan"].update(wind_down_minutes=slow_minutes, winddown={
+        "phases": [{"offset_minutes": offset, "sonos_message": f"phase {offset}"} for offset in offsets]})
+    start = datetime(2026, 7, 16, 19, 30)   # the curfew is 21:30
+    for i in range(250):
+        await house.at(*(start + i * timedelta(seconds=30)).timetuple()[:6])
+    assert house.said == [f"phase {offset}" for offset in offsets]
+    assert set(asked) == ({"throttle"} if slow_minutes else set())
 
 
 async def test_the_wind_down_of_a_curfew_after_midnight(house):

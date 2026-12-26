@@ -136,17 +136,15 @@ describe('the card of a child (pure)', () => {
   });
 
   it('names the curfew that follows a pause or a block, and the day of a late end', () => {
-    const late = { hold_expires_at: '2026-07-17T23:00:00' };
-    expect(line({ ...PAUSED, ...late })).toBe("En pause, puis couvre-feu jusqu'à 8 h 30");
-    expect(line({ ...BLOCKED, ...late })).toBe(
+    const tonight = { then_curfew_until: '2026-07-18T08:30:00' };
+    expect(line({ ...PAUSED, ...tonight })).toBe("En pause, puis couvre-feu jusqu'à 8 h 30");
+    expect(line({ ...BLOCKED, ...tonight })).toBe(
       "Bloqué par un parent, puis couvre-feu jusqu'à 8 h 30",
     );
-    expect(line({ ...CURFEW, ...PAUSED, curfew_active: true })).toBe(
-      "En pause, puis couvre-feu jusqu'à 8 h 30",
-    );
-    expect(line({ ...PAUSED, ...late, curfew: null })).toBe("En pause jusqu'à 23 h 00");
-    expect(line({ ...PAUSED, hold_expires_at: '2026-07-18T20:45:00' })).toBe(
-      "En pause jusqu'à demain 20 h 45",
+    const tomorrow = { hold_expires_at: '2026-07-18T20:45:00' };
+    expect(line({ ...PAUSED, ...tomorrow })).toBe("En pause jusqu'à demain 20 h 45");
+    expect(line({ ...PAUSED, ...tomorrow, then_curfew_until: '2026-07-19T08:30:00' })).toBe(
+      "En pause, puis couvre-feu jusqu'à dim. 19 juill. 8 h 30",
     );
   });
 
@@ -580,6 +578,17 @@ describe('quick actions', () => {
       tap('Alex', '+15 min');
       await screen.findByText('Ta dernière action :');
       expect(engine.actions).toEqual([]);
+    });
+
+    it('gives the minutes of the button', async () => {
+      await renderHome();
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      tap('Alex', '+30 min');
+      await waitFor(() =>
+        expect(engine.actions).toEqual([
+          ['POST', '/screen/override', { target: 'Alex', until: '2026-07-17T22:30:00' }],
+        ]),
+      );
     });
 
     it('asks for nothing when the other parent paused the child meanwhile', async () => {

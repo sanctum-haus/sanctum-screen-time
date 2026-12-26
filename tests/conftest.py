@@ -274,6 +274,7 @@ def patched_module(tmp_config_dir, tmp_db):
     st._discovered_devices = {}
     st._mac_live_names = {}
     st._winddown_state = {}
+    st._slowdown_state = {}
     st._homework_mode = {}
     st._credit_balances = {}
     st._guest_devices = {}
