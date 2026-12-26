@@ -16,7 +16,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api';
 import { budgetLine, budgetTone } from '../components/BudgetBar';
 import { BROKEN, startTestEngine } from '../testEngine';
-import { Activity, groupLabel, usageTone } from './Activity';
+import { groupLabel } from '../groups';
+import { Activity, usageTone } from './Activity';
 
 const engine = startTestEngine();
 afterEach(() => vi.restoreAllMocks());

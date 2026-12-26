@@ -84,6 +84,11 @@ describe('auditWhat', () => {
       'Voie lente · Console du sous-sol · 5 Mbit/s · 1 h',
       'Fin de la voie lente · Console du sous-sol',
       'Voie lente · Console du sous-sol · 5 Mbit/s · 1 h',
+      'Devoirs · Sam',
+      'Fin des devoirs · Sam',
+      'Blocage · Télé du salon',
+      "Temps de plus · Télé du salon · jusqu'à 21 h 00",
+      'Déblocage · Télé du salon',
     ]);
   });
 

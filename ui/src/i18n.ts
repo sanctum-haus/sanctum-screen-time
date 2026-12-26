@@ -41,7 +41,7 @@ const fr = {
   'error.server': 'Le serveur a renvoyé une erreur.',
   'error.partial': "Appareils qui n'ont pas obéi : {count}",
   'error.action': 'Ta dernière action :',
-  'error.late': "Une action sur un autre écran n'a pas marché :",
+  'error.late': 'Ton action sur un autre écran :',
 
   // Home: the screen for the parents.
   'home.pause.button': 'Pause internet',
@@ -83,6 +83,7 @@ const fr = {
   'kid.bonusUntilWake': "Temps bonus jusqu'au réveil, {time}",
   'kid.bonusNotObeyed': "Temps bonus jusqu'à {time}, mais ses appareils sont encore bloqués",
   'kid.homeworkUntil': "Devoirs jusqu'à {time}",
+  'kid.limitsClosed': 'Bloqué par une limite : {list}',
   'kid.budget.label': "Budget d'écran",
   // Its day begins at noon, so in the morning these are the minutes of yesterday.
   'kid.budget.remaining': 'Budget : il reste {duration}',
@@ -306,7 +307,7 @@ const en: Record<MessageKey, string> = {
   'error.server': 'The server returned an error.',
   'error.partial': "Devices that didn't obey: {count}",
   'error.action': 'Your last action:',
-  'error.late': 'An action on another screen failed:',
+  'error.late': 'Your action on another screen:',
 
   'home.pause.button': 'Pause the internet',
   'home.pause.sheetTitle': 'Pause the internet',
@@ -347,6 +348,7 @@ const en: Record<MessageKey, string> = {
   'kid.bonusUntilWake': 'Bonus time until wake-up, {time}',
   'kid.bonusNotObeyed': 'Bonus time until {time}, but the devices are still blocked',
   'kid.homeworkUntil': 'Homework until {time}',
+  'kid.limitsClosed': 'Blocked by a limit: {list}',
   'kid.budget.label': 'Screen budget',
   'kid.budget.remaining': 'Budget: {duration} left',
   'kid.budget.exhausted': 'Screen budget used up',

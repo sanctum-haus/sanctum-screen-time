@@ -141,6 +141,9 @@ CONSOLES = {
     },
 }
 
+# The same family in a home where a spent budget closes something.
+LIMITS = {**HOME, "budget_enforce": True, "activity_caps_enforce": True}
+
 # Monday and Tuesday are days off. On Tuesday evening, school is tomorrow.
 HOLIDAYS = {"holidays": [
     {"name": "Congé pédagogique", "start": "2026-07-20", "end": "2026-07-21"},
@@ -155,6 +158,11 @@ USAGE = [
     (SAM_TABLET, "khan_academy", "15:30", 15),
     (SAM_TABLET, "youtube", "16:30", 40),
     (SAM_TABLET, "roblox", "19:50", 55),
+]
+# The Wednesday after: Alex has used his 120 minutes up at 16:50.
+USAGE_ON_WEDNESDAY = [
+    (ALEX_PHONE, "youtube", "15:00", 70),
+    (ALEX_PHONE, "roblox", "16:00", 50),
 ]
 CREDITS = [
     ("Alex", "learning time", 10, "auto:educational"),
@@ -217,10 +225,10 @@ class Box:
         return {"success": True, "verified": True}
 
     async def block_services(self, session, mac, services, reason="curfew", expire_at=None):
-        return {"success": True}
+        return None if mac in self.refuses else {"success": True}
 
-    async def unblock_services(self, session, mac, services, reason="wake"):
-        return {"ok": True, "cleaned": 0, "failures": []}
+    async def clear_service_rules(self, session, mac, reason="wake"):
+        return {"ok": mac not in self.refuses, "cleaned": 0, "failures": []}
 
     async def get(self, session, path):
         if path == "/info":
@@ -263,11 +271,12 @@ class Recording:
         assert got == status, (path, body, got, reply)
 
     async def engine_round(self, moment):
-        """What the engine's own loop does every 30 seconds with devices, holds and curfews."""
+        """What the engine's own loop does with devices, holds, curfews and budgets."""
         self.clock.moment = datetime.fromisoformat(moment)
         await self.st._poll_presence(None)
         await self.st._reap_expired_holds(None)
         await self.st._enforce_curfews(None)
+        await self.st._evaluate_budgets(None)
 
     def move(self, home, config):
         """Another home from here on. Its name stands in `setup`."""
@@ -306,16 +315,22 @@ class Recording:
         }
 
 
-def _seed_usage(db_path):
+def _seed_usage(db_path, day, usage):
     db = sqlite3.connect(str(db_path))
-    for mac, service, start, minutes in USAGE:
-        first = datetime.fromisoformat(f"{NOW:%Y-%m-%d}T{start}")
+    for mac, service, start, minutes in usage:
+        first = datetime.fromisoformat(f"{day}T{start}")
         for i in range(minutes):
             bucket = int((first + timedelta(minutes=i)).timestamp() // 60)
             db.execute(
                 "INSERT INTO category_activity "
                 "(minute_bucket, mac, category, seconds, bytes_in, bytes_out, source) "
                 "VALUES (?, ?, ?, 60, 0, 0, 'sample')", (bucket, mac, service))
+    db.commit()
+    db.close()
+
+
+def _seed_credits(db_path):
+    db = sqlite3.connect(str(db_path))
     for member, reason, minutes, granted_by in CREDITS:
         db.execute(
             "INSERT INTO credits (timestamp, member, reason, minutes, granted_by, redeemed) "
@@ -470,6 +485,17 @@ async def _the_evening(r):
     await ask("slow_unavailable", "POST", "/screen/slowlane",
               {"target": "console", "mbit": 5, "duration_minutes": 60},
               status=501, slow_lane=False)
+    # Homework and more time count at once, and the engine asks a late device again.
+    await ask("homework_partly_refused", "POST", "/screen/homework",
+              {"target": "Sam", "action": "start"}, refuses=[TV, FAMILY_COMPUTER])
+    await ask("homework_running_partly", "GET", "/screen/homework/status")
+    await ask("homework_end_refused", "POST", "/screen/homework",
+              {"target": "Sam", "action": "stop"}, refuses=[FAMILY_COMPUTER])
+    await ask("block_tv", "POST", "/screen/block", {"target": "salon_tv"})
+    await ask("more_time_tv_refused", "POST", "/screen/override",
+              {"target": "salon_tv", "until": "21:00"}, refuses=[TV])
+    await ask("status_more_time_tv_refused", "GET", "/screen/status")
+    await ask("unblock_tv_again", "POST", "/screen/unblock", {"target": "salon_tv"})
     # The log has all of it, also what was refused.
     await ask("audit_after_the_evening", "GET", "/screen/audit?days=7")
 
@@ -524,6 +550,16 @@ async def _the_evening(r):
     await ask("more_time_with_consoles_again", "POST", "/screen/override",
               {"target": "Alex", "until": "2026-07-21T21:00"})
     await ask("status_more_time_with_consoles", "GET", "/screen/status")
+    # The third tap counts too, and the maker of the Switch does not take it.
+    await ask("more_time_maker_refused", "POST", "/screen/override",
+              {"target": "Alex", "until": "2026-07-21T21:15:00"}, refuses=["nintendo"])
+
+    # A spent budget closes games and videos on the child's own devices, and a parent opens them.
+    r.move("limits", LIMITS)
+    _seed_usage(r.st.DB_PATH, "2026-07-22", USAGE_ON_WEDNESDAY)
+    await ask("status_limit_reached", "GET", "/screen/status", clock="2026-07-22T17:20:00.250000")
+    await ask("unblock_limit", "POST", "/screen/unblock", {"target": "Alex"})
+    await ask("status_limit_opened", "GET", "/screen/status", clock="2026-07-22T17:21:00.250000")
 
 
 def _consoles_read(st):
@@ -560,7 +596,7 @@ def engine(patched_module, monkeypatch, tmp_path):
     monkeypatch.setattr(activity.aggregator, "time", clock.time_module())
     for name, stand_in in {
         "_block_mac": box.block_mac, "_unblock_mac": box.unblock_mac,
-        "_block_services": box.block_services, "_unblock_services": box.unblock_services,
+        "_block_services": box.block_services, "_clear_service_rules": box.clear_service_rules,
         "_bridge_get": box.get, "_bridge_post": box.post,
         "_notify_parents": nothing, "_sonos_warning": nothing, "_start_loop": nothing,
         "_arp_mac_set": set,
@@ -582,10 +618,13 @@ def engine(patched_module, monkeypatch, tmp_path):
         monkeypatch.setattr(reader, "_cache", state)
 
     async def nintendo_adds(minutes, _keys, **_kwargs):
+        if "nintendo" in box.refuses:
+            raise TimeoutError
         return {"service": "nintendo", "status": "granted", "minutes": minutes, "devices": ["Switch de Sam"]}
 
     monkeypatch.setattr(st.nintendo_parental, "grant_extra", nintendo_adds)
-    _seed_usage(st.DB_PATH)
+    _seed_usage(st.DB_PATH, f"{NOW:%Y-%m-%d}", USAGE)
+    _seed_credits(st.DB_PATH)
     return st, clock, box
 
 

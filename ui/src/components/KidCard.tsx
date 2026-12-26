@@ -1,7 +1,8 @@
 /*
  * KidCard — one child on the Home screen: the state in one word and a dot,
  * the time that is left this evening, the one line that says what comes next,
- * the budget bar if there is a budget, and the quick actions.
+ * what a spent limit closes, the budget bar if there is a budget, and the quick
+ * actions.
  *
  * «Bloqué» stands here only when the firewall closed the devices. The curfew
  * alone is a clock: a device can miss it, and a parent has to see that.
@@ -11,6 +12,7 @@
  */
 
 import type { ChildStatus } from '../types';
+import { groupLabel } from '../groups';
 import { afterTheNight, bonusEnd } from '../hours';
 import { t, type MessageKey } from '../i18n';
 import { formatClock, formatDuration, formatMoment, formatWallClock, parseLocalIso } from '../time';
@@ -106,6 +108,12 @@ export function nextEventLine(c: ChildStatus, homeworkUntil: string | null, now:
   return t('kid.curfewIn', { time: formatDuration(c.minutes_until_curfew) });
 }
 
+/** What a spent limit closes on devices that are open for the rest, or null. */
+export function limitsLine(c: ChildStatus): string | null {
+  if (c.personal_blocked || !c.limits_closed?.length) return null;
+  return t('kid.limitsClosed', { list: c.limits_closed.map(groupLabel).join(', ') });
+}
+
 export interface KidCardProps {
   child: ChildStatus;
   /** The engine's clock. */
@@ -120,6 +128,7 @@ export interface KidCardProps {
 export function KidCard({ child, now, homeworkUntil, busyAction, disabled, onQuickAction }: KidCardProps) {
   const tone = kidTone(child, now);
   const left = minutesLeft(child, now);
+  const limits = limitsLine(child);
 
   return (
     <article className="kid-card" data-testid={`kid-card-${child.name}`} data-tone={tone}>
@@ -130,6 +139,7 @@ export function KidCard({ child, now, homeworkUntil, busyAction, disabled, onQui
         {left > 0 && <span className="kid-remaining">{formatDuration(left)}</span>}
       </header>
       <p className="kid-next">{nextEventLine(child, homeworkUntil, now)}</p>
+      {limits !== null && <p className="kid-next">{limits}</p>}
       {child.budget && <BudgetBar budget={child.budget} />}
       <QuickActions
         kid={child.name}

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 import recorded from '../contract/engine.json' with { type: 'json' };
 import { answer, makeDemoState, type DemoState } from '../demo/engine';
 import { setLocale } from './i18n';
-import type { StatusResponse } from './types';
+import type { ConsoleAnswer, StatusResponse } from './types';
 
 export interface TestEngine {
   /** One invented evening, new for each test. A device in `state.refuses` does not obey. */
@@ -30,6 +30,20 @@ export interface TestEngine {
 
 /** The words of the server error. */
 export const BROKEN = 'the firewall does not answer';
+
+/** The maker did not answer, so its console got nothing. The devices of the home obeyed. */
+export const XBOX_SILENT: ConsoleAnswer = { service: 'xbox', status: 'skipped', reason: 'read_failed' };
+
+/** The engine's answers to this route, with other values. */
+export function withAnswer<R extends object>(route: string, change: (reply: R) => object): void {
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    const reply = await real(path, init);
+    if (path !== route) return reply;
+    const body = (await reply.json()) as R;
+    return new Response(JSON.stringify({ ...body, ...change(body) }), { status: reply.status });
+  });
+}
 
 /** «POST /screen/mirror/* platform»: the route and the keys, without the values. */
 function form(method: string, path: string, body: unknown): string {

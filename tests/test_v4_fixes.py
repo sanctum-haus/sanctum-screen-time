@@ -817,6 +817,29 @@ class TestAppUiServing:
         assert resp.status == 200
         assert "ONE-APP-SHELL" in await resp.text()
 
+    async def test_a_browser_asks_each_time_for_the_newest_app(self, ui_client):
+        """Without a word about it, a phone can show the app from before for days. Each build
+        gives new names to the files in assets/, so a phone may keep those."""
+        client, dist = ui_client
+        _deploy_ui(dist)
+        (dist / "manifest.json").write_text("{}")
+        for path in ("/app/", "/app/index.html", "/app/schedule", "/app/manifest.json",
+                     "/pwa/", "/pwa/manifest.json"):
+            resp = await client.get(path)
+            assert (resp.status, resp.headers.get("Cache-Control")) == (200, "no-cache"), path
+        resp = await client.get("/app/assets/app.js")
+        assert "immutable" in resp.headers["Cache-Control"]
+        again = await client.get("/app/", headers={
+            "If-None-Match": (await client.get("/app/")).headers["ETag"]})
+        assert (again.status, again.headers.get("Cache-Control")) == (304, "no-cache")
+
+    async def test_a_missing_file_of_a_build_is_no_page(self, ui_client):
+        """A page in the place of a script leaves the screen white, without a reason."""
+        client, dist = ui_client
+        _deploy_ui(dist)
+        resp = await client.get("/app/assets/from-before.js")
+        assert resp.status == 404 and "json" in resp.headers["Content-Type"]
+
     async def test_missing_dist_is_honest_404_json(self, ui_client):
         client, dist = ui_client
         assert not dist.exists()  # nothing deployed
@@ -860,8 +883,14 @@ class TestAppUiServing:
     async def test_path_traversal_rejected(self, ui_env):
         st, dist = ui_env
         _deploy_ui(dist)
-        resp = await st.handle_app_file(_FakeMatchReq(path="../devices.yaml"))
-        assert resp.status == 403
+        outside = dist.parent / f"{dist.name}-old"   # its name begins like the folder of the app
+        outside.mkdir()
+        (outside / "secret.txt").write_text("private")
+        (dist / "link.txt").symlink_to(outside / "secret.txt")
+        for path in ("../devices.yaml", "assets/../../devices.yaml", str(outside / "secret.txt"),
+                     f"../{outside.name}/secret.txt", "link.txt"):
+            resp = await st.handle_app_file(_FakeMatchReq(path=path))
+            assert resp.status == 403, path
 
     async def test_auth_guard_does_not_gate_app_paths(self, ui_env,
                                                       monkeypatch):

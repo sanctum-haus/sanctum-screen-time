@@ -22,7 +22,7 @@ export interface ErrorBannerProps {
 /** «Télé du salon · 02:00:00:00:00:03 · block_failed» */
 export function failureLine(failure: Failure, names?: Names): string {
   const { target, mac, error } = failure;
-  const name = names?.get(target ?? '') ?? names?.get(mac ?? '') ?? target;
+  const name = failure.name ?? names?.get(target ?? '') ?? names?.get(mac ?? '') ?? target;
   return [name, mac, error].filter(Boolean).join(' · ') || '?';
 }
 

@@ -191,6 +191,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -225,6 +226,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -692,6 +694,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -726,6 +729,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -875,6 +879,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -909,6 +914,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -1056,6 +1062,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -1090,6 +1097,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -1230,6 +1238,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -1264,6 +1273,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -1414,6 +1424,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -1448,6 +1459,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -1590,6 +1602,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -1624,6 +1637,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -1764,6 +1778,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -1798,6 +1813,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -1939,6 +1955,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -1973,6 +1990,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -2115,6 +2133,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -2149,6 +2168,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -2309,6 +2329,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -2343,6 +2364,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -2559,6 +2581,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -2593,6 +2616,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -2807,6 +2831,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -2841,6 +2866,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -3085,6 +3111,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -3119,6 +3146,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -3280,6 +3308,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T22:45:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -3314,6 +3343,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:00:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -3544,8 +3574,8 @@
         ],
         "failures": [
           {
+            "target": "salon_tv",
             "mac": "02:00:00:00:00:03",
-            "ok": false,
             "error": "block_failed"
           }
         ]
@@ -3601,6 +3631,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -3635,6 +3666,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -3794,6 +3826,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -3828,6 +3861,7 @@
             "phone_idle_seconds": 12,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -3959,8 +3993,8 @@
         ],
         "failures": [
           {
+            "target": "salon_tv",
             "mac": "02:00:00:00:00:03",
-            "ok": false,
             "error": "unblock_failed"
           }
         ]
@@ -4022,16 +4056,19 @@
           {
             "target": "shared",
             "mac": "02:00:00:00:00:06",
+            "name": "Ordi de la famille",
             "error": "block_failed"
           },
           {
             "target": "Alex",
             "mac": "02:00:00:00:00:01",
+            "name": "Téléphone d'Alex",
             "error": "block_failed"
           },
           {
             "target": "Sam",
             "mac": "02:00:00:00:00:02",
+            "name": "Tablette de Sam",
             "error": "block_failed"
           }
         ],
@@ -4057,6 +4094,7 @@
         "target": "console",
         "failures": [
           {
+            "target": "console",
             "mac": "02:00:00:00:00:04",
             "error": "no response"
           }
@@ -4077,6 +4115,7 @@
         "target": "console",
         "failures": [
           {
+            "target": "console",
             "mac": "02:00:00:00:00:04",
             "error": "no response"
           }
@@ -4099,6 +4138,308 @@
         "error": "slow lane unavailable: the box has no QoS engine (unsupported model or Smart Queue off)"
       }
     },
+    "homework_partly_refused": {
+      "method": "POST",
+      "path": "/screen/homework",
+      "body": {
+        "target": "Sam",
+        "action": "start"
+      },
+      "setup": {
+        "refuses": [
+          "02:00:00:00:00:03",
+          "02:00:00:00:00:06"
+        ]
+      },
+      "status": 200,
+      "reply": {
+        "status": "started",
+        "target": "Sam",
+        "until": "2026-07-17T22:45:00.250000",
+        "blocked_categories": [
+          "gaming",
+          "social",
+          "streaming"
+        ],
+        "failures": [
+          {
+            "target": "shared",
+            "mac": "02:00:00:00:00:06",
+            "name": "Ordi de la famille",
+            "error": "block_failed"
+          },
+          {
+            "target": "salon_tv",
+            "mac": "02:00:00:00:00:03",
+            "error": "block_failed"
+          }
+        ]
+      }
+    },
+    "homework_running_partly": {
+      "method": "GET",
+      "path": "/screen/homework/status",
+      "status": 200,
+      "reply": {
+        "Sam": {
+          "active": true,
+          "until": "2026-07-17T22:45:00.250000",
+          "remaining_minutes": 120
+        }
+      }
+    },
+    "homework_end_refused": {
+      "method": "POST",
+      "path": "/screen/homework",
+      "body": {
+        "target": "Sam",
+        "action": "stop"
+      },
+      "setup": {
+        "refuses": [
+          "02:00:00:00:00:06"
+        ]
+      },
+      "status": 200,
+      "reply": {
+        "status": "stopped",
+        "target": "Sam",
+        "failures": [
+          {
+            "target": "shared",
+            "mac": "02:00:00:00:00:06",
+            "name": "Ordi de la famille",
+            "error": "unblock_failed"
+          }
+        ]
+      }
+    },
+    "block_tv": {
+      "method": "POST",
+      "path": "/screen/block",
+      "body": {
+        "target": "salon_tv"
+      },
+      "status": 200,
+      "reply": {
+        "status": "blocked",
+        "target": "salon_tv",
+        "macs": [
+          "02:00:00:00:00:03"
+        ],
+        "failures": [],
+        "expires_at": "2026-07-18T07:00:00"
+      }
+    },
+    "more_time_tv_refused": {
+      "method": "POST",
+      "path": "/screen/override",
+      "body": {
+        "target": "salon_tv",
+        "until": "21:00"
+      },
+      "setup": {
+        "refuses": [
+          "02:00:00:00:00:03"
+        ]
+      },
+      "status": 200,
+      "reply": {
+        "status": "ok",
+        "target": "salon_tv",
+        "override_until": "2026-07-17T21:00:00",
+        "minutes": 14,
+        "failures": [
+          {
+            "target": "salon_tv",
+            "mac": "02:00:00:00:00:03",
+            "error": "unblock_failed"
+          }
+        ]
+      }
+    },
+    "status_more_time_tv_refused": {
+      "method": "GET",
+      "path": "/screen/status",
+      "status": 200,
+      "reply": {
+        "timestamp": "2026-07-17T20:45:00.250000",
+        "children": [
+          {
+            "name": "Alex",
+            "curfew": "22:30",
+            "wake": "08:30",
+            "next_wake": "2026-07-18T08:30:00",
+            "schedule_type": "friday",
+            "curfew_active": false,
+            "minutes_until_curfew": 105.0,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 12,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "limits_closed": [],
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 5.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null,
+            "budget": {
+              "daily_minutes": 120,
+              "used_minutes": 84,
+              "remaining_minutes": 36,
+              "warn_at_pct": 80,
+              "armed": false
+            },
+            "mirror": {
+              "platform": "apple_downtime",
+              "configured_at": "2026-07-17T20:45:00.250000",
+              "stale": false
+            }
+          },
+          {
+            "name": "Sam",
+            "curfew": "21:00",
+            "wake": "07:00",
+            "next_wake": "2026-07-18T07:00:00",
+            "schedule_type": "weekend",
+            "curfew_active": false,
+            "minutes_until_curfew": 15.0,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 12,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "limits_closed": [],
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 3.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null,
+            "mirror": {
+              "platform": "apple_downtime",
+              "configured_at": "2026-07-02T19:30:00",
+              "stale": true
+            }
+          }
+        ],
+        "shared_devices": [
+          {
+            "key": "ordi_famille",
+            "name": "Ordi de la famille",
+            "mac": "02:00:00:00:00:06",
+            "online": true,
+            "blocked": false,
+            "next_wake": "2026-07-18T08:30:00",
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          }
+        ],
+        "shared_blocked": false,
+        "shared_override_until": null,
+        "screens": [
+          {
+            "key": "salon_tv",
+            "name": "Télé du salon",
+            "curfew": "21:00",
+            "wake": "07:00",
+            "next_wake": "2026-07-18T07:00:00",
+            "schedule_type": "weekend",
+            "curfew_active": false,
+            "minutes_until_curfew": 15.0,
+            "blocked": true,
+            "override_until": "2026-07-17T21:00:00",
+            "device_count": 1,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null,
+            "mirror": {
+              "platform": "apple_downtime",
+              "configured_at": "2026-07-17T20:45:00.250000",
+              "stale": false
+            }
+          },
+          {
+            "key": "console",
+            "name": "Console du sous-sol",
+            "curfew": "21:30",
+            "wake": "09:00",
+            "next_wake": "2026-07-18T09:00:00",
+            "schedule_type": "weekend",
+            "curfew_active": false,
+            "minutes_until_curfew": 45.0,
+            "blocked": false,
+            "override_until": "2026-07-17T21:15:00.250000",
+            "device_count": 2,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null,
+            "mirror": {
+              "platform": "nintendo",
+              "configured_at": "2026-07-02T19:30:00",
+              "stale": false
+            }
+          }
+        ],
+        "recently_discovered": [
+          {
+            "mac": "02:00:00:00:00:07",
+            "name": "appareil-inconnu",
+            "ip": "192.0.2.16",
+            "category": "unknown",
+            "manufacturer": "Unknown",
+            "first_seen": "2026-07-17T20:33:00",
+            "last_seen": "2026-07-17T20:44:48",
+            "online": true,
+            "auto_assigned": false,
+            "fw_groups": [],
+            "fw_exempt_group": null
+          }
+        ],
+        "build": {
+          "git_sha": null,
+          "src_sha256": {
+            "screen_time": null,
+            "holds": null,
+            "budgets": null
+          },
+          "tree": "",
+          "loaded_at": null
+        }
+      }
+    },
+    "unblock_tv_again": {
+      "method": "POST",
+      "path": "/screen/unblock",
+      "body": {
+        "target": "salon_tv"
+      },
+      "status": 200,
+      "reply": {
+        "status": "unblocked",
+        "target": "salon_tv",
+        "macs": [
+          "02:00:00:00:00:03"
+        ],
+        "failures": []
+      }
+    },
     "audit_after_the_evening": {
       "method": "GET",
       "path": "/screen/audit?days=7",
@@ -4107,6 +4448,56 @@
         "period_days": 7,
         "since": "2026-07-10T20:45:00.250000",
         "entries": [
+          {
+            "id": 59,
+            "ts": "2026-07-17T20:45:00.250000",
+            "actor": "parent",
+            "method": "POST",
+            "path": "/screen/unblock",
+            "target": "salon_tv",
+            "summary": "{\"target\": \"salon_tv\"}",
+            "status": 200
+          },
+          {
+            "id": 58,
+            "ts": "2026-07-17T20:45:00.250000",
+            "actor": "parent",
+            "method": "POST",
+            "path": "/screen/override",
+            "target": "salon_tv",
+            "summary": "{\"target\": \"salon_tv\", \"until\": \"21:00\"}",
+            "status": 200
+          },
+          {
+            "id": 57,
+            "ts": "2026-07-17T20:45:00.250000",
+            "actor": "parent",
+            "method": "POST",
+            "path": "/screen/block",
+            "target": "salon_tv",
+            "summary": "{\"target\": \"salon_tv\"}",
+            "status": 200
+          },
+          {
+            "id": 56,
+            "ts": "2026-07-17T20:45:00.250000",
+            "actor": "parent",
+            "method": "POST",
+            "path": "/screen/homework",
+            "target": "Sam",
+            "summary": "{\"action\": \"stop\", \"target\": \"Sam\"}",
+            "status": 200
+          },
+          {
+            "id": 55,
+            "ts": "2026-07-17T20:45:00.250000",
+            "actor": "parent",
+            "method": "POST",
+            "path": "/screen/homework",
+            "target": "Sam",
+            "summary": "{\"action\": \"start\", \"target\": \"Sam\"}",
+            "status": 200
+          },
           {
             "id": 54,
             "ts": "2026-07-17T20:45:00.250000",
@@ -4618,7 +5009,7 @@
             "status": 200
           }
         ],
-        "count": 51
+        "count": 56
       }
     },
     "block_console_again": {
@@ -4664,6 +5055,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -4698,6 +5090,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -4831,6 +5224,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -4865,6 +5259,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -5016,6 +5411,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -5050,6 +5446,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -5213,6 +5610,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -5247,6 +5645,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -5392,6 +5791,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -5426,6 +5826,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": true,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:25:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -5559,6 +5960,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -5593,6 +5995,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:25:00.250000",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -5754,6 +6157,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -5788,6 +6192,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:40:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -5921,6 +6326,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -5955,6 +6361,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-17T21:40:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -6280,6 +6687,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -6309,6 +6717,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -6661,6 +7070,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": "2026-07-21T21:00:00",
             "wind_down_minutes": 30,
             "wind_down_mbit": 5.0,
@@ -6690,6 +7100,7 @@
             "phone_idle_seconds": 0,
             "considered_awake": true,
             "personal_blocked": false,
+            "limits_closed": [],
             "override_until": null,
             "wind_down_minutes": 30,
             "wind_down_mbit": 3.0,
@@ -6886,6 +7297,388 @@
             "manufacturer": "Unknown",
             "first_seen": "2026-07-21T20:10:00.250000",
             "last_seen": "2026-07-21T20:10:00.250000",
+            "online": true,
+            "auto_assigned": false,
+            "fw_groups": [],
+            "fw_exempt_group": null
+          }
+        ],
+        "build": {
+          "git_sha": null,
+          "src_sha256": {
+            "screen_time": null,
+            "holds": null,
+            "budgets": null
+          },
+          "tree": "",
+          "loaded_at": null
+        }
+      }
+    },
+    "more_time_maker_refused": {
+      "method": "POST",
+      "path": "/screen/override",
+      "body": {
+        "target": "Alex",
+        "until": "2026-07-21T21:15:00"
+      },
+      "setup": {
+        "home": "consoles",
+        "refuses": [
+          "nintendo"
+        ]
+      },
+      "status": 200,
+      "reply": {
+        "status": "ok",
+        "target": "Alex",
+        "override_until": "2026-07-21T21:15:00",
+        "minutes": 64,
+        "consoles": [
+          {
+            "service": "xbox",
+            "status": "skipped",
+            "reason": "no_credentials"
+          },
+          {
+            "service": "nintendo",
+            "status": "failed",
+            "reason": "grant_failed"
+          }
+        ]
+      }
+    },
+    "status_limit_reached": {
+      "method": "GET",
+      "path": "/screen/status",
+      "setup": {
+        "home": "limits",
+        "clock": "2026-07-22T17:20:00.250000"
+      },
+      "status": 200,
+      "reply": {
+        "timestamp": "2026-07-22T17:20:00.250000",
+        "children": [
+          {
+            "name": "Alex",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 190.0,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "limits_closed": [
+              "gaming",
+              "social",
+              "video_streaming"
+            ],
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 5.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null,
+            "budget": {
+              "daily_minutes": 120,
+              "used_minutes": 120,
+              "remaining_minutes": 0,
+              "warn_at_pct": 80,
+              "armed": true
+            }
+          },
+          {
+            "name": "Sam",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 190.0,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "limits_closed": [],
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 3.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          }
+        ],
+        "shared_devices": [
+          {
+            "key": "ordi_famille",
+            "name": "Ordi de la famille",
+            "mac": "02:00:00:00:00:06",
+            "online": true,
+            "blocked": false,
+            "next_wake": "2026-07-23T07:00:00",
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          }
+        ],
+        "shared_blocked": false,
+        "shared_override_until": null,
+        "screens": [
+          {
+            "key": "salon_tv",
+            "name": "Télé du salon",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 190.0,
+            "blocked": false,
+            "override_until": null,
+            "device_count": 1,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          },
+          {
+            "key": "console",
+            "name": "Console du sous-sol",
+            "curfew": "20:00",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 160.0,
+            "blocked": false,
+            "override_until": null,
+            "device_count": 2,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          }
+        ],
+        "recently_discovered": [
+          {
+            "mac": "02:00:00:00:00:07",
+            "name": "appareil-inconnu",
+            "ip": "192.0.2.16",
+            "category": "unknown",
+            "manufacturer": "Unknown",
+            "first_seen": "2026-07-17T20:33:00",
+            "last_seen": "2026-07-22T17:20:00.250000",
+            "online": true,
+            "auto_assigned": false,
+            "fw_groups": [],
+            "fw_exempt_group": null
+          },
+          {
+            "mac": "02:00:00:00:00:03",
+            "name": "Télé du salon",
+            "ip": "192.0.2.12",
+            "category": "unknown",
+            "manufacturer": "Unknown",
+            "first_seen": "2026-07-21T20:10:00.250000",
+            "last_seen": "2026-07-22T17:20:00.250000",
+            "online": true,
+            "auto_assigned": false,
+            "fw_groups": [],
+            "fw_exempt_group": null
+          }
+        ],
+        "build": {
+          "git_sha": null,
+          "src_sha256": {
+            "screen_time": null,
+            "holds": null,
+            "budgets": null
+          },
+          "tree": "",
+          "loaded_at": null
+        }
+      }
+    },
+    "unblock_limit": {
+      "method": "POST",
+      "path": "/screen/unblock",
+      "body": {
+        "target": "Alex"
+      },
+      "setup": {
+        "home": "limits"
+      },
+      "status": 200,
+      "reply": {
+        "status": "unblocked",
+        "target": "Alex",
+        "macs": [
+          "02:00:00:00:00:01"
+        ],
+        "failures": []
+      }
+    },
+    "status_limit_opened": {
+      "method": "GET",
+      "path": "/screen/status",
+      "setup": {
+        "home": "limits",
+        "clock": "2026-07-22T17:21:00.250000"
+      },
+      "status": 200,
+      "reply": {
+        "timestamp": "2026-07-22T17:21:00.250000",
+        "children": [
+          {
+            "name": "Alex",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 189.0,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "limits_closed": [],
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 5.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null,
+            "budget": {
+              "daily_minutes": 120,
+              "used_minutes": 120,
+              "remaining_minutes": 0,
+              "warn_at_pct": 80,
+              "armed": true
+            }
+          },
+          {
+            "name": "Sam",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 189.0,
+            "phone_on_wifi": true,
+            "phone_idle_seconds": 0,
+            "considered_awake": true,
+            "personal_blocked": false,
+            "limits_closed": [],
+            "override_until": null,
+            "wind_down_minutes": 30,
+            "wind_down_mbit": 3.0,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          }
+        ],
+        "shared_devices": [
+          {
+            "key": "ordi_famille",
+            "name": "Ordi de la famille",
+            "mac": "02:00:00:00:00:06",
+            "online": true,
+            "blocked": false,
+            "next_wake": "2026-07-23T07:00:00",
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          }
+        ],
+        "shared_blocked": false,
+        "shared_override_until": null,
+        "screens": [
+          {
+            "key": "salon_tv",
+            "name": "Télé du salon",
+            "curfew": "20:30",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 189.0,
+            "blocked": false,
+            "override_until": null,
+            "device_count": 1,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          },
+          {
+            "key": "console",
+            "name": "Console du sous-sol",
+            "curfew": "20:00",
+            "wake": "07:00",
+            "next_wake": "2026-07-23T07:00:00",
+            "schedule_type": "weekday",
+            "curfew_active": false,
+            "minutes_until_curfew": 159.0,
+            "blocked": false,
+            "override_until": null,
+            "device_count": 2,
+            "hold_kind": null,
+            "held_by": null,
+            "held_since": null,
+            "hold_expires_at": null,
+            "hold_reason": null,
+            "then_curfew_until": null
+          }
+        ],
+        "recently_discovered": [
+          {
+            "mac": "02:00:00:00:00:07",
+            "name": "appareil-inconnu",
+            "ip": "192.0.2.16",
+            "category": "unknown",
+            "manufacturer": "Unknown",
+            "first_seen": "2026-07-17T20:33:00",
+            "last_seen": "2026-07-22T17:21:00.250000",
+            "online": true,
+            "auto_assigned": false,
+            "fw_groups": [],
+            "fw_exempt_group": null
+          },
+          {
+            "mac": "02:00:00:00:00:03",
+            "name": "Télé du salon",
+            "ip": "192.0.2.12",
+            "category": "unknown",
+            "manufacturer": "Unknown",
+            "first_seen": "2026-07-21T20:10:00.250000",
+            "last_seen": "2026-07-22T17:21:00.250000",
             "online": true,
             "auto_assigned": false,
             "fw_groups": [],

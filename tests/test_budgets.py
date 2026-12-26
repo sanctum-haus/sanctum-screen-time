@@ -154,9 +154,13 @@ def test_compute_budget_absent_or_malformed_cfg_is_off():
     conn = _mem_db()
     now = datetime(2026, 7, 15, 18, 0)
     for cfg in (None, {}, {"warn_at_pct": 80}, {"daily_minutes": "plenty"},
-                {"daily_minutes": -5}, "120"):
+                {"daily_minutes": -5}, {"daily_minutes": float("inf")}, "120"):
         assert budgets.compute_budget(
             conn, "jordan", cfg, now, macs=[JORDAN_PHONE]) is None
+    # An error here would stop the budgets of the children after this one, in each round.
+    b = budgets.compute_budget(
+        conn, "jordan", {"daily_minutes": 60, "warn_at_pct": float("inf")}, now, macs=[JORDAN_PHONE])
+    assert b["warn_at_pct"] == budgets.DEFAULT_WARN_AT_PCT
 
 
 def test_compute_budget_no_macs_uses_zero():

@@ -107,6 +107,14 @@ describe('what the recorded evening does not show', () => {
     expect(sam()).toMatchObject({ hold_kind: 'pause', then_curfew_until: null });
   });
 
+  it('asks a device only when something is closed on it', () => {
+    const state = makeDemoState();
+    state.refuses.add('02:00:00:00:00:03'); // the TV
+    expect(post('/screen/override', { target: 'salon_tv', minutes: 5 }, state).body).not.toHaveProperty('failures');
+    const end = post('/screen/homework', { target: 'Sam', action: 'stop' }, state); // none runs
+    expect(end.body).toEqual({ status: 'stopped', target: 'Sam' });
+  });
+
   it('a curfew at noon is one of that day', () => {
     expect(post('/screen/schedule/Sam', { layer: 'friday', curfew: '12:00', wake: '10:00' }).http).toBe(200);
   });
@@ -127,5 +135,7 @@ describe('what the recorded evening does not show', () => {
     expect(devicesFor('/screen/block', { target: 'console' })).toEqual(both);
     expect(devicesFor('/screen/slowlane/console', null)).toEqual(both);
     expect(devicesFor('/screen/status', null)).toEqual([]);
+    const homework = devicesFor('/screen/homework', { target: 'Sam', action: 'start' });
+    expect(homework[0]).toBe('02:00:00:00:00:06'); // the family computer, not Sam's own tablet
   });
 });

@@ -37,6 +37,7 @@ from .thresholds import (  # noqa: F401
     DividedAttentionStep,
     ThresholdAction,
     ThresholdDecision,
+    cap_minutes,
     divided_attention_decision,
     divided_attention_step,
     evaluate_thresholds,

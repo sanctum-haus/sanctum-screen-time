@@ -78,9 +78,11 @@ Some parts talk to the maker of a device: Firewalla for the pause, and Sony, Nin
 ## Which rule wins
 
 1. What a parent says now: a block, a pause, or more time.
-2. Homework mode.
+2. Homework mode. More time does not open what it closes.
 3. A holiday or an exam day from `holidays.yaml`.
 4. The normal times for a weekday or a weekend.
+
+More time does not open a spent limit either. A credit does, and so does an unblock.
 
 ## The web address
 
@@ -89,11 +91,12 @@ The program answers on `http://127.0.0.1:4077`. A call from another computer nee
 | Call | What it does |
 |---|---|
 | `GET /screen/liveness` | Is it alive? The only call without a token, and it says nothing about your family |
-| `GET /screen/status` | Each device, what is paused, and the next bedtime |
+| `GET /screen/status` | Each device, what is paused, what a limit closes, and the next bedtime |
 | `GET /screen/coverage` | For each device: a real pause, a best effort, or only seen |
 | `POST /screen/override` | More time: `minutes` (up to 120) or `until` an hour |
 | `POST /screen/block`, `/screen/unblock` | Pause a device now, or give it back |
 | `GET`, `POST`, `DELETE /screen/holidays` | The school calendar |
+| `POST /screen/reload` | Read `devices.yaml` again, after a change by hand |
 
 ## How it is built
 

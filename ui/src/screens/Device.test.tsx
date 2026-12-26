@@ -12,8 +12,8 @@
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { BROKEN, startTestEngine } from '../testEngine';
+import { describe, expect, it } from 'vitest';
+import { BROKEN, startTestEngine, withAnswer, XBOX_SILENT } from '../testEngine';
 import type { ChildStatus, ConsolePlaytime, DeviceCoverage, ScreenStatus, StatusResponse } from '../types';
 import { confirmation, CoverageBadges, coverageText } from '../components/CoverageBadges';
 import { failureLine } from '../components/ErrorBanner';
@@ -30,15 +30,8 @@ async function renderDevices() {
 }
 
 /** The engine's status, with other values. */
-function withStatus(change: (status: StatusResponse) => Partial<StatusResponse>): void {
-  const real = globalThis.fetch;
-  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    const reply = await real(path, init);
-    if (path !== '/screen/status') return reply;
-    const status = (await reply.json()) as StatusResponse;
-    return new Response(JSON.stringify({ ...status, ...change(status) }));
-  });
-}
+const withStatus = (change: (status: StatusResponse) => Partial<StatusResponse>) =>
+  withAnswer('/screen/status', change);
 
 /** Other values in the rows of the TV and the console. */
 const withScreens = (change: Partial<ScreenStatus>) =>
@@ -141,6 +134,10 @@ describe('failureLine (pure)', () => {
     expect(failureLine(refused, names)).toBe('Console · 02:00:00:00:00:04 · block_failed');
     expect(failureLine(refused)).toBe('02:00:00:00:00:04 · block_failed');
     expect(failureLine({ target: 'x', error: null }, names)).toBe('x');
+    // A child has more than 1 device, so the engine sends the name of the one that refused.
+    expect(failureLine({ ...refused, target: 'tv', name: 'Tablette' }, names)).toBe(
+      'Tablette · 02:00:00:00:00:04 · block_failed',
+    );
     expect(failureLine({ error: null })).toBe('?');
   });
 
@@ -423,6 +420,17 @@ describe('honest errors (the honesty gate)', () => {
     const banner = await screen.findByRole('alert');
     expect(banner.textContent).toContain('Télé du salon · 02:00:00:00:00:03 · block_failed');
     expect(row('salon_tv').dataset['tone']).toBe('ok');
+  });
+
+  it("a console's maker that did not answer → its name, and the sheet closes", async () => {
+    await renderDevices();
+    withAnswer('/screen/override', () => ({ consoles: [XBOX_SILENT] }));
+    tap('salon_tv', "Jusqu'à…");
+    fireEvent.change(screen.getByLabelText('Ou choisir une heure'), { target: { value: '22:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Laisser ouvert' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('alert').textContent).toContain('Xbox · read_failed');
+    expect(moreTime('salon_tv')).toBe("Débloqué jusqu'à 22 h 30");
   });
 
   it('a firewall without a slow lane → the reason in the sheet, which stays open', async () => {

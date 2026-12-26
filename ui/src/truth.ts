@@ -115,6 +115,8 @@ export function useTruth<T>(load: () => Promise<T>, { poll = true, names: namesI
   /**
    * One action of a parent. `patch` shows the expected result at once, and a
    * refusal takes it back. Returns the engine's answer, or null after a refusal.
+   * With a 200 the wish counts, also when a device or a maker is late: that one is
+   * named, and the answer comes back all the same.
    * After a change of the screen it only keeps a refusal, for the next screen.
    */
   async function act<R>(call: () => Promise<R>, patch?: (truth: T) => T): Promise<R | null> {
@@ -131,8 +133,9 @@ export function useTruth<T>(load: () => Promise<T>, { poll = true, names: namesI
     } catch (err) {
       const error = asApiError(err);
       if (!here.current) setLostRefusal({ error, names });
-      setTruth((shown) => (shown === expected ? before : shown)); // else a newer answer stands there
       setActionError(error);
+      if (error.kind === 'partial' && error.status === 200) reply = error.body as R;
+      else setTruth((shown) => (shown === expected ? before : shown)); // else a newer answer stands there
     }
     if (here.current) await refresh();
     acting.current -= 1;

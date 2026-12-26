@@ -99,7 +99,9 @@ function ffErrMessage(e: any): string {
   if (e?.kind === 'auth') return 'Non autorisé — jeton requis'
   if (e?.kind === 'partial') {
     const n = e?.failures?.length || 0
-    return n ? `${n} appareil(s) non bloqué(s)` : 'Blocage partiel'
+    // A 200: the wish counts, and the engine asks the late device again.
+    if (e?.status === 200) return `C'est fait, mais ${n} appareil(s) en retard`
+    return n ? `${n} appareil(s) n'ont pas obéi` : 'Blocage partiel'
   }
   if (e?.kind === 'server') return 'Le contrôleur a refusé'
   return 'Erreur'

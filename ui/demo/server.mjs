@@ -7,8 +7,8 @@
  * request fail, on every path:
  *   ?inject=502      a bare 502, as from a gateway. Nothing changes.
  *   ?inject=partial  one device of this request does not obey. The answer is
- *                    the engine's own (207 or 502, with `failures`), and the
- *                    other devices of the request do change.
+ *                    the engine's own (200, 207 or 502, with `failures`), and
+ *                    the other devices of the request do change.
  *   ?inject=slow     the answer comes after DEMO_SLOW_MS.
  *
  * Env: PORT (default 8484; 0 = any free port), DEMO_SLOW_MS (default 2500).

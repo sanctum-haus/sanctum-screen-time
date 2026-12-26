@@ -8,7 +8,8 @@
  */
 
 import { apiGet } from '../api';
-import { t, type MessageKey } from '../i18n';
+import { groupLabel } from '../groups';
+import { t } from '../i18n';
 import { formatDuration } from '../time';
 import { useTruth } from '../truth';
 import type { LimitGroup, LimitsResponse, StatusResponse } from '../types';
@@ -41,24 +42,6 @@ export function usageTone(group: LimitGroup): UsageTone {
   if ((group.remaining_minutes ?? 0) <= 0) return 'bad';
   if ((group.used_minutes / group.cap_minutes) * 100 >= WARN_FROM_PCT) return 'warn';
   return 'ok';
-}
-
-/** The groups of the engine's activity/category_map.py. */
-const GROUP_LABELS: Record<string, MessageKey> = {
-  gaming: 'activity.groups.gaming',
-  video_streaming: 'activity.groups.video_streaming',
-  social: 'activity.groups.social',
-  educational: 'activity.groups.educational',
-  messaging: 'activity.groups.messaging',
-  audio: 'activity.groups.audio',
-  adult: 'activity.groups.adult',
-  activity: 'activity.groups.activity',
-};
-
-/** Translated group name; unknown engine groups fall back to the raw key. */
-export function groupLabel(group: string): string {
-  const key = GROUP_LABELS[group];
-  return key === undefined ? group : t(key);
 }
 
 function UsageRow({ name, group }: { name: string; group: LimitGroup }) {

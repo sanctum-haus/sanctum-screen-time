@@ -86,8 +86,8 @@ describe('error classification', () => {
 
   it('classifies engine partial (502 + failures[]) as partial and surfaces failures', async () => {
     const failures = [
-      { mac: '02:00:00:00:00:01', ok: false, error: 'bridge timeout' },
-      { mac: '02:00:00:00:00:02', ok: false, error: 'policy stuck' },
+      { target: 'shared', mac: '02:00:00:00:00:01', error: 'bridge timeout' },
+      { target: 'shared', mac: '02:00:00:00:00:02', error: 'policy stuck' },
     ];
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ status: 'blocked_partial', target: 'shared', failures }, 502),
@@ -105,6 +105,31 @@ describe('error classification', () => {
     expect(err.kind).toBe('partial');
     expect(err.status).toBe(status);
     expect(err.failures).toEqual(failures);
+  });
+
+  it('the maker of a console that refused stands beside the devices, and the other makers do not', async () => {
+    const tv = { target: 'tv', mac: '02:00:00:00:00:01', error: 'unblock_failed' };
+    const consoles = [
+      { service: 'playstation', status: 'failed', reason: 'rejected' },
+      { service: 'playstation', status: 'granted', minutes: 15 },
+      { service: 'nintendo', status: 'skipped', reason: 'read_failed' },
+      { service: 'xbox', status: 'skipped', reason: 'no_credentials' },
+      { service: 'steam', status: 'skipped', reason: 'no_family_timer' },
+    ];
+    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok', failures: [tv], consoles }));
+    const err = await classify(apiPost('/screen/override', { target: 'Alex', minutes: 15 }));
+    expect(err.kind).toBe('partial');
+    expect(err.failures).toEqual([
+      tv,
+      { name: 'PlayStation', error: 'rejected' },
+      { name: 'Nintendo', error: 'read_failed' },
+    ]);
+  });
+
+  it('a maker who has nothing to change is no failure', async () => {
+    const reply = { status: 'ok', consoles: [{ service: 'xbox', status: 'skipped', reason: 'limits_off' }] };
+    fetchMock.mockResolvedValueOnce(jsonResponse(reply));
+    await expect(apiPost('/screen/override', { target: 'Alex', minutes: 15 })).resolves.toEqual(reply);
   });
 
   it('treats an empty failures[] on a 200 as clean success', async () => {
