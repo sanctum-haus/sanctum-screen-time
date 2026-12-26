@@ -96,6 +96,7 @@ The program answers on `http://127.0.0.1:4077`. A call from another computer nee
 | `POST /screen/override` | More time: `minutes` (up to 120) or `until` an hour |
 | `POST /screen/block`, `/screen/unblock` | Pause a device now, or give it back |
 | `GET`, `POST`, `DELETE /screen/holidays` | The school calendar |
+| `POST /screen/reload` | Read `devices.yaml` again, after a change by hand |
 
 ## How it is built
 

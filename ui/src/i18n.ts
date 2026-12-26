@@ -41,7 +41,7 @@ const fr = {
   'error.server': 'Le serveur a renvoyé une erreur.',
   'error.partial': "Appareils qui n'ont pas obéi : {count}",
   'error.action': 'Ta dernière action :',
-  'error.late': "Une action sur un autre écran n'a pas marché :",
+  'error.late': 'Ton action sur un autre écran :',
 
   // Home: the screen for the parents.
   'home.pause.button': 'Pause internet',
@@ -307,7 +307,7 @@ const en: Record<MessageKey, string> = {
   'error.server': 'The server returned an error.',
   'error.partial': "Devices that didn't obey: {count}",
   'error.action': 'Your last action:',
-  'error.late': 'An action on another screen failed:',
+  'error.late': 'Your action on another screen:',
 
   'home.pause.button': 'Pause the internet',
   'home.pause.sheetTitle': 'Pause the internet',

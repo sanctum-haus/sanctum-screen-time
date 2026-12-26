@@ -52,8 +52,8 @@ class _FakeJsonReq:
         return self._p
 
 
-def _seed_social_minutes(st, minutes):
-    """Write `minutes` of 'social' (tiktok) activity for jordan's phone — one
+def _seed_minutes(st, minutes, category="tiktok"):
+    """Write `minutes` of activity for jordan's phone ('tiktok' is 'social') — one
     60-second bucket per minute inside the current 24h aggregation window."""
     db = sqlite3.connect(str(st.DB_PATH))
     try:
@@ -64,7 +64,7 @@ def _seed_social_minutes(st, minutes):
         # every night between 00:00 and ~01:00.
         base = int(datetime.now().replace(hour=0, minute=0, second=0,
                                           microsecond=0).timestamp() // 60)
-        rows = [(base + i, "AA:BB:CC:DD:EE:01", "tiktok", 60, 0, 0, "test")
+        rows = [(base + i, "AA:BB:CC:DD:EE:01", category, 60, 0, 0, "test")
                 for i in range(minutes)]
         db.executemany(
             "INSERT INTO category_activity "
@@ -120,7 +120,7 @@ async def test_redeem_clears_hardstop_and_unblocks_personal_macs(patched_module,
     st._activity_reset_state_for(today)
 
     # 1) Kid blows past the social cap; the REAL evaluator must fire a hard-stop.
-    _seed_social_minutes(st, 65)
+    _seed_minutes(st, 65)
     async with aiohttp.ClientSession() as session:
         summary = await st._evaluate_and_dispatch_activity(session)
 
@@ -152,7 +152,7 @@ async def test_redeem_prevents_immediate_reblock_via_cap_extension(patched_modul
 
     today = datetime.now().strftime("%Y-%m-%d")
     st._activity_reset_state_for(today)
-    _seed_social_minutes(st, 65)  # 65 > 60 cap
+    _seed_minutes(st, 65)  # 65 > 60 cap
 
     async with aiohttp.ClientSession() as session:
         await st._evaluate_and_dispatch_activity(session)
@@ -179,22 +179,14 @@ async def test_redeem_with_explicit_category_lifts_only_that_group(patched_modul
 
     today = datetime.now().strftime("%Y-%m-%d")
     st._activity_reset_state_for(today)
-    # Pre-seed BOTH groups as hard-stopped (skip re-driving the evaluator twice).
-    st._activity_hard_stopped[today].update({("jordan", "social"), ("jordan", "gaming")})
-    st._credit_balances["jordan"] = 30
-    # Seed a redeemable credit row so the debit has something to mark.
-    db = sqlite3.connect(str(st.DB_PATH))
-    try:
-        db.execute(
-            "INSERT INTO credits (timestamp, member, reason, minutes, granted_by) "
-            "VALUES (?,?,?,?,?)",
-            (datetime.now().isoformat(), "jordan", "chores", 30, "morgan"))
-        db.commit()
-    finally:
-        db.close()
+    # Both limits are used up, and the REAL evaluator closes both groups.
+    _seed_minutes(st, 60, "tiktok")
+    _seed_minutes(st, 60, "roblox")
+    await st._evaluate_and_dispatch_activity(None)
+    assert st._activity_hard_stopped[today] == {("jordan", "social"), ("jordan", "gaming")}
+    unblock.assert_not_called()
 
-    redeem = await st.handle_credit_redeem(
-        _FakeJsonReq({"target": "jordan", "minutes": 30, "category": "gaming"}))
+    _, redeem = await _earn_and_redeem(st, 30, {"category": "gaming"})
     assert redeem.status == 200, redeem.text
 
     # Only the named group is lifted; the other stays blocked.

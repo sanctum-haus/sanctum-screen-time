@@ -81,20 +81,22 @@ def evaluate_thresholds(
             continue  # handled separately below
 
         current = int(minutes_by_group.get(group, 0))
-        cap = group_cfg.get("hard_stop_at") or group_cfg.get("daily_minutes")
+        cap = cap_minutes(group_cfg)
 
-        if cap is not None and current >= int(cap):
+        if cap is not None and current >= cap:
             out.append(ThresholdDecision(
                 action=ThresholdAction.HARD_STOP,
                 member=member,
                 group=group,
                 current_minutes=current,
-                limit_minutes=int(cap),
+                limit_minutes=cap,
                 message=f"{member}: {group} hit daily cap ({current}/{cap} min).",
             ))
             continue
 
-        nudge_at = sorted(int(m) for m in (group_cfg.get("nudge_at") or []))
+        marks = group_cfg.get("nudge_at") if isinstance(group_cfg, dict) else None
+        marks = map(_number, marks if isinstance(marks, (list, tuple)) else ())
+        nudge_at = sorted(mark for mark in marks if mark is not None)
         last = int(last_nudge_marks.get(group, 0))
         # Find the highest nudge mark at/below current_minutes that we haven't fired yet
         fired_mark: int | None = None
@@ -107,12 +109,31 @@ def evaluate_thresholds(
                 member=member,
                 group=group,
                 current_minutes=current,
-                limit_minutes=cap and int(cap),
+                limit_minutes=cap,
                 nudge_mark_crossed=fired_mark,
                 message=f"{member}: {current} min of {group} today — soft reminder at {fired_mark} min.",
             ))
 
     return out
+
+
+def cap_minutes(group_cfg) -> int | None:
+    """The minutes after which this limit closes its group. None: it closes
+    nothing, because it has no cap, or because of a mistake in it."""
+    row = group_cfg if isinstance(group_cfg, dict) else {}
+    return _number(row.get("hard_stop_at") or row.get("daily_minutes"))
+
+
+def _number(value, default: int | None = None) -> int | None:
+    """A whole number, or the default. Never raises. These settings are read on
+    the tick that carries every child's hard stops: a typo in one of them, like
+    `gaming: 60` or `hard_stop_at: 1h`, must not stop it."""
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
 
 
 def ordinal(n: int) -> str:
@@ -137,18 +158,8 @@ def _divided_cfg(limits_cfg) -> dict:
 
 def _whole(da_cfg: dict, key: str, default: int) -> int:
     """A whole number from the config, or the default when the value is
-    missing, null or not a number.
-
-    Never raises. These settings are read on the tick that also carries every
-    child's hard stops: a typo in a notification setting must not stop it.
-    """
-    value = da_cfg.get(key, default)
-    if isinstance(value, bool):
-        return default
-    try:
-        return int(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
+    missing, null or not a number."""
+    return _number(da_cfg.get(key, default), default)
 
 
 def divided_attention_decision(
