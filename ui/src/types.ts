@@ -68,6 +68,8 @@ export interface ChildStatus extends HoldFields {
   considered_awake: boolean;
   /** The child's own devices are closed on the firewall. */
   personal_blocked: boolean;
+  /** The groups that a spent limit or budget closes now, as `gaming`. Empty: none. */
+  limits_closed: string[];
   minutes_until_curfew: number;
   override_until: string | null;
   /** 0 = no wind-down. */
@@ -229,9 +231,19 @@ export interface AuditResponse {
 export interface Failure {
   mac?: string;
   target?: string;
-  stage?: string;
-  ok?: boolean;
+  /** The device's own name, when the home's settings give it one. */
+  name?: string;
   error: string | null;
+}
+
+/**
+ * What the maker of a console did with a parent's wish: Sony, Microsoft and
+ * Nintendo count the time too. `failed`, or a last read that failed: nothing.
+ */
+export interface ConsoleAnswer {
+  service: string;
+  status: string;
+  reason?: string;
 }
 
 /** The body of POST /screen/pause. Every pause has an end, so one of the two is there. */
@@ -251,6 +263,7 @@ export interface PauseResponse {
   failures: Failure[];
   /** The last end among the paused targets. */
   expires_at: string | null;
+  consoles?: ConsoleAnswer[];
 }
 
 /** POST /screen/resume {who}. Ends a pause, not a curfew and not a block. */
@@ -260,9 +273,14 @@ export interface ResumeResponse {
   /** Their pause is over, and something else still holds them. */
   still_blocked: { target: string; reason: string }[];
   failures: Failure[];
+  consoles?: ConsoleAnswer[];
 }
 
-/** POST /screen/block, /screen/unblock {target} and /screen/override {target, minutes | until}. */
+/**
+ * POST /screen/block, /screen/unblock {target} and /screen/override {target, minutes | until}.
+ * A block or an unblock that a device refused: HTTP 502. More time counts at
+ * once: HTTP 200, and the engine asks the device in `failures` again.
+ */
 export interface MutationResponse {
   status: string;
   target: string;
@@ -271,14 +289,19 @@ export interface MutationResponse {
   expires_at?: string;
   override_until?: string;
   minutes?: number;
+  consoles?: ConsoleAnswer[];
 }
 
-/** POST /screen/homework {target, action: "start" | "stop", minutes?} */
+/**
+ * POST /screen/homework {target, action: "start" | "stop", minutes?}
+ * It counts at once: HTTP 200, and the engine asks the device in `failures` again.
+ */
 export interface HomeworkResponse {
   status: string;
   target: string;
   until?: string;
   blocked_categories?: string[];
+  failures?: Failure[];
 }
 
 /** GET /screen/homework/status: the children whose homework time was started. */

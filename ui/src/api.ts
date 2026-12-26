@@ -10,8 +10,10 @@
  *    'partial'  some devices did not obey
  *    'server'   the engine said no, or it has a fault
  *    'network'  no answer of the engine came
- *  - `failures[]` is surfaced verbatim. The engine sends it with a 207 when
- *    some devices refused, and with a 502 when none obeyed.
+ *  - `failures[]` is surfaced verbatim, with every status. The engine sends it
+ *    with a 207 when some devices refused, with a 502 when none obeyed, and with
+ *    a 200 when the wish counts and it asks a late device again.
+ *  - The maker of a console that did not take the wish is such a failure too.
  *  - Bearer token read from localStorage['sanctum.screen.token'] per call
  *    (never cached — a rotated token must take effect on the next request).
  *
@@ -19,7 +21,7 @@
  * always.)
  */
 
-import type { Failure } from './types';
+import type { ConsoleAnswer, Failure } from './types';
 
 export const TOKEN_STORAGE_KEY = 'sanctum.screen.token';
 
@@ -32,7 +34,7 @@ export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   /** HTTP status, or null when no answer came. */
   readonly status: number | null;
-  /** The devices that did not obey (empty unless kind='partial'). */
+  /** The devices and makers that did not obey (empty unless kind='partial'). */
   readonly failures: Failure[];
   /** Parsed response body when one existed and parsed as JSON. */
   readonly body: unknown;
@@ -82,15 +84,21 @@ export function clearToken(): void {
   window.localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
+const MAKERS: Record<string, string> = { playstation: 'PlayStation', xbox: 'Xbox', nintendo: 'Nintendo' };
+
+/** The other rows of `consoles` are a yes, or a maker who has nothing to change. */
+function makerRefused({ status, reason }: ConsoleAnswer): boolean {
+  return status === 'failed' || reason === 'read_failed';
+}
+
 function extractFailures(body: unknown): Failure[] {
-  if (
-    typeof body === 'object' &&
-    body !== null &&
-    Array.isArray((body as { failures?: unknown }).failures)
-  ) {
-    return (body as { failures: Failure[] }).failures;
-  }
-  return [];
+  if (typeof body !== 'object' || body === null) return [];
+  const { failures, consoles } = body as { failures?: Failure[]; consoles?: ConsoleAnswer[] };
+  const makers = Array.isArray(consoles) ? consoles.filter(makerRefused) : [];
+  return [
+    ...(Array.isArray(failures) ? failures : []),
+    ...makers.map(({ service, reason }) => ({ name: MAKERS[service] ?? service, error: reason ?? null })),
+  ];
 }
 
 /** The first of these fields that says something. `detail` is the engine's sentence for people. */

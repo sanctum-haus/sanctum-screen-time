@@ -89,7 +89,7 @@ The program answers on `http://127.0.0.1:4077`. A call from another computer nee
 | Call | What it does |
 |---|---|
 | `GET /screen/liveness` | Is it alive? The only call without a token, and it says nothing about your family |
-| `GET /screen/status` | Each device, what is paused, and the next bedtime |
+| `GET /screen/status` | Each device, what is paused, what a limit closes, and the next bedtime |
 | `GET /screen/coverage` | For each device: a real pause, a best effort, or only seen |
 | `POST /screen/override` | More time: `minutes` (up to 120) or `until` an hour |
 | `POST /screen/block`, `/screen/unblock` | Pause a device now, or give it back |

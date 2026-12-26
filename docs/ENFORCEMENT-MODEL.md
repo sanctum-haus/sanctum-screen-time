@@ -25,6 +25,9 @@ A device that must stop belongs in `hard-pause`.
 
 - **It looks every 30 seconds** if the real state is the state you wanted.
 - **It says so when it fails.** A block, an unblock or a slow lane answers `200` only when each device obeyed, and `502` with the list when 1 did not. A pause or its end answers `207` with the list when only some obeyed, and `502` when none did.
+- **More time counts at once.** So do homework mode and a used credit. They answer `200`, and `failures` names each device that did not obey yet. The program asks that device again.
+- **What still holds comes back.** The end of a pause, of a curfew or of homework mode opens a device completely. Then the program closes again what a spent limit, the wind-down or the homework mode of another child still closes there.
+- **More time moves the bedtime, not a limit.** A spent limit stays closed until the child uses a credit or you unblock the child. An unblock lifts a daily limit until midnight, and a time budget until noon.
 - **Not knowing is not the same as open.** When the Firewalla does not answer, the state is `unknown`. The program does not guess.
 - **An unknown device during bedtime is paused,** until you say whose it is. That is a device with a name that says nothing, or a VR headset.
 - **A phone, a tablet or a computer on nobody's list is not paused.** You get 1 message about it. See [Devices on nobody's list](#devices-on-nobodys-list).

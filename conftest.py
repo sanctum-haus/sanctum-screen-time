@@ -16,8 +16,20 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
 
 import pytest
+
+# ── tests get a home folder of their own ─────────────────────────────────
+# The program builds most of its paths from the home folder, and many of them
+# when it is imported. In the real home, a path that no fixture sets is a real
+# file: a run of the suite would put its made-up TVs among the names of your
+# devices. So this comes before the first import of the program, and only 1 time:
+# tests read this file again.
+_HOME_NAME = "screentime-home-"
+if _HOME_NAME not in os.environ.get("HOME", ""):
+    _HOME = tempfile.TemporaryDirectory(prefix=_HOME_NAME)
+    os.environ["HOME"] = _HOME.name
 
 # ── Process-wide network & subprocess boundary guard ─────────────────────
 # Hermetic tests must NEVER transmit a packet to live local daemons (:4077

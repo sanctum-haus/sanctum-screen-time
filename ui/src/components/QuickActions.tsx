@@ -1,7 +1,8 @@
 /*
  * QuickActions — per-kid one-tap row:
  * «+15 min» · «+30 min» · «Devoirs» · «Dodo maintenant», or the one button
- * that helps a child who is paused or blocked.
+ * that helps a child who is paused or blocked. «Débloquer» stands before the
+ * others when a spent limit closes something.
  * The parent screen owns the API calls and optimistic state; all buttons
  * disable while an action is in flight.
  */
@@ -40,7 +41,15 @@ export function quickActions(child: ChildStatus, homeworkRuns: boolean): QuickAc
   // Blocked by a parent, or still closed because the device missed a release.
   const closed = child.personal_blocked && !child.curfew_active;
   if (child.hold_kind === 'manual' || closed) return ['unblock', homework];
-  return [...(canGetMoreTime(child) ? (['plus15', 'plus30'] as const) : []), homework, 'bedtime'];
+  // In a curfew the devices are closed anyway, unless more time runs.
+  const open = !child.curfew_active || (!child.personal_blocked && child.override_until !== null);
+  const limited = open && child.limits_closed.length > 0;
+  return [
+    ...(limited ? (['unblock'] as const) : []),
+    ...(canGetMoreTime(child) ? (['plus15', 'plus30'] as const) : []),
+    homework,
+    'bedtime',
+  ];
 }
 
 export interface QuickActionsProps {

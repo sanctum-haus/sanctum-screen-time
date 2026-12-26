@@ -74,8 +74,10 @@ def _used_minutes(conn: sqlite3.Connection, macs: Sequence[str],
 def compute_budget(conn: sqlite3.Connection, member: str, budget_cfg,
                    now: datetime, macs: Sequence[str] = (),
                    groups: Sequence[str] = BUDGET_GROUPS,
-                   armed: bool = False) -> dict | None:
+                   armed: bool = False, bonus: int = 0) -> dict | None:
     """Meter a member's budget. Returns the payload dict, or None = feature off.
+
+    `bonus` is the number of minutes that the child got on top of `daily_minutes` for this day.
 
     `budget_cfg` is the optional `family.<kid>.budget` mapping from
     devices.yaml. Absent, non-dict, or malformed (missing / non-integer /
@@ -93,6 +95,7 @@ def compute_budget(conn: sqlite3.Connection, member: str, budget_cfg,
         daily = int(budget_cfg["daily_minutes"])
         if daily < 0:
             raise ValueError(f"negative daily_minutes: {daily}")
+        daily += bonus
     except (KeyError, TypeError, ValueError) as e:
         log.warning(f"budget for {member}: malformed daily_minutes "
                     f"({budget_cfg!r}) — feature off: {e}")

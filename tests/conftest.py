@@ -4,6 +4,7 @@ Provides mock config, holidays, DB, and bridge responses so tests
 run without hitting real Firewalla or Sonos hardware.
 """
 import os
+import pwd
 import sys
 import sqlite3
 import tempfile
@@ -34,7 +35,9 @@ import tempfile as _tempfile
 
 import screen_time as _screen_time
 
-_REAL_REGISTRY = Path.home() / ".sanctum" / "screen-time" / "devices.yaml"
+# $HOME is a made-up folder here (see the conftest.py of the repository).
+_REAL_HOME = Path(pwd.getpwuid(os.getuid()).pw_dir)
+_REAL_REGISTRY = _REAL_HOME / ".sanctum" / "screen-time" / "devices.yaml"
 _SANDBOX_REGISTRY = Path(_tempfile.mkdtemp(prefix="screentime-test-")) / "devices.yaml"
 if Path(_screen_time.DEVICES_PATH) == _REAL_REGISTRY:
     _screen_time.DEVICES_PATH = _SANDBOX_REGISTRY
@@ -60,7 +63,7 @@ def _registry_stays_sandboxed():
 # byte is written. The refusal is also recorded, because _drift_state_save is
 # best-effort and swallows the exception: the autouse check below turns the
 # record into a red test.
-_REAL_SANCTUM = Path.home() / ".sanctum"
+_REAL_SANCTUM = _REAL_HOME / ".sanctum"
 _REAL_DRIFT_STATE = _REAL_SANCTUM / "force-flow" / "drift_state.json"
 if Path(_screen_time._DRIFT_STATE_PATH) == _REAL_DRIFT_STATE:
     _screen_time._DRIFT_STATE_PATH = str(_SANDBOX_REGISTRY.parent / "drift_state.json")
@@ -307,6 +310,12 @@ def patched_module(tmp_config_dir, tmp_db):
     # Budgets: once-per-logical-day shadow marker — reset so
     # an "exhausted" logged in one test can't suppress the marker in the next.
     st._budget_shadow_logged = {}
+    st._budget_stopped = {}
+    st._budget_bonus_minutes = {}
+    # Service rules: what holds on a device, and the devices that wait for theirs.
+    st._service_closures = {}
+    st._service_rules_due = {}
+    st._service_locks = {}
     # Failed-auth rate limiter — reset
     # so a lockout tripped in one test can't 429 an unrelated test's requests,
     # and stale failure windows can't order-couple.

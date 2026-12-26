@@ -83,6 +83,7 @@ const fr = {
   'kid.bonusUntilWake': "Temps bonus jusqu'au réveil, {time}",
   'kid.bonusNotObeyed': "Temps bonus jusqu'à {time}, mais ses appareils sont encore bloqués",
   'kid.homeworkUntil': "Devoirs jusqu'à {time}",
+  'kid.limitsClosed': 'Bloqué par une limite : {list}',
   'kid.budget.label': "Budget d'écran",
   // Its day begins at noon, so in the morning these are the minutes of yesterday.
   'kid.budget.remaining': 'Budget : il reste {duration}',
@@ -347,6 +348,7 @@ const en: Record<MessageKey, string> = {
   'kid.bonusUntilWake': 'Bonus time until wake-up, {time}',
   'kid.bonusNotObeyed': 'Bonus time until {time}, but the devices are still blocked',
   'kid.homeworkUntil': 'Homework until {time}',
+  'kid.limitsClosed': 'Blocked by a limit: {list}',
   'kid.budget.label': 'Screen budget',
   'kid.budget.remaining': 'Budget: {duration} left',
   'kid.budget.exhausted': 'Screen budget used up',

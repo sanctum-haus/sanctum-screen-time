@@ -141,6 +141,10 @@ describe('failureLine (pure)', () => {
     expect(failureLine(refused, names)).toBe('Console · 02:00:00:00:00:04 · block_failed');
     expect(failureLine(refused)).toBe('02:00:00:00:00:04 · block_failed');
     expect(failureLine({ target: 'x', error: null }, names)).toBe('x');
+    // A child has more than 1 device, so the engine sends the name of the one that refused.
+    expect(failureLine({ ...refused, target: 'tv', name: 'Tablette' }, names)).toBe(
+      'Tablette · 02:00:00:00:00:04 · block_failed',
+    );
     expect(failureLine({ error: null })).toBe('?');
   });
 

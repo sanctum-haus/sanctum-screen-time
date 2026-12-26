@@ -222,6 +222,39 @@ describe('Home', () => {
     await screen.findByText('Télé du salon · 02:00:00:00:00:03 · unblock_failed');
   });
 
+  it('homework that a device does not follow yet runs, and the device has a name', async () => {
+    await open('status_at_rest');
+    expectAction('homework_partly_refused', 'homework_running_partly');
+    await tap('Sam', 'Devoirs');
+    await screen.findByText('Ordi de la famille · 02:00:00:00:00:06 · block_failed');
+    await screen.findByText('Télé du salon · 02:00:00:00:00:03 · block_failed');
+    await shows(card('Sam'), "Devoirs jusqu'à 22 h 45");
+
+    expectAction('homework_end_refused', 'homework_stopped');
+    await tap('Sam', 'Fin des devoirs');
+    await screen.findByText('Ordi de la famille · 02:00:00:00:00:06 · unblock_failed');
+    await shows(card('Sam'), 'Couvre-feu à 21 h 00');
+  });
+
+  it("says that a console's maker did not take the time", async () => {
+    await open('status_more_time_with_consoles');
+    expectAction('more_time_maker_refused');
+    await tap('Alex', '+15 min');
+    await screen.findByText('Nintendo · grant_failed');
+  });
+
+  it('opens the games that a spent budget closed', async () => {
+    await open('status_limit_reached');
+    const limited = 'Bloqué par une limite : Jeux, Réseaux sociaux, Vidéo';
+    await shows(card('Alex'), limited);
+    await shows(card('Alex'), "Budget d'écran épuisé");
+    expect(inside(card('Sam')).queryByRole('button', { name: 'Débloquer' })).toBeNull();
+    expectAction('unblock_limit', 'status_limit_opened');
+    await tap('Alex', 'Débloquer');
+    await waitFor(() => expect(screen.getByTestId(card('Alex')).textContent).not.toContain(limited));
+    expect(inside(card('Alex')).queryByRole('button', { name: 'Débloquer' })).toBeNull();
+  });
+
   it('in a curfew: a pause ends in the curfew, and more time opens it', async () => {
     await open('status_in_curfew');
     await shows(card('Sam'), 'Couvre-feu, de retour à 7 h 00');
@@ -366,6 +399,16 @@ describe('Devices', () => {
     expectAction('unblock_tv', 'status_more_time');
     await tap('salon_tv', 'Débloquer');
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+
+    expectAction('block_tv', 'status_more_time_tv_refused');
+    await tap('salon_tv', 'Bloquer');
+    await waitFor(() => expect(screen.getByTestId('device-salon_tv').dataset['tone']).toBe('bad'));
+    expectAction('more_time_tv_refused');
+    await tap('salon_tv', "Jusqu'à…");
+    fireEvent.change(screen.getByLabelText('Ou choisir une heure'), { target: { value: '21:00' } });
+    click('Laisser ouvert');
+    await refused('Télé du salon · 02:00:00:00:00:03 · unblock_failed');
+    expect(screen.getByTestId('device-salon_tv').textContent).not.toContain('Débloqué'); // it is still closed
   });
 
   it("a home with consoles: each maker's own playtime, and a screen without a device", async () => {
@@ -495,6 +538,9 @@ describe('the types', () => {
     'status_curfew_is_back',
     'status_consoles',
     'status_more_time_with_consoles',
+    'status_more_time_tv_refused',
+    'status_limit_reached',
+    'status_limit_opened',
   ) satisfies StatusResponse[];
   replies('coverage_at_rest', 'coverage_consoles') satisfies CoverageResponse[];
   replies(
@@ -509,9 +555,15 @@ describe('the types', () => {
     'homework_at_rest',
     'homework_running',
     'homework_stopped',
+    'homework_running_partly',
     'look_without_unlock',
   ) satisfies HomeworkStatusResponse[];
-  replies('homework_start', 'homework_stop') satisfies HomeworkResponse[];
+  replies(
+    'homework_start',
+    'homework_stop',
+    'homework_partly_refused',
+    'homework_end_refused',
+  ) satisfies HomeworkResponse[];
   replies(
     'pause_everyone',
     'pause_sam_until_wake',
@@ -548,6 +600,11 @@ describe('the types', () => {
     'more_time_in_curfew_again',
     'more_time_with_consoles',
     'more_time_with_consoles_again',
+    'more_time_maker_refused',
+    'more_time_tv_refused',
+    'block_tv',
+    'unblock_tv_again',
+    'unblock_limit',
   ) satisfies MutationResponse[];
   replies(
     'slow_console',

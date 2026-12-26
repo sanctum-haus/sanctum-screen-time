@@ -42,9 +42,14 @@ import type {
 
 type Schedule = Partial<Record<ScheduleLayerId, ScheduleLayer>>;
 
+interface Device {
+  mac: string;
+  name: string;
+}
+
 interface Home {
-  family: Record<string, { role: string; schedule?: Schedule; personal_devices: { mac: string }[] }>;
-  shared_devices: Record<string, { mac: string }>;
+  family: Record<string, { role: string; schedule?: Schedule; personal_devices: Device[] }>;
+  shared_devices: Record<string, Device>;
   screens: Record<string, { schedule: Schedule; macs: string[] }>;
 }
 
@@ -55,7 +60,15 @@ const LIMITS: Record<string, LimitsResponse> = {
   Sam: AT_REST.limits_sam.reply,
 };
 
+/** The settings name the devices of a child and the shared ones. Those of a screen have no name of their own. */
+const DEVICES = [
+  ...Object.values(HOME.family).flatMap((member) => member.personal_devices),
+  ...Object.values(HOME.shared_devices),
+];
+
 const SCREENS = Object.keys(HOME.screens);
+/** Homework time closes services on these, not on the child's own devices. */
+const HOMEWORK_TARGETS = ['shared', ...SCREENS];
 const CHILDREN = Object.keys(HOME.family).filter((name) => HOME.family[name]?.role === 'child');
 
 // ── The clock ───────────────────────────────────────────────────
@@ -398,8 +411,18 @@ function open(state: DemoState, target: string): void {
   state.closed.delete(target);
 }
 
-function deaf(state: DemoState, target: string): string[] {
-  return (devicesOf(target) ?? []).filter((mac) => state.refuses.has(mac));
+/** The devices of a target that do not obey, in the engine's words. */
+function refused(state: DemoState, target: string, error: string): Failure[] {
+  const macs = (devicesOf(target) ?? []).filter((mac) => state.refuses.has(mac));
+  return macs.map((mac) => {
+    const named = DEVICES.find((device) => device.mac === mac);
+    return { target, mac, ...(named ? { name: named.name } : {}), error };
+  });
+}
+
+/** `failures` stands only in the reply of a wish that a device did not follow yet. */
+function late(failures: Failure[]): { failures?: Failure[] } {
+  return failures.length > 0 ? { failures } : {};
 }
 
 function pause(state: DemoState, body: Body): Reply {
@@ -416,9 +439,9 @@ function pause(state: DemoState, body: Body): Reply {
 
   const reply: PauseResponse = { status: 'paused', paused: [], failures: [], expires_at: null };
   for (const target of groupOf(members)) {
-    const refused = deaf(state, target);
-    if (refused.length > 0) {
-      reply.failures.push(...refused.map((mac) => ({ target, mac, error: 'block_failed' })));
+    const failures = refused(state, target, 'block_failed');
+    if (failures.length > 0) {
+      reply.failures.push(...failures);
       continue;
     }
     const end = hold(state, target, 'pause', minutes, body);
@@ -442,9 +465,9 @@ function resume(state: DemoState, body: Body): Reply {
       reply.still_blocked.push({ target, reason: 'manual hold' });
       continue;
     }
-    const refused = deaf(state, target);
-    if (refused.length > 0) {
-      reply.failures.push(...refused.map((mac) => ({ target, mac, error: 'unblock_failed' })));
+    const failures = refused(state, target, 'unblock_failed');
+    if (failures.length > 0) {
+      reply.failures.push(...failures);
       continue;
     }
     open(state, target);
@@ -462,7 +485,7 @@ function block(state: DemoState, body: Body): Reply {
   const minutes = body.minutes === undefined ? null : wholeNumber(body.minutes);
   if (body.minutes !== undefined && minutes === null) return refuse('minutes must be an integer');
   if (minutes !== null && minutes < 1) return refuse('minutes must be a positive integer');
-  const failures: Failure[] = deaf(state, target).map((mac) => ({ mac, ok: false, error: 'block_failed' }));
+  const failures = refused(state, target, 'block_failed');
   if (failures.length > 0) {
     delete state.holds[target]?.manual;
     return { http: 502, body: { status: 'blocked_partial', target, macs, failures } };
@@ -481,7 +504,7 @@ function unblock(state: DemoState, body: Body): Reply {
   const target = text(body.target);
   const macs = devicesOf(target);
   if (macs === null) return refuse(`Unknown target: ${target}`);
-  const failures: Failure[] = deaf(state, target).map((mac) => ({ mac, ok: false, error: 'unblock_failed' }));
+  const failures = refused(state, target, 'unblock_failed');
   if (failures.length > 0) {
     return { http: 502, body: { status: 'unblocked_partial', target, macs, failures } };
   }
@@ -517,8 +540,11 @@ function override(state: DemoState, body: Body): Reply {
   }
   state.overrides[target] = end;
   // More time opens a screen. A child's own devices stay closed in a pause.
-  if (!CHILDREN.includes(target)) open(state, target);
-  const reply: MutationResponse = { status: 'ok', target, override_until: end, minutes };
+  const opens = !CHILDREN.includes(target) && state.closed.has(target);
+  const failures = opens ? refused(state, target, 'unblock_failed') : [];
+  if (opens) open(state, target);
+  if (failures.length > 0) state.closed.add(target); // the engine asks it again
+  const reply: MutationResponse = { status: 'ok', target, override_until: end, minutes, ...late(failures) };
   return ok(reply);
 }
 
@@ -529,12 +555,17 @@ function setHomework(state: DemoState, body: Body): Reply {
   if (minutes < 1) return refuse('minutes must be a positive integer');
   if (!(target in HOME.family)) return refuse(`Unknown family member: ${target}`);
   const action = body.action ?? 'start';
+  if (action !== 'start' && action !== 'stop') return refuse('action must be start or stop');
+  const ran = target in state.homework;
+  const asked = action === 'start' || ran ? HOMEWORK_TARGETS : [];
+  const failures = asked.flatMap((name) =>
+    refused(state, name, action === 'start' ? 'block_failed' : 'unblock_failed'),
+  );
   if (action === 'stop') {
     delete state.homework[target];
-    const reply: HomeworkResponse = { status: 'stopped', target };
+    const reply: HomeworkResponse = { status: 'stopped', target, ...late(failures) };
     return ok(reply);
   }
-  if (action !== 'start') return refuse('action must be start or stop');
   const until = later(minutes);
   state.homework[target] = until;
   const reply: HomeworkResponse = {
@@ -542,6 +573,7 @@ function setHomework(state: DemoState, body: Body): Reply {
     target,
     until,
     blocked_categories: ['gaming', 'social', 'streaming'],
+    ...late(failures),
   };
   return ok(reply);
 }
@@ -609,7 +641,7 @@ function slowDown(state: DemoState, body: Body): Reply {
     const error = 'slow lane unavailable: the box has no QoS engine (unsupported model or Smart Queue off)';
     return { http: 501, body: { error } };
   }
-  const failures: Failure[] = deaf(state, target).map((mac) => ({ mac, error: 'no response' }));
+  const failures = refused(state, target, 'no response');
   if (failures.length > 0) return { http: 502, body: { error: 'throttle incomplete', target, failures } };
   const slowlane: Slowlane = { mbit, expires_at: later(minutes) };
   state.slow[target] = slowlane;
@@ -619,7 +651,7 @@ function slowDown(state: DemoState, body: Body): Reply {
 
 function fullSpeed(state: DemoState, target: string): Reply {
   if (devicesOf(target) === null) return refuse(`Unknown target: ${target}`);
-  const failures: Failure[] = deaf(state, target).map((mac) => ({ mac, error: 'no response' }));
+  const failures = refused(state, target, 'no response');
   if (failures.length > 0) return { http: 502, body: { error: 'unthrottle incomplete', target, failures } };
   delete state.slow[target];
   const reply: SlowlaneResponse = { status: 'slowlane_cleared', target };
@@ -709,6 +741,7 @@ export function devicesFor(path: string, body: unknown): string[] {
   const fields: Body = typeof body === 'object' && body !== null ? { ...body } : {};
   const members = membersOf(fields.who);
   const target = path.split('/')[3] ?? text(fields.target);
-  const targets = typeof members === 'string' ? [decodeURIComponent(target)] : groupOf(members);
+  let targets = typeof members === 'string' ? [decodeURIComponent(target)] : groupOf(members);
+  if (path === '/screen/homework') targets = HOMEWORK_TARGETS;
   return targets.flatMap((name) => devicesOf(name) ?? []);
 }

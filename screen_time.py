@@ -456,6 +456,29 @@ _activity_binge_shadow = {}
 #: Evicted when the logical day rolls (inside _evaluate_budgets).
 #:   {"2026-07-17": {"jordan"}}
 _budget_shadow_logged = {}
+#: The groups that a spent budget closed, for each budget day (its end, a noon).
+#: Like _activity_hard_stopped, whose day ends at midnight.
+#:   {datetime(2026, 7, 18, 12): {("jordan", "gaming")}}
+_budget_stopped = {}
+#: Credits that were redeemed for a spent budget.
+#:   {datetime(2026, 7, 18, 12): {"jordan": 30}}
+_budget_bonus_minutes = {}
+
+# ── Service rules: what holds on a device ─────────────────────
+# The firewall keeps no owner for a rule, and each release (/unrules, /unpause) takes
+# all of screen-time's rules of a device away. So the engine works out what still
+# holds (_service_rules_held) and puts it back (_give_back_service_rules).
+#
+#: What closes services besides homework time (_homework_mode): the wind-down, a
+#: spent limit ("day") and a spent budget. A device that a parent opened is taken out.
+#:   {("budget", "jordan", "gaming"): {"macs": {...}, "services": [...],
+#:                                     "until": datetime, "expire_at": 1784390400}}
+_service_closures = {}
+#: Devices whose rules on the firewall may not be right: a release took them away, or
+#: the firewall refused. "clear": a rule that is over can still be there.
+#:   {"AA:BB:CC:DD:EE:01": {"next": 1784390400.0, "pause": 60, "clear": False}}
+_service_rules_due = {}
+_service_locks = {}
 
 
 def _cfg(key, default=None):
@@ -1023,17 +1046,14 @@ def _set_columbo_override(mac, name):
     # Live path is the symlink target (~/.sanctum/firewalla/device-canon.json)
     ov_path = Path.home() / ".sanctum" / "state" / "columbo-overrides.json"
     try:
-        real = ov_path.resolve() if ov_path.exists() else ov_path
         data = {}
-        if real.exists():
-            data = json.loads(real.read_text() or "{}") or {}
+        if ov_path.exists():
+            data = json.loads(ov_path.read_text() or "{}") or {}
         if data.get(mac_l) == name:
             return
         data[mac_l] = name
-        real.parent.mkdir(parents=True, exist_ok=True)
-        tmp = real.with_suffix(real.suffix + ".tmp")
-        tmp.write_text(json.dumps(data, indent=4) + "\n")
-        tmp.replace(real)
+        _atomic_write_text(ov_path, json.dumps(data, indent=4) + "\n",
+                           mode=0o644, allow_target_symlink=True)
         log.info(f"Columbo override: {mac_l} → {name}")
     except Exception as e:
         log.warning(f"columbo override write failed ({mac_l}): {e}")
@@ -4672,7 +4692,10 @@ async def _unblock_mac(session, mac, reason="wake"):
                     f"{q.get('by', '?')} since {q.get('since', '?')}; lift with fw_unpause_device")
         _paused_ledger_clear(mac)
         return {"success": True, "verified": True, "kept_quarantined": True}
-    result = await _unblock_mac_inner(session, mac, reason)
+    async with _service_lock(mac):
+        result = await _unblock_mac_inner(session, mac, reason)
+        # The bridge's unpause takes the service rules away too.
+        _ask_for_service_rules(mac, released=_unblock_landed(result))
     if result is not None:
         _paused_ledger_clear(mac)
     return result
@@ -5091,7 +5114,143 @@ async def _block_services(session, mac, services, reason="curfew", expire_at=Non
     return result
 
 
+def _services_landed(result):
+    """False when the firewall gave no answer, or says that a part of the rules failed."""
+    return result is not None and not (isinstance(result, dict) and result.get("success") is False)
+
+
+def _service_lock(mac):
+    """One change of a device's service rules at a time. Else a release that ends late
+    takes away what was just put back."""
+    return _service_locks.setdefault(mac.upper(), asyncio.Lock())
+
+
+def _ask_for_service_rules(mac, *, released=False, clear=False):
+    """The next round looks at this device's service rules. `released`: they are all
+    gone. `clear`: a rule that is over can still be there."""
+    due = _service_rules_due.get(mac.upper())
+    if due is None or released:
+        due = {"next": 0.0, "pause": 0, "clear": False}
+    _service_rules_due[mac.upper()] = {**due, "clear": due["clear"] or clear}
+
+
+def _service_rules_held(mac):
+    """{service: unix end} of all that stays closed on this device now, whatever else ends.
+
+    More time opens what the wind-down closes. A spent limit and homework time go on. The
+    own block of a screen with `mode: services` is not in here: _reconcile_screens keeps
+    that one."""
+    mac, now, held = mac.upper(), datetime.now(), {}
+    kept_open = any(mac in _target_hold_macs(t) for t in _overrides)
+    closures = [closure for (kind, _member, _what), closure in _service_closures.items()
+                if not (kind == "winddown" and kept_open)]
+    for entry in [*_homework_mode.values(), *closures]:
+        if mac in entry["macs"] and now < entry["until"]:
+            for service in entry["services"]:
+                held[service] = max(held.get(service, 0), int(entry["expire_at"]))
+    return held
+
+
+def _has_a_closure(mac):
+    """The wind-down or a spent limit closes services on this device."""
+    return any(mac in closure["macs"] for closure in _service_closures.values())
+
+
+def _limits_that_close(member):
+    """The groups that a spent limit or budget closes now on the child's devices."""
+    now = datetime.now()
+    return sorted({group for (kind, who, group), closure in _service_closures.items()
+                   if kind != "winddown" and who == member and closure["macs"] and now < closure["until"]})
+
+
+def _a_parent_opens(macs):
+    """The wind-down and the spent limits are over on these devices. Homework time goes on."""
+    for closure in _service_closures.values():
+        closure["macs"].difference_update(macs)
+
+
+def _closed_by_its_services(mac):
+    """This device belongs to a screen with `mode: services` that is closed now."""
+    return any(key in _blocked_screens and screen.get("mode") == "services"
+               and mac in _screen_enforce_macs(key, screen)
+               for key, screen in _cfg("screens").items())
+
+
+async def _put_service_rules(session, mac, reason, only=None):
+    """Make the firewall close on this device what _service_rules_held says, or the part
+    of it in `only`. True when it obeyed. Else the rounds ask again, with longer and longer pauses."""
+    mac = mac.upper()
+    async with _service_lock(mac):
+        due, ok = _service_rules_due.get(mac), True
+        clear = bool(due and due["clear"])
+        if clear and only is None and not _closed_by_its_services(mac):
+            ok = (await _clear_service_rules(session, mac, reason))["ok"]
+            clear = not ok
+        by_end = {}
+        for service, end in (_service_rules_held(mac) if ok else {}).items():
+            if only is None or service in only:
+                by_end.setdefault(end, []).append(service)
+        # The firewall leaves a rule that is there as it is, with its end. So the latest end comes first.
+        for end in sorted(by_end, reverse=True):
+            landed = _services_landed(
+                await _block_services(session, mac, by_end[end], reason, expire_at=end))
+            ok = ok and landed
+        if _service_rules_due.get(mac) is not due:
+            return ok  # something else changed meanwhile: the next round looks again
+        if not ok:
+            pause = min(max(60, 2 * (due["pause"] if due else 0)), 900)
+            _service_rules_due[mac] = {
+                "next": datetime.now().timestamp() + pause, "pause": pause, "clear": clear}
+        elif only is None:
+            _service_rules_due.pop(mac, None)
+    return ok
+
+
+async def _give_back_service_rules(session, macs=None):
+    """Put back the service rules that a release took away and that still hold.
+
+    The loop looks at every device that is due. A handler looks at its own devices at
+    once, so a parent's tap leaves no gap. One that just refused waits for the loop."""
+    if macs is None:
+        now = datetime.now()
+        for key, closure in list(_service_closures.items()):
+            if now >= closure["until"]:
+                del _service_closures[key]
+                for mac in closure["macs"]:
+                    # Its rule ends on the firewall by itself. When something else closes
+                    # the same service for longer, that needs a rule with a later end.
+                    if _service_rules_held(mac):
+                        _ask_for_service_rules(mac, clear=True)
+        if _bridge_circuit_open():
+            return
+        macs = [mac for mac, due in _service_rules_due.items() if due["next"] <= now.timestamp()]
+    else:
+        macs = [mac for mac in macs if not _service_rules_due.get(mac, {"clear": True})["clear"]]
+    for mac in macs:
+        try:
+            await _put_service_rules(session, mac, "still holds after a release")
+        except Exception as e:
+            log.error(f"service rules of {mac}: {e}", exc_info=True)
+
+
+async def _reopen_services(session, mac, reason):
+    """Something that closed services on this device is over. What still holds is back at
+    once. False when the firewall refused: the rounds ask it again."""
+    result = await _unblock_services(session, mac, [], reason)
+    await _give_back_service_rules(session, [mac])
+    return result["ok"]
+
+
 async def _unblock_services(session, mac, services, reason="wake"):
+    """Take screen-time's DNS block rules of a device away, all of them: see
+    _clear_service_rules. What still holds goes back with _give_back_service_rules."""
+    async with _service_lock(mac):
+        result = await _clear_service_rules(session, mac, reason)
+        _ask_for_service_rules(mac, released=result["ok"], clear=not result["ok"])
+    return result
+
+
+async def _clear_service_rules(session, mac, reason):
     """Remove screen-time's DNS block rules scoped to a MAC.
 
     Never a rule made by hand in the Firewalla app or from an alarm: the bridge's
@@ -5221,6 +5380,17 @@ async def _apply_unblock_macs(session, macs, reason, drop_services=True):
     return outcomes
 
 
+def _refused(target, outcomes):
+    """The devices that did not obey, for a reply. Each one has its own name, when the
+    settings give it one."""
+    owners = [*_cfg("family").values(), {"personal_devices": [*_cfg("shared_devices").values()]}]
+    devices = [dev for owner in owners if isinstance(owner, dict)
+               for dev in owner.get("personal_devices") or [] if isinstance(dev, dict)]
+    names = {str(dev.get("mac")).upper(): {"name": dev["name"]} for dev in devices if dev.get("name")}
+    return [{"target": target, "mac": o["mac"], **names.get(o["mac"], {}), "error": o["error"]}
+            for o in outcomes if not o["ok"]]
+
+
 def _enforcement_response(action, target, outcomes, extra=None):
     """Build the honest HTTP response: 200 only when every MAC succeeded.
 
@@ -5228,7 +5398,7 @@ def _enforcement_response(action, target, outcomes, extra=None):
     shortcut, parent) sees drift instead of a false "blocked"/"unblocked".
     The status string becomes f"{action}_partial" when failures exist.
     """
-    failures = [o for o in outcomes if not o["ok"]]
+    failures = _refused(target, outcomes)
     body = {
         "status": action if not failures else f"{action}_partial",
         "target": target,
@@ -5353,11 +5523,14 @@ def _is_any_child_curfew_active():
     # enforcement exactly: any member with role==child whose EFFECTIVE schedule
     # (study/holiday/weekend/weekday) is currently active.
     for member, info in _cfg("family").items():
-        if info.get("role") != "child":
-            continue
-        curfew, wake, _ = _get_effective_schedule(info)
-        if curfew and wake and _is_curfew_active(curfew, wake):
-            return True
+        try:
+            if info.get("role") != "child":
+                continue
+            curfew, wake, _ = _get_effective_schedule(info)
+            if curfew and wake and _is_curfew_active(curfew, wake):
+                return True
+        except (TypeError, ValueError, AttributeError) as e:
+            log.error(f"hours of {member}: {e}")  # the other children still count
     return False
 
 
@@ -6034,6 +6207,8 @@ async def _enforce_curfews(session):
             log.info(f"Override expired: {target}")
             del _overrides[target]
             _persist_remove_override(target)
+            for mac in filter(_has_a_closure, _target_hold_macs(target)):
+                _ask_for_service_rules(mac)  # it also opened what the wind-down closes
 
     # ─── 1. Personal Apple devices: network MAC-pause by default (children) ───
     # Apple Screen Time is an EXTRA layer (cellular + offline). Wi-Fi curfew
@@ -6084,9 +6259,11 @@ async def _enforce_curfews(session):
                         if services and target_macs:
                             # Bound winddown service blocks to next wake (per the
                             # child's schedule) so they auto-release if we crash.
-                            expire_at = _next_wake_unix(info, dt=now)
+                            _service_closures["winddown", member, idx] = {
+                                "macs": set(target_macs), "services": services,
+                                "until": closes, "expire_at": _next_wake_unix(info, dt=now)}
                             for mac in target_macs:
-                                await _block_services(session, mac, services, f"winddown phase {idx}", expire_at=expire_at)
+                                await _put_service_rules(session, mac, f"winddown phase {idx}", only=services)
                             # Track MACs for cleanup at wake time
                             _winddown_blocked_macs.setdefault(member, set()).update(target_macs)
                             _log_enforcement(f"{member}_winddown_{idx}", "block", f"winddown: {','.join(cats)}", target_macs)
@@ -6205,19 +6382,26 @@ async def _enforce_curfews(session):
                 log.warning(f"SHARED BLOCK incomplete: {n_fail}/{len(shared_macs)} MAC(s) "
                             f"failed — not marking blocked, will retry next tick")
 
-        elif (not any_child_curfew_active and is_blocked and not shared_overridden
+        elif (is_blocked and (shared_overridden or not any_child_curfew_active)
               and "shared" not in _manual_blocks):  # a manual Block Now holds
-            log.info("SHARED UNBLOCK: curfew over")
+            # Overridden and still blocked: the firewall refused to open it before.
+            log.info(f"SHARED UNBLOCK: {'more time' if shared_overridden else 'curfew over'}")
+            still_paused = []
             for mac in shared_macs:
                 holder = _mac_held_elsewhere(mac, "shared")
                 if holder:
                     log.info(f"WAKE SKIP {mac}: still held by {holder} — "
                              f"its own wake releases it")
                     continue
-                await _unblock_mac(session, mac, "wake")
-            _blocked_shared.pop("shared", None)
-            _hold_release("shared", "curfew")
-            _log_enforcement("shared", "unblock", "wake", shared_macs)
+                if not _unblock_landed(await _unblock_mac(session, mac, "wake")):
+                    still_paused.append(mac)
+            if still_paused:
+                log.warning(f"SHARED UNBLOCK: {len(still_paused)}/{len(shared_macs)} MAC(s) still "
+                            f"paused {still_paused} — keeping blocked flag, will retry next tick")
+            else:
+                _blocked_shared.pop("shared", None)
+                _hold_release("shared", "curfew")
+                _log_enforcement("shared", "unblock", "wake", shared_macs)
 
         elif not any_child_curfew_active and not is_blocked:
             # Per-MAC safety net: ensure Firewalla block is cleared for every
@@ -6263,7 +6447,9 @@ async def _enforce_curfews(session):
         if not macs and not is_console:
             continue
         if screen_key in _overrides:
-            continue
+            if not is_blocked:
+                continue
+            curfew_on = False  # the firewall refused to open it: ask again
 
         if not macs:
             # Console-only screen (e.g. Switch paired in family app before a MAC is enrolled).
@@ -6477,18 +6663,28 @@ def _member_budget_payload(member: str, info: dict, now=None):
     if now is None:
         now = datetime.now()
     try:
-        db = sqlite3.connect(str(DB_PATH))
-        try:
-            return budgets.compute_budget(
-                db, member, budget_cfg, now,
-                macs=_activity_member_macs(member),
-                # A spent budget stops something only when both switches are on.
-                armed=_budget_enforce() and _activity_caps_enforce())
-        finally:
-            db.close()
+        # A spent budget stops something only when both switches are on.
+        return _budget_of(member, budget_cfg, now, armed=_budget_enforce() and _activity_caps_enforce())
     except Exception as e:
         log.error(f"budget compute for {member}: {e}")
         return None
+
+
+def _budget_day_end(now):
+    """A budget's day goes from noon to noon."""
+    return budgets.logical_day_start(now) + timedelta(days=1)
+
+
+def _budget_of(member, budget_cfg, now, armed):
+    """The child's budget now, with the credits that were redeemed for it. None = no budget."""
+    bonus = _budget_bonus_minutes.get(_budget_day_end(now), {}).get(member, 0)
+    db = sqlite3.connect(str(DB_PATH))
+    try:
+        return budgets.compute_budget(
+            db, member, budget_cfg, now,
+            macs=_activity_member_macs(member), armed=armed, bonus=bonus)
+    finally:
+        db.close()
 
 
 def _ensure_activity_connectors() -> list:
@@ -6673,11 +6869,14 @@ async def _activity_on_nudge(session, d):
              d.limit_minutes or "?", kid_notified)
 
 
-async def _activity_on_hard_stop(session, d):
+async def _activity_on_hard_stop(session, d, until=None):
     """Auto-override: block every service in this group across every MAC the kid owns,
     then ping the parent. Reuses the existing per-MAC service-block path so a later
-    /screen/unblock cleans it up cleanly."""
-    today = datetime.now().strftime("%Y-%m-%d")
+    /screen/unblock cleans it up cleanly.
+
+    `until` is the end of a budget's day. Without it a limit is spent, and that lasts until midnight."""
+    now = datetime.now()
+    today = now.strftime("%Y-%m-%d")
     key = (d.member, d.group)
 
     services = _activity_services_in_group(d.group)
@@ -6700,8 +6899,14 @@ async def _activity_on_hard_stop(session, d):
             )
         return
 
-    if key in _activity_hard_stopped[today]:
-        return  # already enforced for today
+    if until is None:
+        kind, stopped = "day", _activity_hard_stopped[today]
+        until = datetime.combine(now.date() + timedelta(days=1), dt_time.min)
+    else:
+        kind, stopped = "budget", _budget_stopped.setdefault(until, set())
+    before = _service_closures.get((kind, *key))
+    if key in stopped or (before and not before["macs"]):
+        return  # already enforced for this day, or a parent opened it
     # Do NOT mark enforced yet — only after a block actually lands, so a bridge
     # failure retries on the next tick instead of silently skipping the day.
 
@@ -6710,23 +6915,25 @@ async def _activity_on_hard_stop(session, d):
         return
 
     reason = f"activity cap: {d.group} {d.current_minutes}/{d.limit_minutes}min"
-    # Activity caps reset at the day rollover (the _activity_hard_stopped guard
-    # is keyed by date), so bound the block to next midnight rather than wake.
-    expire_at = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()) + 86400
+    # The rules end with the day of the limit, not with the wake.
+    _service_closures[(kind, *key)] = {"macs": set(macs), "services": services,
+                                       "until": until, "expire_at": until.timestamp()}
     blocked_ok = 0
     for mac in macs:
         try:
-            res = await _block_services(session, mac, services, reason=reason, expire_at=expire_at)
-            if res:
+            if await _put_service_rules(session, mac, reason, only=services):
                 blocked_ok += 1
             else:
-                log.error(f"ACTIVITY HARD_STOP {d.member} {d.group} {mac}: bridge returned no result — block NOT applied")
+                log.error(f"ACTIVITY HARD_STOP {d.member} {d.group} {mac}: the bridge refused — block NOT applied")
         except Exception as e:
             log.error(f"ACTIVITY HARD_STOP {d.member} {d.group} {mac}: {e}")
 
     if blocked_ok == 0:
-        # Nothing landed — do NOT mark enforced; alert + let the next tick retry.
+        # Nothing landed — do NOT mark enforced; let the next tick retry. The parents
+        # hear it 1 time, not every minute.
         log.error(f"ACTIVITY HARD_STOP {d.member} {d.group}: 0/{len(macs)} devices blocked — will retry next tick")
+        if before:
+            return
         await _notify_parents(
             session,
             f"Activity cap enforcement FAILED: {d.member.capitalize()}",
@@ -6736,14 +6943,14 @@ async def _activity_on_hard_stop(session, d):
         )
         return
 
-    _activity_hard_stopped[today].add(key)  # ≥1 device blocked → enforced for today
+    stopped.add(key)  # ≥1 device blocked → enforced for this day; _give_back_service_rules asks the others again
 
     await _notify_parents(
         session,
         f"Activity cap hit: {d.member.capitalize()}",
         f"{d.group.replace('_', ' ')} = {d.current_minutes}/{d.limit_minutes}min. "
         f"Category blocked on {blocked_ok}/{len(macs)} of {d.member}'s devices "
-        f"for the rest of the day.",
+        f"{'until noon' if kind == 'budget' else 'for the rest of the day'}.",
         severity="warn",
     )
     log.info(f"ACTIVITY HARD_STOP: {d.member} {d.group} ({d.current_minutes}/{d.limit_minutes}min) — blocked {blocked_ok}/{len(macs)} devices")
@@ -6887,10 +7094,12 @@ async def _evaluate_budgets(session, now=None):
     if now is None:
         now = datetime.now()
     armed = _budget_enforce()
-    day_key = budgets.logical_day_start(now).strftime("%Y-%m-%d")
+    day_key, day_end = budgets.logical_day_start(now).strftime("%Y-%m-%d"), _budget_day_end(now)
     # Evict stale logical-day keys so the shadow marker can't grow unbounded.
-    for k in [k for k in _budget_shadow_logged if k != day_key]:
-        _budget_shadow_logged.pop(k, None)
+    for per_day, this_day in ((_budget_shadow_logged, day_key), (_budget_stopped, day_end),
+                              (_budget_bonus_minutes, day_end)):
+        for k in [k for k in per_day if k != this_day]:
+            per_day.pop(k, None)
 
     for member, info in (_cfg("family") or {}).items():
         if info.get("role") != "child":
@@ -6898,13 +7107,7 @@ async def _evaluate_budgets(session, now=None):
         budget_cfg = info.get("budget")
         if not budget_cfg:
             continue
-        db = sqlite3.connect(str(DB_PATH))
-        try:
-            b = budgets.compute_budget(
-                db, member, budget_cfg, now,
-                macs=_activity_member_macs(member), armed=armed)
-        finally:
-            db.close()
+        b = _budget_of(member, budget_cfg, now, armed)
         if b is None or b["remaining_minutes"] > 0:
             continue
 
@@ -6920,7 +7123,7 @@ async def _evaluate_budgets(session, now=None):
             continue
 
         # ARMED: one HARD_STOP per budget group through the existing path.
-        # _activity_on_hard_stop owns dedup (_activity_hard_stopped), retries
+        # _activity_on_hard_stop owns dedup (_budget_stopped), retries
         # on bridge failure, and the activity_caps_enforce actuation gate.
         decisions = [
             _ActivityDecision(
@@ -6934,7 +7137,7 @@ async def _evaluate_budgets(session, now=None):
         ]
         await _activity_dispatch_decisions(
             decisions,
-            on_hard_stop=lambda d: _activity_on_hard_stop(session, d))
+            on_hard_stop=lambda d: _activity_on_hard_stop(session, d, until=day_end))
 
 
 # -- Auto-earn: educational minutes -> entertainment credit (SHADOW) --
@@ -7364,7 +7567,13 @@ async def _reconcile_screens(session):
         return
     now = datetime.now()
     for screen_key, screen in _cfg("screens").items():
-        intended_blocked = screen_key in _blocked_screens
+        # A flag during more time, and no parent's block: the firewall refused to open it.
+        intended_blocked = screen_key in _blocked_screens and (
+            screen_key not in _overrides or screen_key in _manual_blocks)
+        if (not intended_blocked and screen.get("mode") == "services"
+                and any(map(_service_rules_held, _screen_enforce_macs(screen_key, screen)))):
+            _drift_state.pop(screen_key, None)
+            continue  # the wind-down closes services here: no block that was left behind
         observed = await _observed_screen_state(session, screen_key)
         if not observed or any(v is None for v in observed.values()):
             continue
@@ -7551,6 +7760,8 @@ async def _reconcile_non_screens(session, tick_count=0):
         return
 
     def _flag(target):
+        if target in _overrides and target not in _manual_blocks:
+            return False  # the firewall refused to open it for the more time
         return ("shared" in _blocked_shared if target == "shared"
                 else target in _blocked_personal)
 
@@ -7702,6 +7913,8 @@ async def _reap_stale_rules(session):
         if screen_key in _blocked_screens:
             continue
         for mac_upper in _screen_enforce_macs(screen_key, screen):
+            if _service_rules_held(mac_upper):
+                continue  # homework time at this hour
             policies = await _bridge_get(session, f"/policies?mac={quote(mac_upper)}")
             if policies is None:
                 continue
@@ -7794,6 +8007,7 @@ async def _screen_time_loop(app):
                 # the _manual_blocks mirror on this same tick ───
                 await _reap_expired_holds(session)
                 await _enforce_curfews(session)
+                await _give_back_service_rules(session)
                 # Rising-edge: pause unreviewed unknowns present at curfew
                 # start (join-time rule alone missed pre-parked devices).
                 await _curfew_start_guest_sweep(session)
@@ -7834,15 +8048,8 @@ async def _screen_time_loop(app):
                         log.error(f"Budget check (shadow): {e}", exc_info=True)
 
                 # ─── Homework mode expiry check ───
-                for member in list(_homework_mode):
-                    hw = _homework_mode[member]
-                    if datetime.now() >= hw.get("until", datetime.now()):
-                        for mac in hw.get("macs", []):
-                            await _unblock_services(session, mac, hw.get("services", []), f"homework expired: {member}")
-                        del _homework_mode[member]
-                        _log_enforcement(member, "homework_stop", "homework timer expired", [])
-                        await _sonos_warning(session, f"Mode devoirs terminé pour {member.capitalize()}.")
-                        log.info(f"HOMEWORK EXPIRED: {member}")
+                await _end_homework_time(session)
+                await _give_back_service_rules(session)
 
                 # ─── Weekly digest (Sunday 6 PM) ───
                 now = datetime.now()
@@ -7950,6 +8157,7 @@ async def handle_screen_status(request):
             # fact curfewed. Default (no opt-in) is still False, byte-identical
             # to the old behaviour for existing installs.
             "personal_blocked": member in _blocked_personal,
+            "limits_closed": _limits_that_close(member),
             "override_until": _overrides.get(member, "").isoformat() if member in _overrides else None,
             "wind_down_minutes": _winddown_minutes(info),
             "wind_down_mbit": _winddown_mbit(info),
@@ -8118,6 +8326,24 @@ def _consoles_in_a_grant(child, keys, now, until, minutes=None):
     return keys, minutes
 
 
+async def _open_for_more_time(session, target, reason):
+    """Open the shared devices or a screen. More time also ends a parent's block and a
+    pause. Returns the devices that refused: the flag stays then, and the rounds ask again."""
+    macs = _target_hold_macs(target)
+    by_services = (_cfg("screens").get(target) or {}).get("mode") == "services"
+    outcomes = await _apply_unblock_macs(session, macs, reason, drop_services=by_services)
+    await _give_back_service_rules(session, macs)
+    refused = _refused(target, outcomes)
+    _hold_release(target, "manual")
+    _hold_release(target, "pause")
+    if not refused:
+        _clear_blocked_flag(target)
+        # Its row would show the open device as blocked after a restart.
+        _hold_release(target, "curfew")
+    _log_enforcement(target, "unblock", reason, macs)
+    return refused
+
+
 async def handle_screen_override(request):
     """POST /screen/override — minutes, or until a clock time.
 
@@ -8127,7 +8353,9 @@ async def handle_screen_override(request):
 
     A console target, and a child target, also moves that console's own
     one-day timer. The response ``consoles`` list says what moved. A failed
-    console grant does not undo the network override.
+    console grant does not undo the network override. The more time counts at
+    once: a device that the firewall did not open yet is in ``failures``, and
+    the engine asks for it again in each round.
     """
     try:
         data = await request.json()
@@ -8200,31 +8428,17 @@ async def handle_screen_override(request):
         )
 
     # Unblock if currently blocked. A child grant also opens that child's consoles.
+    # The child's own devices open in the next round.
+    failures, reason = [], f"override +{minutes}min"
     async with _shared_session() as session:
-        if target == "shared" and "shared" in _blocked_shared:
-            macs = [d["mac"].upper() for d in _cfg("shared_devices").values()]
-            for mac in macs:
-                await _unblock_mac(session, mac, f"override +{minutes}min")
-            del _blocked_shared["shared"]
-            _hold_release("shared", "manual")  # override cancels a manual hold
-            _hold_release("shared", "pause")   # ...and a group pause
-            _hold_release("shared", "curfew")  # box is open — no hold may remain;
-            # also clears the persisted blocked_state row, or a restart
-            # mid-override re-flags the device (unblocked in fact, 'blocked'
-            # in status) — mirrors the screen branch below.
-            _log_enforcement("shared", "unblock", f"override +{minutes}min", macs)
-
         for open_target in [target, *mirrored]:
-            if open_target not in _blocked_screens:
-                continue
-            macs = _screen_enforce_macs(open_target, _cfg("screens").get(open_target, {}))
-            for mac in macs:
-                await _unblock_mac(session, mac, f"override +{minutes}min")
-            del _blocked_screens[open_target]
-            _hold_release(open_target, "manual")  # override cancels a manual hold
-            _hold_release(open_target, "pause")   # ...and a group pause
-            _hold_release(open_target, "curfew")  # box is open — no hold may remain
-            _log_enforcement(open_target, "unblock", f"override +{minutes}min", macs)
+            if open_target in (_blocked_shared if open_target == "shared" else _blocked_screens):
+                failures += await _open_for_more_time(session, open_target, reason)
+            elif open_target not in _cfg("family"):
+                # The wind-down waits until the more time is over.
+                for mac in filter(_has_a_closure, _target_hold_macs(open_target)):
+                    ok = await _reopen_services(session, mac, reason)
+                    failures += _refused(open_target, [{"mac": mac, "ok": ok, "error": "unblock_failed"}])
 
         await console_grant.apply_release(
             mirrored if consoles_of_a_child else [target], _cfg("screens"), _cfg("family"),
@@ -8249,6 +8463,8 @@ async def handle_screen_override(request):
         "override_until": override_until.isoformat(),
         "minutes": minutes,
     }
+    if failures:
+        payload["failures"] = failures
     if consoles:
         payload["consoles"] = consoles
     if apple_pushes:
@@ -8352,10 +8568,10 @@ async def handle_screen_block(request):
             services = screen.get("blocked_services", [])
             outcomes = []
             for mac in macs:
-                result = await _block_services(session, mac, services,
-                                               "manual", expire_at=rule_expire)
-                outcomes.append({"mac": mac, "ok": result is not None,
-                                 "error": None if result is not None else "block_failed"})
+                landed = _services_landed(await _block_services(
+                    session, mac, services, "manual", expire_at=rule_expire))
+                outcomes.append({"mac": mac, "ok": landed,
+                                 "error": None if landed else "block_failed"})
         else:
             outcomes = await _apply_block_macs(session, macs, "manual")
 
@@ -8395,7 +8611,8 @@ def _apply_unblock_override(target):
     """After a successful Unblock, decide whether (and how long) to suppress
     force-flow re-enforcement.
 
-    - Curfew **active**: plant a short anti-flap grace only.
+    - Curfew **active**: plant a short anti-flap grace only. More time that runs
+      longer than that stays.
     - Curfew **inactive**: plant nothing — the next curfew must still fire.
       (Does not clear a parent-granted override already on the target.)
 
@@ -8411,6 +8628,7 @@ def _apply_unblock_override(target):
     if grace < 1:
         grace = 1
     override_until = datetime.now() + timedelta(minutes=grace)
+    override_until = max(override_until, _overrides.get(target, override_until))
     _overrides[target] = override_until
     _persist_override(target, override_until)
     log.info(
@@ -8447,6 +8665,9 @@ async def handle_screen_unblock(request):
             macs = _screen_enforce_macs(target, _cfg("screens")[target])
         elif target in family and family[target].get("role") == "child":
             macs = _personal_enforce_macs(family[target], member=target)
+            # A spent limit closes services on all of the child's devices.
+            macs += [mac for mac in _activity_member_macs(target)
+                     if mac not in macs and _has_a_closure(mac)]
             if not macs:
                 return web.json_response(
                     {"error": f"{target} has no enforceable personal devices "
@@ -8454,7 +8675,9 @@ async def handle_screen_unblock(request):
         else:
             return web.json_response({"error": f"Unknown target: {target}"}, status=400)
 
+        _a_parent_opens(macs)
         outcomes = await _apply_unblock_macs(session, macs, "manual")
+        await _give_back_service_rules(session, macs)
 
         all_ok = all(o["ok"] for o in outcomes)
         # Override only blocks force-flow's own re-enforcement; it can't unstick
@@ -8593,18 +8816,17 @@ async def handle_screen_pause(request):
                 services = screen.get("blocked_services", [])
                 outcomes = []
                 for mac in macs:
-                    result = await _block_services(session, mac, services,
-                                                   "pause", expire_at=rule_expire)
-                    outcomes.append({"mac": mac, "ok": result is not None,
-                                     "error": None if result is not None else "block_failed"})
+                    landed = _services_landed(await _block_services(
+                        session, mac, services, "pause", expire_at=rule_expire))
+                    outcomes.append({"mac": mac, "ok": landed,
+                                     "error": None if landed else "block_failed"})
             else:
                 outcomes = await _apply_block_macs(session, macs, "pause")
             bad = [o for o in outcomes if not o["ok"]]
             if bad:
                 # A hold may never claim more than the box delivered — no
                 # hold, no flags for this target; the caller sees the drift.
-                failures.extend({"target": target, "mac": o["mac"],
-                                 "error": o["error"]} for o in bad)
+                failures.extend(_refused(target, bad))
                 log.warning(f"PAUSE {target}: {len(bad)}/{len(macs)} MAC(s) "
                             f"failed — no hold recorded")
                 continue
@@ -8688,6 +8910,7 @@ async def handle_screen_resume(request):
                 log.info(f"RESUME {target}: pause released; manual hold keeps blocked")
                 continue
             outcomes = await _apply_unblock_macs(session, macs, "resume")
+            await _give_back_service_rules(session, macs)
             if all(o["ok"] for o in outcomes):
                 _clear_blocked_flag(target)
                 resumed.append(target)
@@ -8695,9 +8918,7 @@ async def handle_screen_resume(request):
                 log.info(f"RESUME: {target} — {len(macs)} MAC(s) released")
             else:
                 stuck = [o["mac"] for o in outcomes if not o["ok"]]
-                failures.extend({"target": target, "mac": o["mac"],
-                                 "error": o["error"]}
-                                for o in outcomes if not o["ok"])
+                failures.extend(_refused(target, outcomes))
                 log.warning(f"RESUME {target}: {len(stuck)}/{len(macs)} MAC(s) "
                             f"still paused {stuck} — flag kept; the wake path "
                             f"retries next tick")
@@ -8958,10 +9179,16 @@ async def handle_screen_schedule(request):
     for member, info in _cfg("family").items():
         if child and member != child:
             continue
-        if info.get("role") != "child":
+        if not isinstance(info, dict) or info.get("role") != "child":
             continue
-        curfew, wake, stype = _get_effective_schedule(info)
-        schedule = info.get("schedule") or {}
+        try:
+            curfew, wake, stype = _get_effective_schedule(info)
+        except (TypeError, ValueError, AttributeError) as e:
+            log.error(f"hours of {member}: {e}")  # the other children still have theirs
+            curfew = wake = stype = None
+        schedule = info.get("schedule")
+        if not isinstance(schedule, dict):
+            schedule = {}
         weekday_raw = schedule.get("weekday")
         if not isinstance(weekday_raw, dict):
             # The entry's own hours count only while it has no layer at all.
@@ -8983,8 +9210,24 @@ async def handle_screen_schedule(request):
 
 # ── Feature 4: Homework Mode ─────────────────────────────────
 
+async def _end_homework_time(session):
+    """End the homework time that is over. The time of another child goes on."""
+    for member, hw in list(_homework_mode.items()):
+        if datetime.now() < hw["until"] or _homework_mode.get(member) is not hw:
+            continue
+        del _homework_mode[member]  # first: nothing may put its rules back
+        for mac in hw["macs"]:
+            await _reopen_services(session, mac, f"homework expired: {member}")
+        _log_enforcement(member, "homework_stop", "homework timer expired", [])
+        await _sonos_warning(session, f"Mode devoirs terminé pour {member.capitalize()}.")
+        log.info(f"HOMEWORK EXPIRED: {member}")
+
+
 async def handle_homework(request):
-    """POST /screen/homework — {"target":"jordan","action":"start"|"stop","minutes":120}"""
+    """POST /screen/homework — {"target":"jordan","action":"start"|"stop","minutes":120}
+
+    It counts at once: a device that did not obey yet is in `failures`, and the engine
+    asks it again."""
     try:
         data = await request.json()
     except Exception:
@@ -9016,38 +9259,50 @@ async def handle_homework(request):
     for cat in blocked_cats:
         services.extend(categories_cfg.get(cat, []))
 
-    # Get target MACs (shared devices + screens the child uses)
-    target_macs = [d["mac"].upper() for d in _cfg("shared_devices").values()]
+    # The shared devices, and every screen that a pause closes completely.
+    owner = {d["mac"].upper(): "shared" for d in _cfg("shared_devices").values()}
     for sk, sv in _cfg("screens").items():
-        if sv.get("mode") != "services":  # Only service-mode screens
-            target_macs.extend(_screen_enforce_macs(sk, sv))
+        if sv.get("mode") != "services":
+            for mac in _screen_enforce_macs(sk, sv):
+                owner.setdefault(mac, sk)
+    target_macs = list(owner)
+
+    def reply(status, outcomes, **more):
+        body = {"status": status, "target": target, **more}
+        refused = [row for o in outcomes for row in _refused(owner.get(o["mac"], o["mac"]), [o])]
+        if refused:
+            body["failures"] = refused
+        return web.json_response(body)
 
     async with _shared_session() as session:
         if action == "start":
-            until = datetime.now() + timedelta(minutes=minutes)
-            _homework_mode[target] = {"until": until, "services": services, "macs": target_macs}
-
-            if services and target_macs:
-                # Bound homework blocks to the member's next wake so they
-                # auto-release if the enforcer dies mid-session.
-                expire_at = _next_wake_unix(_cfg("family")[target], dt=datetime.now())
-                for mac in target_macs:
-                    await _block_services(session, mac, services, f"homework mode: {target}", expire_at=expire_at)
+            now = datetime.now()
+            until = now + timedelta(minutes=minutes)
+            # The rules end on the firewall with the child's next wake, also when the engine stops.
+            hw = _homework_mode[target] = {
+                "until": until, "services": services, "macs": target_macs,
+                "expire_at": max(until.timestamp(), _next_wake_unix(_cfg("family")[target], dt=now))}
+            outcomes = [{"mac": mac, "error": "block_failed", "ok": await _put_service_rules(
+                session, mac, f"homework mode: {target}", only=services)} for mac in target_macs]
             _log_enforcement(target, "homework_start", f"blocked {','.join(blocked_cats)} for {minutes}min", target_macs)
-            await _sonos_warning(session, f"Mode devoirs activé pour {target.capitalize()}. Jeux et réseaux sociaux bloqués.")
-            await _notify_parents(session, f"Homework mode: {target.capitalize()}", f"Gaming/social blocked for {minutes} min.", "info")
+            if _homework_mode.get(target) is hw:  # else a parent ended it meanwhile
+                await _sonos_warning(session, f"Mode devoirs activé pour {target.capitalize()}. Jeux et réseaux sociaux bloqués.")
+                detail = f"Gaming/social blocked for {minutes} min."
+                late = sum(not o["ok"] for o in outcomes)
+                if late:
+                    detail += f" {late} of {len(outcomes)} devices did not obey yet."
+                await _notify_parents(session, f"Homework mode: {target.capitalize()}", detail, "info")
 
-            return web.json_response({"status": "started", "target": target, "until": until.isoformat(), "blocked_categories": blocked_cats})
+            return reply("started", outcomes, until=until.isoformat(), blocked_categories=blocked_cats)
 
         elif action == "stop":
             hw = _homework_mode.pop(target, None)
-            if hw:
-                for mac in hw.get("macs", target_macs):
-                    await _unblock_services(session, mac, hw.get("services", services), f"homework done: {target}")
+            outcomes = [{"mac": mac, "error": "unblock_failed", "ok": await _reopen_services(
+                session, mac, f"homework done: {target}")} for mac in (hw["macs"] if hw else [])]
             _log_enforcement(target, "homework_stop", "homework mode ended", target_macs)
             await _sonos_warning(session, f"Mode devoirs terminé pour {target.capitalize()}.")
 
-            return web.json_response({"status": "stopped", "target": target})
+            return reply("stopped", outcomes)
 
     return web.json_response({"error": "action must be start or stop"}, status=400)
 
@@ -9224,47 +9479,53 @@ async def handle_credit_redeem(request):
     # redeemed minutes (per-day bonus) so the next evaluation tick doesn't
     # immediately re-block the still-over-cap kid, AND (b) clear the once-per-day
     # guard + unblock the kid's personal MACs for the group's services.
+    # A spent budget gets the minutes too: from now on the child has them.
     requested_group = str(data.get("category") or data.get("group") or "").strip()
-    today_key = datetime.now().strftime("%Y-%m-%d")
-    stopped_today = _activity_hard_stopped.get(today_key, set())
-    groups_to_clear = sorted({
-        g for (m, g) in stopped_today
-        if m == target and (not requested_group or g == requested_group)
-    })
+    today_key, day_end = datetime.now().strftime("%Y-%m-%d"), _budget_day_end(datetime.now())
+    limits_stopped = _activity_hard_stopped.get(today_key, set())
+    budget_stopped = _budget_stopped.get(day_end, set())
+
+    def closed_now(kind, stopped):
+        """The groups that this closes. One that a parent opened needs no credits."""
+        return sorted(g for (m, g) in stopped if m == target and requested_group in ("", g)
+                      and _service_closures.get((kind, m, g), {"macs": True})["macs"])
+
+    groups_to_clear, budget_groups = closed_now("day", limits_stopped), closed_now("budget", budget_stopped)
     member_macs = _activity_member_macs(target)
+    failures = []
 
     # Unblock shared devices if currently blocked
     async with _shared_session() as session:
         if "shared" in _blocked_shared:
-            shared_macs = [d["mac"].upper() for d in _cfg("shared_devices").values()]
-            for mac in shared_macs:
-                await _unblock_mac(session, mac, f"credit redeem +{minutes}min")
-            _blocked_shared.pop("shared", None)
-            _hold_release("shared", "manual")  # redeem cancels a manual hold
-            _hold_release("shared", "pause")   # ...and a group pause
-            _hold_release("shared", "curfew")  # box is open — no hold may remain;
-            # also clears the persisted blocked_state row so a restart doesn't
-            # re-flag the device (same fix as handle_screen_override).
+            failures = await _open_for_more_time(session, "shared", f"credit redeem +{minutes}min")
 
         for group in groups_to_clear:
             bonus_today = _activity_bonus_minutes.setdefault(today_key, {})
             bonus_today[(target, group)] = bonus_today.get((target, group), 0) + minutes
-            _activity_hard_stopped.get(today_key, set()).discard((target, group))
-            services = _activity_services_in_group(group)
+            limits_stopped.discard((target, group))
+            _service_closures.pop(("day", target, group), None)
+        if budget_groups:
+            budget = _member_budget_payload(target, _cfg("family").get(target)) or {}
+            over = max(0, budget.get("used_minutes", 0) - budget.get("daily_minutes", 0))
+            bonus = _budget_bonus_minutes.setdefault(day_end, {})
+            bonus[target] = bonus.get(target, 0) + over + minutes
+            for group in budget_groups:
+                budget_stopped.discard((target, group))
+                _service_closures.pop(("budget", target, group), None)
+        if groups_to_clear or budget_groups:
             for mac in member_macs:
-                await _unblock_services(
-                    session, mac, services,
-                    reason=f"credit redeem +{minutes}min ({group})")
-            log.info(
-                "CREDIT REDEEM lifted activity hard-stop: %s %s (+%dmin bonus) "
-                "— unblocked services=%s on macs=%s",
-                target, group, minutes, services, member_macs)
+                await _reopen_services(session, mac, f"credit redeem +{minutes}min")
+            log.info("CREDIT REDEEM: %s +%dmin, opened limits=%s budget=%s on macs=%s",
+                     target, minutes, groups_to_clear, budget_groups, member_macs)
 
         await _sonos_warning(session, f"{target.capitalize()} utilise {minutes} minutes de crédit. Appareils débloqués.")
         await _notify_parents(session, f"Credit redeemed: {target.capitalize()}",
                               f"{minutes} min redeemed. Override until {override_until.strftime('%H:%M')}. Balance: {_credit_balances.get(target, 0)} min.", "info")
 
-    return web.json_response({"status": "redeemed", "target": target, "minutes": minutes, "override_until": override_until.isoformat(), "balance": _credit_balances.get(target, 0)})
+    payload = {"status": "redeemed", "target": target, "minutes": minutes, "override_until": override_until.isoformat(), "balance": _credit_balances.get(target, 0)}
+    if failures:
+        payload["failures"] = failures
+    return web.json_response(payload)
 
 
 # ── Feature 3: Weekly Digest ─────────────────────────────────
@@ -12906,7 +13167,7 @@ async def handle_screen_slowlane(request):
         return err
 
     expires_dt = datetime.now() + timedelta(minutes=minutes)
-    failures = []
+    outcomes = []
     async with _shared_session() as session:
         if not await _bridge_qos_ready(session):
             return web.json_response(
@@ -12916,10 +13177,10 @@ async def handle_screen_slowlane(request):
         for mac in macs:
             r = await _bridge_post(session, f"/host/{mac}/throttle",
                                    {"mbit": mbit, "expire": expire_ts})
-            if not r or not r.get("success"):
-                failures.append({"mac": mac,
-                                 "error": (r or {}).get("error") or "no response"})
+            outcomes.append({"mac": mac, "ok": bool(r and r.get("success")),
+                             "error": (r or {}).get("error") or "no response"})
 
+    failures = _refused(target, outcomes)
     if failures:
         log.warning(f"SLOWLANE {target}: {len(failures)}/{len(macs)} MAC(s) "
                     f"failed — no status entry recorded")
@@ -12950,13 +13211,13 @@ async def handle_screen_slowlane_clear(request):
     if err:
         return err
 
-    failures = []
+    outcomes = []
     async with _shared_session() as session:
         for mac in macs:
             r = await _bridge_post(session, f"/host/{mac}/unthrottle", {})
-            if not r or not r.get("success"):
-                failures.append({"mac": mac,
-                                 "error": (r or {}).get("error") or "no response"})
+            outcomes.append({"mac": mac, "ok": bool(r and r.get("success")),
+                             "error": (r or {}).get("error") or "no response"})
+    failures = _refused(target, outcomes)
     if failures:
         log.warning(f"SLOWLANE CLEAR {target}: {len(failures)}/{len(macs)} "
                     f"MAC(s) still throttled — entry kept (box TTL is "
