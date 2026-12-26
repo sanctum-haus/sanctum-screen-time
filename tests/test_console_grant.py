@@ -580,6 +580,34 @@ async def test_more_time_for_a_child_opens_no_console_that_a_parent_closed(conso
     assert "ps5" in st._blocked_screens and "ps5" in st._manual_blocks and "ps5" not in st._overrides
 
 
+async def test_the_bedtime_of_another_child_does_not_keep_a_console_closed(consoles_at):
+    """A pause for 1 child stops the consoles for everybody. That is no block of the console itself."""
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one", "nintendo_switch_1"])
+    for key in list(st._blocked_screens):
+        st._hold_set(key, "pause", "", "parent")
+    st._hold_set("xbox_one", "manual", "a parent", "parent")
+    assert {call[0] for call in await more(until="22:05")} == {"playstation", "playstation hours", "nintendo"}
+    assert set(st._blocked_screens) == set(st._manual_blocks) == {"xbox_one"}
+
+
+async def test_a_console_whose_hold_cannot_be_read_stays_closed(consoles_at, monkeypatch):
+    more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5"])
+    st._manual_blocks["ps5"] = "2026-07-17T07:00:00"   # the pin that is left when the database refused the row
+    assert {call[0] for call in await more(until="22:05")} == {"xbox", "nintendo"}
+    monkeypatch.setattr(st, "DB_PATH", st.DB_PATH.parent)
+    assert {call[0] for call in await more(until="22:20")} == {"xbox", "nintendo"}
+
+
+async def test_a_console_that_missed_the_first_grant_gets_the_second_one(consoles_at):
+    """The PS5 was closed at the first tap, and a parent opened it again before the curfew of 21:30."""
+    more, st = consoles_at(datetime(2026, 7, 16, 20, 30), closed=["ps5", "xbox_one", "nintendo_switch_1"])
+    st._config["screens"]["ps5"]["curfew"] = "21:30"
+    assert await more(until="21:45") == []
+    del st._blocked_screens["ps5"]
+    assert await more(until="22:15") == [("playstation", 45), ("playstation hours", "22:15")]
+    assert st._overrides["ps5"] == datetime(2026, 7, 16, 22, 15)
+
+
 async def test_more_time_in_the_curfew_opens_every_console(consoles_at):
     more, st = consoles_at(datetime(2026, 7, 16, 21, 50), closed=["ps5", "xbox_one"])
     first = await more(until="22:05")

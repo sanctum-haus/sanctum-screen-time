@@ -97,6 +97,16 @@ describe('what the recorded evening does not show', () => {
     });
   });
 
+  it('more time that goes past a pause leaves no curfew to name', () => {
+    const state = makeDemoState();
+    const sam = () => (answer(state, 'GET', '/screen/status').body as { children: unknown[] }).children[1];
+    post('/screen/pause', { who: ['Sam'], duration_minutes: 45 }, state); // until 21:30, the curfew begins at 21:00
+    post('/screen/override', { target: 'Sam', minutes: 30 }, state);
+    expect(sam()).toMatchObject({ hold_kind: 'pause', then_curfew_until: '2026-07-18T07:00:00' });
+    post('/screen/override', { target: 'Sam', minutes: 60 }, state);
+    expect(sam()).toMatchObject({ hold_kind: 'pause', then_curfew_until: null });
+  });
+
   it('a curfew at noon is one of that day', () => {
     expect(post('/screen/schedule/Sam', { layer: 'friday', curfew: '12:00', wake: '10:00' }).http).toBe(200);
   });

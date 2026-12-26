@@ -202,6 +202,21 @@ async def test_a_hold_names_the_curfew_that_follows(clock, minutes, opens):
     assert [row["then_curfew_until"] for row in rows] == [opens] * len(rows)
 
 
+@pytest.mark.parametrize("more_time, opens", [("21:44", "2026-07-17T07:00:00"), ("21:45", "2026-07-17T07:00:00"), ("22:00", None)])
+async def test_more_time_that_goes_past_a_hold_leaves_no_curfew_to_name(clock, more_time, opens):
+    """A pause until 21:45, in a curfew from 20:30 on. With more time until 22:00 the devices open when the pause ends."""
+    st = clock(datetime(2026, 7, 16, 21, 0))
+    st._config["family"]["jordan"]["schedule"] = WEEK
+    st._config["screens"]["test_tv"]["schedule"] = WEEK
+    for target in ("jordan", "test_tv", "shared"):
+        st._hold_set(target, "pause", "", "parent", 45)
+        st._overrides[target] = datetime.fromisoformat(f"2026-07-16T{more_time}")
+    status = await _status(st)
+    rows = [next(c for c in status["children"] if c["name"] == "jordan"),
+            next(s for s in status["screens"] if s["key"] == "test_tv"), *status["shared_devices"]]
+    assert [row["then_curfew_until"] for row in rows] == [opens] * 3
+
+
 async def test_each_hold_names_the_curfew_of_its_own_hours(clock):
     """A pause that ends on Saturday at 7:15. The family computer waits for the child who sleeps longest."""
     st = clock(datetime(2026, 7, 18, 6, 15))

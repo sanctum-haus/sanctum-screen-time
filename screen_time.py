@@ -2369,6 +2369,22 @@ def _hold_release(target, kind):
     return removed
 
 
+def _blocked_by_a_parent(target, now):
+    """A parent blocked this target itself. A pause is no such block: a pause
+    for 1 child stops the shared screens and the consoles for everybody. A pin
+    whose row cannot be read counts as a block."""
+    if target not in _manual_blocks:
+        return False
+    try:
+        db = sqlite3.connect(str(DB_PATH))
+        kinds = {h.kind for h in holds.active_holds(db, now, target=target)}
+        db.close()
+    except Exception as e:
+        log.error(f"the holds on {target}: {e}")
+        return True
+    return "manual" in kinds or "pause" not in kinds
+
+
 def _target_hold_macs(target):
     """MACs a hold on this target enforces. Member targets resolve to the
     child's macpause-opted personal devices — the same set §1c curfews."""
@@ -2456,7 +2472,8 @@ def _hold_status_fields(holds_by_target, target, infos):
     present: no invisible state, ever.
 
     `then_curfew_until`: the hold ends while the hours of `infos` keep the
-    target closed, and they open it at this moment. Else None."""
+    target closed, and they open it at this moment. Else None, also when more
+    time runs past the end of the hold."""
     fields = {"hold_kind": None, "held_by": None, "held_since": None,
               "hold_expires_at": None, "hold_reason": None, "then_curfew_until": None}
     hs = holds_by_target.get(target) or []
@@ -2467,7 +2484,7 @@ def _hold_status_fields(holds_by_target, target, infos):
                   hold_expires_at=top.expires_at, hold_reason=top.reason)
     try:
         end = datetime.fromisoformat(top.expires_at) if top.expires_at else None
-        if end and _hours_close(infos, end):
+        if end and _overrides.get(target, end) <= end and _hours_close(infos, end):
             opens = _next_change(infos, end)
             fields["then_curfew_until"] = opens.isoformat() if opens else None
     except (TypeError, ValueError, AttributeError) as e:
@@ -8069,7 +8086,7 @@ def _consoles_in_a_grant(child, keys, now, until, minutes=None):
     this grant adds to the timers of their makers.
 
     `minutes` is None when the parent named an end. In a curfew every console
-    opens, except one that a parent closed. Before the curfew the extra time
+    opens, except one that a parent blocked. Before the curfew the extra time
     begins at the curfew, so a console that is closed now, or closes by its own
     hours before then, stays as it is. A second grant adds only what the first
     one did not give.
@@ -8077,19 +8094,17 @@ def _consoles_in_a_grant(child, keys, now, until, minutes=None):
     family, screens = _cfg("family"), _cfg("screens")
     # A console with more time than this child got before keeps it: that is a grant of its own.
     longest = max(until, _overrides.get(child, until))
-    keys = [key for key in keys if key not in _manual_blocks and _overrides.get(key, until) <= longest]
+    keys = [key for key in keys if _overrides.get(key, until) <= longest and not _blocked_by_a_parent(key, now)]
     try:
-        closed, begins, starts = _hours_close([family[child]], now), now, now
-        if minutes is None:
-            if not closed:
-                begins = _next_change([family[child]], now, before=until) or now
-            starts = max(begins, _overrides.get(child, now))
+        closed, begins = _hours_close([family[child]], now), now
+        if minutes is None and not closed:
+            begins = _next_change([family[child]], now, before=until) or now
 
         def open_until_then(key):
-            if starts <= now or _overrides.get(key, now) >= starts:
+            if begins <= now or _overrides.get(key, now) >= begins:
                 return True
             return not (_hours_close([screens[key]], now)
-                        or _next_change([screens[key]], now, before=starts))
+                        or _next_change([screens[key]], now, before=begins))
 
         if not closed:
             keys = [key for key in keys if key not in _blocked_screens and open_until_then(key)]

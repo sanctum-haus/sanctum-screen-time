@@ -194,8 +194,12 @@ function curfewRuns(schedule: Schedule, at: Date): boolean {
   return curfew > wake ? time >= curfew || time < wake : time >= curfew && time < wake;
 }
 
-/** A hold that ends in a curfew: the moment when the devices open. The shared ones wait for the last child. */
+/**
+ * A hold that ends in a curfew: the moment when the devices open. The shared ones wait for the last child.
+ * Null when more time runs past the end of the hold.
+ */
 function thenCurfewUntil(state: DemoState, target: string, end: string): string | null {
+  if (new Date(state.overrides[target] ?? end) > new Date(end)) return null;
   const closing = (target === 'shared' ? CHILDREN : [target]).map((name) => state.schedules[name] ?? {});
   const at = new Date(end);
   at.setSeconds(0, 0);
