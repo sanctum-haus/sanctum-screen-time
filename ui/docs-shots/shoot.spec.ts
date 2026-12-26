@@ -10,8 +10,8 @@
  *
  * Determinism levers per capture:
  *  - fresh context: pinned viewport, locale, timezone, reduced motion;
- *  - page.clock.setFixedTime(DEMO_NOW): client clock matches the demo
- *    server's pinned clock (Settings' «vérifié à …» line is real time);
+ *  - page.clock.setFixedTime(CLOCK): the browser's clock matches the demo
+ *    server's (Settings' «vérifié à …» line is real time);
  *  - system fonts awaited, screenshot with animations disabled + no caret;
  *  - instant (non-smooth) scrollIntoView, overlay scrollbars hidden at
  *    the browser level (see playwright.config.ts).
@@ -22,9 +22,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { CLOCK } from '../demo/engine';
 import {
   APP_LOCALE,
-  DEMO_NOW,
   LOCALE_STORAGE_KEY,
   PREVIEW_PORT,
   SHOTS,
@@ -79,8 +79,8 @@ async function driveAndCapture(
       [LOCALE_STORAGE_KEY, APP_LOCALE[locale]] as const,
     );
     const page = await context.newPage();
-    // Client clock = demo server clock (DEMO_NOW is local time).
-    await page.clock.setFixedTime(new Date(`${DEMO_NOW}:00`));
+    // Client clock = demo server clock (local time, without an offset).
+    await page.clock.setFixedTime(new Date(CLOCK));
     await page.goto(APP_URL);
 
     if (shot.tab !== 0) {

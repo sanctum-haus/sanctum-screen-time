@@ -1865,6 +1865,9 @@
             phone_on: child.phone_on_wifi, awake: child.considered_awake,
             curfew: child.curfew, wake: child.wake
           };
+        } else {
+          // No curfew comes: do not keep the last one on the screen
+          delete state.sessions[child.name];
         }
       });
 

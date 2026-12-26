@@ -336,6 +336,28 @@ async def test_full_flow_pairing_register_policy(patched_module, monkeypatch):
     assert abs((server_time - datetime.now()).total_seconds()) < 10
 
 
+async def test_policy_sends_clocks_only(patched_module):
+    """YAML 1.1 reads 21:30 without quotes as 1290. The agent knows only clocks."""
+    st = patched_module
+    info = st._config["family"]["jordan"]
+    info.pop("schedule", None)
+    info["curfew"], info["wake"] = 1290, 420
+    body = st._compute_agent_policy("jordan", now=datetime(2026, 7, 16, 15, 0))
+    assert (body["curfew_at"], body["wake_at"]) == ("21:30", "07:00")
+    assert 1290 not in body.values() and 420 not in body.values()
+
+
+async def test_the_agent_warns_of_no_curfew_that_never_closes(patched_module):
+    """A curfew without a wake closes nothing."""
+    st = patched_module
+    info = st._config["family"]["jordan"]
+    info.pop("schedule", None)
+    info.update(curfew="21:00", wake=None, wind_down_minutes=30)
+    assert st._compute_agent_policy("jordan", now=datetime(2026, 7, 16, 20, 45))["mode"] == "allow"
+    info["wake"] = "07:00"
+    assert st._compute_agent_policy("jordan", now=datetime(2026, 7, 16, 20, 45))["mode"] == "warn"
+
+
 async def test_policy_mode_lock_during_curfew(patched_module):
     st = patched_module
     _active_curfew(st)

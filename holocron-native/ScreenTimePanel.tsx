@@ -4,8 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 // ── Types ────────────────────────────────────────────────────
 interface ChildStatus {
   name: string
-  curfew: string
-  wake: string
+  curfew: string | null   // null: no curfew comes before noon of tomorrow
+  wake: string | null
   schedule_type: string
   curfew_active: boolean
   phone_on_wifi: boolean
@@ -17,7 +17,7 @@ interface ChildStatus {
 interface ScreenStatus {
   key: string
   name: string
-  curfew: string
+  curfew: string | null
   schedule_type: string
   blocked: boolean
   minutes_until_curfew: number
@@ -49,8 +49,8 @@ interface ScheduleData {
   is_holiday: boolean
   holiday_name: string | null
   schedules: Record<string, {
-    effective_curfew: string
-    effective_wake: string
+    effective_curfew: string | null
+    effective_wake: string | null
     schedule_type: string
     weekday: { curfew: string; wake: string }
     weekend: { curfew: string; wake: string }
@@ -127,11 +127,11 @@ function CurfewRing({ child }: { child: ChildStatus }) {
   const isActive = child.curfew_active
   const mins = child.minutes_until_curfew
   // Ring progress: 0 at curfew, 1 when far away. Max 360 min (6 hours) for full ring.
-  const pct = isActive ? 0 : Math.min(mins / 360, 1)
+  const pct = isActive ? 0 : child.curfew ? Math.min(mins / 360, 1) : 1
   const r = 54
   const circ = 2 * Math.PI * r
   const offset = circ * (1 - pct)
-  const color = isActive ? 'var(--ring-red, #ff3b30)' : mins < 30 ? '#ff9500' : mins < 60 ? '#ffcc00' : 'var(--primary)'
+  const color = isActive ? 'var(--ring-red, #ff3b30)' : !child.curfew ? 'var(--primary)' : mins < 30 ? '#ff9500' : mins < 60 ? '#ffcc00' : 'var(--primary)'
 
   return (
     <div style={{ position: 'relative', width: 140, height: 140 }}>
@@ -152,6 +152,8 @@ function CurfewRing({ child }: { child: ChildStatus }) {
             <div style={{ fontSize: '1.4rem', fontWeight: 100, color }}>DODO</div>
             <div style={{ fontSize: '0.55rem', letterSpacing: '0.2em', opacity: 0.4, marginTop: 4 }}>COUVRE-FEU ACTIF</div>
           </>
+        ) : !child.curfew ? (
+          <div style={{ fontSize: '0.55rem', letterSpacing: '0.2em', opacity: 0.4 }}>PAS DE COUVRE-FEU</div>
         ) : (
           <>
             <div style={{ fontSize: '1.6rem', fontWeight: 100, color, fontVariantNumeric: 'tabular-nums' }}>{formatCountdown(mins)}</div>
@@ -194,7 +196,7 @@ function ScreenRow({ screen }: { screen: ScreenStatus }) {
         {screen.blocked ? (
           <span style={{ color: '#ff3b30', fontWeight: 300 }}>BLOQUÉ</span>
         ) : (
-          <span style={{ opacity: 0.4 }}>{screen.curfew} · {formatCountdown(screen.minutes_until_curfew)}</span>
+          <span style={{ opacity: 0.4 }}>{screen.curfew ? `${screen.curfew} · ${formatCountdown(screen.minutes_until_curfew)}` : '—'}</span>
         )}
       </div>
     </div>

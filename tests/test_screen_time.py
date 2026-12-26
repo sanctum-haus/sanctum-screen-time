@@ -99,7 +99,7 @@ class TestScheduleResolution:
 
 
 class TestCurfewDetection:
-    """Test _is_curfew_active() and _minutes_until()."""
+    """Test _is_curfew_active()."""
 
     def test_active_after_curfew(self, patched_module):
         st = patched_module
@@ -130,20 +130,6 @@ class TestCurfewDetection:
         with patch("screen_time.datetime") as mock_dt:
             mock_dt.now.return_value = datetime(2026, 4, 13, 8, 0)
             assert st._is_curfew_active("21:30", "07:00") is False
-
-    def test_minutes_until_positive(self, patched_module):
-        st = patched_module
-        with patch("screen_time.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime(2026, 4, 13, 21, 0)
-            mins = st._minutes_until("21:30")
-            assert 29 <= mins <= 31
-
-    def test_minutes_until_negative_after_curfew(self, patched_module):
-        st = patched_module
-        with patch("screen_time.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime(2026, 4, 13, 22, 0)
-            mins = st._minutes_until("21:30")
-            assert mins < 0
 
 
 # ── Holiday Detection ─────────────────────────────────────────

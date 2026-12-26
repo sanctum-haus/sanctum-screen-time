@@ -1,35 +1,22 @@
 /*
- * Settings screen behavior tests.
- *
- * Same in-test engine pattern as Home/Device tests: demo/fixtures.ts
- * (typed against src/types.ts) serves the GET endpoints honestly.
+ * Settings screen behavior tests. ../testEngine.ts answers the requests.
  *
  * Gates:
- *  - audit rows become human sentences — THE exemplar:
- *    «Maman a mis en pause “Tous les enfants” — 1 h — hier 18 h 02»
- *  - pairing: loopback ⇒ staged («En attente d'activation», no QR);
- *    non-loopback + token ⇒ local QR of https://<host>/app/#token=…;
- *    #token adoption stores + scrubs the fragment
- *  - mirror status list per device: stale flag + Parents' Guide link
- *  - language toggle flips fr-CA ⇄ en and persists
- *  - connection status: liveness poll ok ⇒ green; injected 502 ⇒ red,
+ *  - connection status: liveness poll ok ⇒ green; a refusal ⇒ red,
  *    classified, NEVER «Connecté» (the honesty gate)
+ *  - pairing: loopback ⇒ no QR, a phone could not open it;
+ *    non-loopback + token ⇒ local QR of https://<host>/app/#token=…;
+ *    a refused token ⇒ no QR of it;
+ *    #token adoption stores + scrubs the fragment
+ *  - schedule mirrors: the state per child and per screen, the Parents'
+ *    Guide link, and «C'est copié»
+ *  - the log, two lines per request (audit.test.ts has the words)
+ *  - language toggle flips fr-CA ⇄ en and persists
  */
 
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  buildAudit,
-  buildCoverage,
-  buildStatus,
-  injected502,
-  makeDemoState,
-  type DemoState,
-  type Reply,
-} from '../../demo/fixtures';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { setToken, TOKEN_STORAGE_KEY } from '../api';
-import { auditSentence, formatDayTime, targetNames } from '../audit';
-import { setLocale } from '../i18n';
 import {
   adoptTokenFromHash,
   isLoopbackHost,
@@ -37,154 +24,18 @@ import {
   parseTokenFromHash,
   qrModules,
 } from '../pairing';
-import type { AuditEntry } from '../types';
-import {
-  MIRROR_GUIDE_URL,
-  mirrorLabel,
-  mirrorTone,
-  PairingCard,
-  Settings,
-} from './Settings';
+import { BROKEN, startTestEngine } from '../testEngine';
+import { POLL_MS } from '../truth';
+import { MIRROR_GUIDE_URL, mirrorLabel, mirrorTone, PairingCard, Settings } from './Settings';
 
-const NOW = new Date('2026-07-17T20:45:00');
+const engine = startTestEngine();
 
-let state: DemoState;
-let failStatus: Reply | null = null;
-const fetchMock = vi.fn<typeof fetch>();
-
-function json(reply: Reply): Response {
-  return new Response(JSON.stringify(reply.body), {
-    status: reply.http,
-    headers: { 'Content-Type': 'application/json' },
-  });
+async function renderSettings() {
+  render(<Settings />);
+  await screen.findByText('Connecté au serveur');
 }
 
-function installRoutes(): void {
-  fetchMock.mockImplementation(async (input) => {
-    const url = String(input);
-    const path = url.split('?')[0] ?? url;
-    if (path === '/screen/status') {
-      return json(failStatus ?? { http: 200, body: buildStatus(state, NOW) });
-    }
-    if (path === '/screen/coverage') {
-      return json({ http: 200, body: buildCoverage(state, NOW) });
-    }
-    if (path === '/screen/audit') {
-      return json({ http: 200, body: buildAudit(state, 7, NOW) });
-    }
-    return json({ http: 404, body: { error: `not found: ${url}` } });
-  });
-}
-
-beforeEach(() => {
-  setLocale('fr-CA');
-  state = makeDemoState(NOW);
-  failStatus = null;
-  vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockReset();
-  installRoutes();
-  window.localStorage.clear();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
-
-describe('auditSentence (pure)', () => {
-  const names = {
-    all: 'Tous les enfants',
-    salon_tv: 'Télé du salon',
-    Sam: 'Sam',
-  };
-
-  it('renders THE exemplar: «Maman a mis en pause “Tous les enfants” — 1 h — hier 18 h 02»', () => {
-    const entry: AuditEntry = {
-      ts: '2026-07-16T18:02:00',
-      actor: 'maman',
-      action: 'pause',
-      target: 'all',
-      minutes: 60,
-      detail: 'souper',
-    };
-    expect(auditSentence(entry, names, NOW)).toBe(
-      'Maman a mis en pause “Tous les enfants” — 1 h — hier 18 h 02',
-    );
-  });
-
-  it('engine actor reads «Le système», same-day reads «aujourd’hui», no duration segment', () => {
-    const entry: AuditEntry = {
-      ts: '2026-07-17T19:30:00',
-      actor: 'engine',
-      action: 'block',
-      target: 'salon_tv',
-      minutes: null,
-      detail: 'couvre-feu',
-    };
-    expect(auditSentence(entry, names, NOW)).toBe(
-      "Le système a bloqué “Télé du salon” — aujourd'hui 19 h 30",
-    );
-  });
-
-  it('older rows fall back to a short date via Intl', () => {
-    const entry: AuditEntry = {
-      ts: '2026-07-15T16:30:00',
-      actor: 'maman',
-      action: 'override',
-      target: 'Sam',
-      minutes: 30,
-      detail: null,
-    };
-    const sentence = auditSentence(entry, names, NOW);
-    expect(sentence.startsWith('Maman a donné du temps de plus à “Sam” — 30 min — ')).toBe(true);
-    expect(sentence).toContain('15 juill.');
-    expect(sentence).toContain('16 h 30');
-  });
-
-  it('unknown actions degrade honestly (raw action shown, never dropped)', () => {
-    const entry: AuditEntry = {
-      ts: '2026-07-17T19:00:00',
-      actor: 'papa',
-      action: 'mystery_action',
-      target: 'Sam',
-      minutes: null,
-      detail: null,
-    };
-    const sentence = auditSentence(entry, names, NOW);
-    expect(sentence).toContain('Papa');
-    expect(sentence).toContain('mystery_action');
-    expect(sentence).toContain('“Sam”');
-  });
-
-  it('flips to English with the locale', () => {
-    setLocale('en');
-    const entry: AuditEntry = {
-      ts: '2026-07-16T18:02:00',
-      actor: 'maman',
-      action: 'pause',
-      target: 'all',
-      minutes: 60,
-      detail: null,
-    };
-    const sentence = auditSentence(entry, { all: 'All the kids' }, NOW);
-    expect(sentence).toContain('Maman paused “All the kids” — 1 hr — yesterday');
-    expect(sentence).toContain('6:02');
-  });
-
-  it('targetNames maps all/shared/kids/screens from the status roster', () => {
-    const roster = targetNames(buildStatus(state, NOW));
-    expect(roster['all']).toBe('Tous les enfants');
-    expect(roster['console']).toBe('Console du sous-sol');
-    expect(roster['Alex']).toBe('Alex');
-    expect(roster['ordi_famille']).toBe('Ordi de la famille');
-  });
-
-  it('formatDayTime: today / yesterday / dated', () => {
-    expect(formatDayTime('2026-07-17T08:05:00', NOW)).toBe("aujourd'hui 8 h 05");
-    expect(formatDayTime('2026-07-16T23:59:00', NOW)).toBe('hier 23 h 59');
-    expect(formatDayTime('2026-07-12T21:30:00', NOW)).toContain('12 juill.');
-  });
-});
+const section = (name: string) => screen.getByTestId(`settings-${name}`);
 
 describe('pairing (pure)', () => {
   it('parseTokenFromHash extracts the token fragment', () => {
@@ -241,67 +92,78 @@ describe('pairing (pure)', () => {
 });
 
 describe('mirror helpers (pure)', () => {
-  it('label + tone follow the rung state and the stale flag', () => {
-    const base = {
-      target: '02:00:00:00:00:99',
-      name: 'X',
-      network: 'ok',
-      agent: 'missing',
-      agent_last_beat: null,
-    } as const;
-    expect(mirrorLabel({ ...base, mirror: 'ok', mirror_stale: false })).toBe('À jour');
-    expect(mirrorTone({ ...base, mirror: 'ok', mirror_stale: false })).toBe('ok');
-    expect(mirrorLabel({ ...base, mirror: 'stale', mirror_stale: true })).toBe(
-      "Périmé — l'horaire a changé",
-    );
-    expect(mirrorTone({ ...base, mirror: 'stale', mirror_stale: true })).toBe('warn');
-    // Belt: the explicit flag alone marks staleness too.
-    expect(mirrorTone({ ...base, mirror: 'ok', mirror_stale: true })).toBe('warn');
-    expect(mirrorLabel({ ...base, mirror: 'missing', mirror_stale: false })).toBe('Pas configuré');
-    expect(mirrorTone({ ...base, mirror: 'missing', mirror_stale: false })).toBe('unknown');
+  it('label + tone follow the state that the engine reports', () => {
+    const mirror = { platform: 'nintendo', configured_at: '2026-07-02T19:30:00', stale: false };
+    expect(mirrorLabel(mirror)).toBe('Nintendo · À jour');
+    expect(mirrorTone(mirror)).toBe('ok');
+    expect(mirrorLabel({ ...mirror, stale: true })).toBe("Nintendo · Périmé, l'horaire a changé");
+    expect(mirrorTone({ ...mirror, stale: true })).toBe('warn');
+    expect(mirrorLabel({ ...mirror, platform: 'new' })).toBe('new · À jour');
+    expect(mirrorLabel(undefined)).toBe('Pas configuré');
+    expect(mirrorTone(undefined)).toBe('unknown');
   });
 });
 
-describe('rendering from fixtures', () => {
-  it('connection green, pairing staged on loopback, mirrors listed, audit in sentences', async () => {
-    render(<Settings />);
-    await screen.findByText('Connecté au serveur');
-    expect(screen.getByTestId('settings-connection').dataset['tone']).toBe('ok');
+describe('rendering', () => {
+  it('connection green, no pairing code on localhost', async () => {
+    await renderSettings();
+    expect(section('connection').dataset['tone']).toBe('ok');
+    expect(section('pairing').textContent).toContain('Pas de code sur cette adresse');
+    expect(section('pairing').textContent).toContain(
+      "Ouvre l'application avec l'adresse que ton téléphone utilise, sur un appareil qui a déjà le jeton.",
+    );
+    expect(section('pairing').querySelector('svg')).toBeNull();
+  });
 
-    // Staged, not flipped: jsdom runs on localhost ⇒ waiting state, no QR.
-    const pairing = screen.getByTestId('settings-pairing');
-    expect(pairing.textContent).toContain('Accès téléphone');
-    expect(pairing.textContent).toContain("En attente d'activation");
-    expect(pairing.querySelector('svg')).toBeNull();
+  it('the log says what, for whom, when and by whom', async () => {
+    await renderSettings();
+    const rows = await within(section('audit')).findAllByRole('listitem');
+    const lines = rows.map((row) => [...row.children].map((line) => line.textContent));
+    expect(lines).toHaveLength(9);
+    expect(lines[0]).toEqual([
+      'Déblocage · Console du sous-sol',
+      "aujourd'hui 19 h 42 · inconnu (192.0.2.10) · refusé",
+    ]);
+    expect(lines[3]).toEqual(['Pause · Tous les enfants · 1 h', 'hier 18 h 02 · un parent']);
+  });
 
-    // Mirror status list per device — stale flag + Parents' Guide link.
-    const sam = await screen.findByTestId('mirror-02:00:00:00:00:02');
-    expect(sam.textContent).toContain('Tablette de Sam');
-    expect(sam.textContent).toContain("Périmé — l'horaire a changé");
-    expect(
-      within(sam).getByRole('link', { name: 'Guide de configuration' }).getAttribute('href'),
-    ).toBe(MIRROR_GUIDE_URL);
-    const alex = screen.getByTestId('mirror-02:00:00:00:00:01');
-    expect(alex.textContent).toContain('À jour');
-    expect(within(alex).queryByRole('link')).toBeNull();
-    const tv = screen.getByTestId('mirror-02:00:00:00:00:03');
-    expect(tv.textContent).toContain('Pas configuré');
-    expect(within(tv).getByRole('link', { name: 'Guide de configuration' })).toBeTruthy();
+  it('the log is read again when the app comes back to the front', async () => {
+    await renderSettings();
+    await screen.findByText('Pause · Tous les enfants · 1 h');
+    // The other parent, on another phone.
+    await fetch('/screen/block', { method: 'POST', body: '{"target": "Sam"}' });
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByText('Blocage · Sam')).toBeTruthy();
+  });
 
-    // Audit — engine rows as household sentences, roster names resolved.
-    await screen.findByText('Maman a mis en pause “Tous les enfants” — 1 h — hier 18 h 02');
-    expect(
-      screen.getByText("Papa a bloqué “Console du sous-sol” — aujourd'hui 19 h 30"),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("Le système a remis l'internet pour “Tous les enfants” — hier 19 h 02"),
-    ).toBeTruthy();
+  it('the log can hold 500 rows, so the 15 second poll leaves it out', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const answer = globalThis.fetch;
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+      asked.push(path);
+      return answer(path, init);
+    });
+    await renderSettings();
+    expect(asked.splice(0).sort()).toEqual(['/screen/audit?days=7', '/screen/status']);
+    await act(async () => void vi.advanceTimersByTime(POLL_MS));
+    expect(asked).toEqual(['/screen/status']);
+    vi.useRealTimers();
+  });
+
+  it('a log row that holds nonsense does not empty the app', async () => {
+    const summary = '{"curfew": "x", "wake": "y"}';
+    const [first] = engine.state.audit;
+    engine.state.audit = [
+      { ...first!, path: '/screen/schedule/Alex', target: 'Alex', summary, status: 401 },
+    ];
+    await renderSettings();
+    const row = await within(section('audit')).findByRole('listitem');
+    expect(row.textContent).toContain("Changement d'horaire · Alex · Couvre-feu x · réveil y");
   });
 
   it('language toggle flips fr-CA ⇄ en and persists the choice', async () => {
-    render(<Settings />);
-    await screen.findByText('Connecté au serveur');
-
+    await renderSettings();
     fireEvent.click(screen.getByRole('radio', { name: 'English' }));
     await screen.findByText('Connected to the server');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Settings');
@@ -310,8 +172,68 @@ describe('rendering from fixtures', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'Français' }));
     await screen.findByText('Connecté au serveur');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Réglages');
     expect(window.localStorage.getItem('sanctum.screen.locale')).toBe('fr-CA');
+  });
+});
+
+describe("schedule mirrors: «C'est copié»", () => {
+  const mirror = (target: string) => screen.getByTestId(`mirror-${target}`);
+  const copied = (target: string) =>
+    within(mirror(target)).getByRole<HTMLButtonElement>('button', { name: /^C'est copié/ });
+
+  it('lists each child and each screen with its state', async () => {
+    await renderSettings();
+    expect(mirror('Alex').textContent).toBe('AlexApple · À jour');
+    expect(mirror('Sam').textContent).toContain("Apple · Périmé, l'horaire a changé");
+    expect(mirror('salon_tv').textContent).toContain('Pas configuré');
+    expect(mirror('console').textContent).toBe('Console du sous-solNintendo · À jour');
+    expect(section('mirrors').querySelectorAll('li')).toHaveLength(4);
+    for (const target of ['Sam', 'salon_tv']) {
+      const link = within(mirror(target)).getByRole('link', { name: 'Guide de configuration' });
+      expect(link.getAttribute('href')).toBe(MIRROR_GUIDE_URL);
+    }
+  });
+
+  it('a known platform needs one tap, and the log shows it', async () => {
+    await renderSettings();
+    fireEvent.click(copied('Sam'));
+    await waitFor(() => expect(mirror('Sam').textContent).toBe('SamApple · À jour'));
+    expect(engine.actions).toEqual([
+      ['POST', '/screen/mirror/Sam', { platform: 'apple_downtime' }],
+    ]);
+    expect(await within(section('audit')).findByText("Copie de l'horaire · Sam · Apple")).toBeTruthy();
+  });
+
+  it('the first copy asks where it was made', async () => {
+    await renderSettings();
+    fireEvent.click(copied('salon_tv'));
+    const dialog = within(screen.getByRole('dialog', { name: 'Horaire : Télé du salon' }));
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: "C'est copié" });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(dialog.getByRole('radio', { name: 'PlayStation' }));
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(mirror('salon_tv').textContent).toBe('Télé du salonPlayStation · À jour');
+    expect(engine.actions).toEqual([['POST', '/screen/mirror/salon_tv', { platform: 'psn' }]]);
+  });
+
+  it('a refusal changes nothing, and says why', async () => {
+    await renderSettings();
+    engine.broken = 'actions';
+    fireEvent.click(copied('Sam'));
+    expect((await screen.findByRole('alert')).textContent).toContain(BROKEN);
+    expect(mirror('Sam').textContent).toContain('Périmé');
+
+    fireEvent.click(copied('salon_tv'));
+    const dialog = screen.getByRole('dialog');
+    expect(screen.queryByRole('alert')).toBeNull(); // the sheet starts without the old refusal
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Xbox' }));
+    const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: "C'est copié" });
+    fireEvent.click(confirm);
+    expect(dialog.contains(await screen.findByRole('alert'))).toBe(true);
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    expect(document.contains(dialog)).toBe(true);
   });
 });
 
@@ -325,7 +247,51 @@ describe('pairing card states (non-loopback)', () => {
     expect(
       screen.getByText('https://mini.tailnet.example/app/#token=secret-jeton'),
     ).toBeTruthy();
-    expect(screen.queryByText("En attente d'activation")).toBeNull();
+    expect(screen.queryByText('Pas de code sur cette adresse')).toBeNull();
+  });
+
+  it('a refused token: no code of it, and where a new one comes from', async () => {
+    setToken('dead-token');
+    engine.refusal = 'old_key';
+    vi.stubGlobal('location', new URL('https://mini.tailnet.example/app/'));
+    render(<Settings />);
+    await within(section('pairing')).findByText(
+      "Ce jeton n'est plus valide. Scanne un nouveau code depuis un appareil qui fonctionne encore.",
+    );
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(section('pairing').textContent).not.toContain('dead-token');
+
+    // A cut network says nothing about the token, so the last clear word stays.
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText('Serveur injoignable');
+    expect(section('pairing').textContent).toContain("Ce jeton n'est plus valide.");
+
+    vi.stubGlobal('fetch', answer);
+    engine.refusal = null;
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByRole('img', { name: 'Code QR de jumelage' })).toBeTruthy();
+  });
+
+  it('a token that is refused while the parent looks loses its code', async () => {
+    setToken('a-token');
+    vi.stubGlobal('location', new URL('https://mini.tailnet.example/app/'));
+    await renderSettings();
+    expect(screen.getByRole('img', { name: 'Code QR de jumelage' })).toBeTruthy();
+    engine.refusal = 'old_key';
+    fireEvent(document, new Event('visibilitychange'));
+    await within(section('pairing')).findByText(/Ce jeton n'est plus valide/);
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('a server with an error says nothing about the token either', async () => {
+    setToken('good-token');
+    engine.broken = 'reads';
+    vi.stubGlobal('location', new URL('https://mini.tailnet.example/app/'));
+    render(<Settings />);
+    await within(section('connection')).findByRole('alert');
+    expect(section('pairing').textContent).not.toContain("n'est plus valide");
   });
 
   it('without a stored token: honest message, no QR', () => {
@@ -333,34 +299,48 @@ describe('pairing card states (non-loopback)', () => {
       <PairingCard hostname="mini.tailnet.example" origin="https://mini.tailnet.example" />,
     );
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.getByText(/Aucun jeton d'accès enregistré/)).toBeTruthy();
+    expect(screen.getByText(/Aucun jeton d'accès sur cet appareil/)).toBeTruthy();
   });
 });
 
 describe('honest connection status (the honesty gate)', () => {
-  it('502 on the liveness poll → red card, classified error, NEVER «Connecté»', async () => {
-    failStatus = injected502();
+  it('a server that refuses → red card, classified error, NEVER «Connecté»', async () => {
+    engine.broken = 'reads';
     render(<Settings />);
-
-    await screen.findByText('Serveur injoignable');
-    expect(screen.getByTestId('settings-connection').dataset['tone']).toBe('bad');
-    const banner = screen.getByRole('alert');
-    expect(banner.textContent).toContain("Le serveur a renvoyé une erreur. Rien n'a été modifié.");
-    expect(banner.textContent).toContain('injected server error (demo)');
+    const banner = await within(section('connection')).findByRole('alert');
+    expect(section('connection').dataset['tone']).toBe('bad');
+    expect(banner.textContent).toContain('Le serveur a renvoyé une erreur.');
+    expect(banner.textContent).toContain(BROKEN);
     expect(screen.queryByText('Connecté au serveur')).toBeNull();
+    expect(screen.queryByText('Serveur injoignable')).toBeNull(); // it answered
 
-    // Sections that DID load still render their truth.
-    await screen.findByTestId('mirror-02:00:00:00:00:01');
-    expect(screen.getByTestId('settings-audit').textContent).toContain('Maman a mis en pause');
-
-    // Retry recovers once the server answers again.
-    failStatus = null;
-    fireEvent.click(
-      within(screen.getByTestId('settings-connection')).getByRole('button', {
-        name: 'Réessayer',
-      }),
-    );
+    // Retry recovers once the server answers again. The log has its own retry.
+    engine.broken = null;
+    for (const name of ['connection', 'audit']) {
+      fireEvent.click(within(section(name)).getByRole('button', { name: 'Réessayer' }));
+    }
     await screen.findByText('Connecté au serveur');
-    expect(screen.getByTestId('settings-connection').dataset['tone']).toBe('ok');
+    expect(await screen.findByText('Pause · Tous les enfants · 1 h')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a server that stops answering later → red too, the green line goes, and the log says it is old', async () => {
+    await renderSettings();
+    const rows = () => section('audit').querySelectorAll('li').length;
+    await waitFor(() => expect(rows()).toBeGreaterThan(0));
+    engine.broken = 'reads';
+    fireEvent(document, new Event('visibilitychange'));
+    await within(section('connection')).findByRole('alert');
+    expect(section('connection').dataset['tone']).toBe('bad');
+    expect(screen.queryByText('Connecté au serveur')).toBeNull();
+    await within(section('audit')).findByRole('alert');
+    expect(rows()).toBeGreaterThan(0);
+  });
+
+  it('a server that cannot be reached is named so', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    render(<Settings />);
+    await screen.findByText('Serveur injoignable');
+    expect(section('connection').dataset['tone']).toBe('bad');
   });
 });

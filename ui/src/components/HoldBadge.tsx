@@ -1,40 +1,48 @@
 /*
  * HoldBadge — the v4 no-invisible-state doctrine on one line:
- * «Bloqué manuellement par papa · expire à 10 h 00». Every hold shows its
- * owner AND its expiry; a null expiry is the schedule-owned «expire au
- * réveil», never silence.
+ * «Bloqué par un parent · depuis 19 h 30 · jusqu'à demain 9 h 00».
+ * Every hold shows what it is AND its end. A curfew has no end of its own:
+ * the next opening in the schedule ends it. When a curfew follows, the engine
+ * says so and the line too, so nobody waits for a TV that stays closed.
  *
  * holdLine is an exported pure function — unit-tested directly.
  */
 
-import type { Hold } from '../types';
+import type { HoldFields } from '../types';
 import { t } from '../i18n';
-import { formatClock } from '../time';
+import { formatMoment } from '../time';
 
-function holdWho(hold: Hold): string {
-  switch (hold.reason) {
+/** A row of the engine's status. */
+export type Held = HoldFields & { next_wake: string };
+
+function holdWhat(kind: string | null): string {
+  switch (kind) {
     case 'manual':
-      return t('hold.manual', { by: hold.created_by });
+      return t('hold.manual');
     case 'pause':
-      return t('hold.pause', { by: hold.created_by });
-    case 'homework':
-      return t('hold.homework', { by: hold.created_by });
+      return t('hold.pause');
     case 'curfew':
       return t('hold.curfew');
     default:
-      return t('hold.generic', { by: hold.created_by });
+      return t('hold.other');
   }
 }
 
-/** «Bloqué manuellement par papa · expire à 10 h 00» */
-export function holdLine(hold: Hold): string {
-  const expiry =
-    hold.expires_at === null
-      ? t('hold.untilWake')
-      : t('hold.expiresAt', { time: formatClock(hold.expires_at) });
-  return `${holdWho(hold)} · ${expiry}`;
+/** `now` is the engine's clock: a hold from yesterday says so. */
+export function holdLine(held: Held, now: Date): string {
+  const parts = [holdWhat(held.hold_kind)];
+  if (held.held_since !== null) {
+    parts.push(t('hold.since', { time: formatMoment(held.held_since, now) }));
+  }
+  const end = held.hold_expires_at ?? held.next_wake;
+  parts.push(t('hold.until', { time: formatMoment(end, now) }));
+  if (held.then_curfew_until !== null) {
+    parts.push(t('hold.thenCurfew', { time: formatMoment(held.then_curfew_until, now) }));
+  }
+  return parts.join(' · ');
 }
 
-export function HoldBadge({ hold }: { hold: Hold }) {
-  return <p className="hold-badge">{holdLine(hold)}</p>;
+export function HoldBadge({ held, now }: { held: Held; now: Date }) {
+  if (held.hold_kind === null) return null;
+  return <p className="hold-badge">{holdLine(held, now)}</p>;
 }

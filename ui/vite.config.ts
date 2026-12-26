@@ -2,8 +2,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// The demo mock API (demo/server.mjs, default port 8484). Dev and preview
-// proxy /screen/* to it so the app's relative fetches hit the mock —
+// The demo engine (demo/server.mjs, default port 8484). Dev and preview
+// proxy /screen/* to it so the app's relative fetches reach it — the
 // same wiring the Playwright smoke and docs-shots pipelines use.
 const DEMO_API = process.env.DEMO_API ?? 'http://127.0.0.1:8484';
 

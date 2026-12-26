@@ -43,6 +43,7 @@ import tempfile
 import threading
 import time
 from collections import deque
+from functools import lru_cache
 from datetime import datetime, timedelta
 from datetime import datetime as _real_datetime, timedelta as _real_timedelta
 from datetime import date as dt_date, time as dt_time
@@ -486,6 +487,12 @@ def _load_holidays():
     log.info(f"Holidays loaded: {n} entries")
 
 
+@lru_cache(maxsize=1024)
+def _calendar_day(text):
+    """The date of "YYYY-MM-DD". The curfew round asks for each calendar entry many times."""
+    return _real_datetime.strptime(text, "%Y-%m-%d").date()
+
+
 def _holiday_entry(date=None):
     """Return the matching holiday dict for `date`, or None when not a holiday."""
     if date is None:
@@ -503,8 +510,8 @@ def _holiday_entry(date=None):
     # per-tick enforcement loop (which runs _is_holiday on every member).
     for h in _holidays.get("holidays", []):
         try:
-            start = _real_datetime.strptime(h["start"], "%Y-%m-%d").date()
-            end = _real_datetime.strptime(h.get("end") or h["start"], "%Y-%m-%d").date()
+            start = _calendar_day(h["start"])
+            end = _calendar_day(h.get("end") or h["start"])
         except (KeyError, ValueError, TypeError):
             log.warning(f"_is_holiday: skipping malformed holiday entry {h!r}")
             continue
@@ -514,7 +521,7 @@ def _holiday_entry(date=None):
     # Check custom one-off dates
     for d in _holidays.get("custom", []):
         try:
-            if isinstance(d, str) and _real_datetime.strptime(d, "%Y-%m-%d").date() == date:
+            if isinstance(d, str) and _calendar_day(d) == date:
                 return {"name": "Custom holiday", "start": d, "end": d}
         except ValueError:
             log.warning(f"_is_holiday: skipping malformed custom date {d!r}")
@@ -608,7 +615,7 @@ def _is_weekend_night(dt=None):
     return night.weekday() in (4, 5)  # Fri=4 evening, Sat=5 evening
 
 
-def _get_effective_schedule(info, dt=None, *, holiday_day=None):
+def _get_effective_schedule(info, dt=None):
     """Resolve the effective curfew/wake times for a family member or screen.
 
     Supports both new format (schedule dict) and legacy (flat curfew/wake).
@@ -618,61 +625,91 @@ def _get_effective_schedule(info, dt=None, *, holiday_day=None):
 
     The decision lives in house_schedule. Precedence, highest first:
     study_mode, holiday night, friday/saturday/sunday, weekend night, weekday.
-    A day off opens at the holiday wake until that evening's curfew. Pass
-    `holiday_day=False` to read the hours without that rule.
+    A day off opens at the holiday wake until that evening's curfew.
     """
     if dt is None:
         dt = datetime.now()
-    if holiday_day is None:
-        holiday_day = _is_holiday_day(dt)
     return house_schedule.effective_schedule(
         info,
         dt,
         _is_holiday_night(dt),
         exam_day=_is_exam_day(dt),
         exam_night=_is_exam_night(dt),
-        holiday_day=holiday_day,
+        holiday_day=_is_holiday_day(dt),
     )
 
 
-def _schedule_has_named_days(info):
-    sched = (info or {}).get("schedule") or {}
-    return any(k in sched for k in ("friday", "saturday", "sunday"))
-
-
 def _wake_dt_on(info, day_noon):
-    """Wake clock for the calendar day of day_noon, as a datetime that day."""
-    _, wake_str, _ = _get_effective_schedule(info, day_noon)
-    wh, wm = _parse_time(wake_str)
+    """Wake clock for the calendar day of day_noon, as a datetime that day.
+
+    Read at 06:00: that morning still belongs to the night before. At noon the
+    schedule already counts for the night to come. A day without a wake counts
+    from 07:00, so that a pause "until the wake" always ends."""
+    _, wake_str, _ = _get_effective_schedule(info, day_noon.replace(hour=6))
+    wh, wm = _parse_time(wake_str or "07:00")
     return day_noon.replace(hour=wh, minute=wm, second=0, microsecond=0)
 
 
 def _next_wake_datetime(info, dt):
-    """Next moment this target's window opens.
+    """The next wake of this target: today's, or tomorrow's when that is past.
 
-    Named day layers (friday/saturday/sunday) each carry that calendar day's
-    open time, so Friday night's next wake is the one of Saturday, not another
-    copy of Friday's. Devices without those keys keep the legacy
-    'today's wake, else tomorrow at the same clock' rule.
+    Each day has a wake of its own. On a Friday night it is the one of
+    Saturday. On a Sunday morning, and on the last day off, it is the one of
+    the school day: a block that starts now must not reach into that morning.
     """
-    if _schedule_has_named_days(info):
-        for add in (0, 1, 2):
-            noon = (dt + timedelta(days=add)).replace(
-                hour=12, minute=0, second=0, microsecond=0)
-            wake_dt = _wake_dt_on(info, noon)
-            if wake_dt > dt:
-                return wake_dt
-        return dt + timedelta(hours=24)
-    _, wake_str, _ = _get_effective_schedule(info, dt)
-    wh, wm = _parse_time(wake_str)
-    wake_today = dt.replace(hour=wh, minute=wm, second=0, microsecond=0)
-    if wake_today > dt:
-        return wake_today
-    # Today's holiday wake says nothing about tomorrow. On the last day off, a
-    # block that starts now must last until the school wake, not the holiday one.
-    _, wake_str, _ = _get_effective_schedule(info, dt, holiday_day=False)
-    wh, wm = _parse_time(wake_str)
-    return dt.replace(hour=wh, minute=wm, second=0, microsecond=0) + timedelta(days=1)
+    noon = dt.replace(hour=12, minute=0, second=0, microsecond=0)
+    today = _wake_dt_on(info, noon)
+    return today if today > dt else _wake_dt_on(info, noon + timedelta(days=1))
+
+
+def _hours_close(infos, at):
+    """True when the hours of one of these targets keep it closed at that
+    moment. This is the rule of the curfew round."""
+    for info in infos:
+        curfew, wake, _layer = _get_effective_schedule(info, at)
+        if curfew and wake and _window_blocks(curfew, wake, at):
+            return True
+    return False
+
+
+def _next_change(infos, now, before=None):
+    """The next moment when one of these targets closes. When one is closed
+    now: the moment when all are open again. None when it does not come before
+    `before` (8 days, if not given).
+
+    The hours change only at midnight and at noon. So in each half of a day
+    3 moments count: its start, the curfew and the wake.
+    """
+    limit = before or now + timedelta(days=8)
+    was_closed, start = None, now
+    while start < limit:
+        midnight = start.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = midnight + timedelta(hours=12 if start.hour < 12 else 24)
+        hours = [_get_effective_schedule(info, start)[:2] for info in infos]
+        hours = [pair for pair in hours if all(pair)]
+        if was_closed is None:
+            was_closed = any(_window_blocks(*pair, now) for pair in hours)
+        moments = {start}
+        for clock in (clock for pair in hours for clock in pair):
+            hour, minute = _parse_time(clock)
+            moments.add(midnight.replace(hour=hour, minute=minute))
+        for at in sorted(moments):
+            if now < at < limit and start <= at < end:
+                if any(_window_blocks(*pair, at) for pair in hours) != was_closed:
+                    return at
+        start = end
+    return None
+
+
+def _closes_at(info, now):
+    """When this target closes next, if that comes before noon of tomorrow.
+    None while its hours keep it closed.
+
+    Never more than 24 hours ahead: the app gets a clock without a day."""
+    if _hours_close([info], now):
+        return None
+    noon = (now + timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
+    return _next_change([info], now, before=min(noon, now + timedelta(hours=24)))
 
 
 def _next_wake_unix(info, dt=None, buffer_seconds=3600):
@@ -2187,6 +2224,58 @@ def _next_wake_dt(target, dt=None):
     return dt + timedelta(hours=24)
 
 
+def _children():
+    """The settings of each child. The shared devices close with any of them."""
+    return [info for info in _cfg("family").values() if info.get("role") == "child"]
+
+
+def _shared_opens_at(now):
+    """When the shared devices open again: as soon as no child is in a curfew,
+    which is the rule of the curfew round.
+
+    `_next_wake_dt("shared")` is the end of a parent's block. It waits for every
+    child, also for one who is awake already and next opens tomorrow."""
+    try:
+        children = _children()
+        opens = _next_change(children, now) if _hours_close(children, now) else None
+        if opens:
+            return opens
+    except Exception as e:
+        log.warning(f"_shared_opens_at: {e}")
+    return _next_wake_dt("shared", now)
+
+
+def _curfew_fields(target, info, now):
+    """The hours of a child or a screen, as the parents' screens show them.
+
+    `curfew` and `wake` are 1 pair: the curfew that runs, or the next one when
+    it comes before noon of tomorrow, and the clock when it ends. Both are None
+    when none comes. `next_wake` is a full time: in a curfew its end, else the
+    end of a block "until the wake".
+    """
+    fields = {
+        "curfew": None, "wake": None, "next_wake": _next_wake_dt(target, now).isoformat(),
+        "schedule_type": None, "curfew_active": False, "minutes_until_curfew": 0,
+    }
+    try:
+        curfew, wake, fields["schedule_type"] = _get_effective_schedule(info, now)
+        active = bool(curfew and wake) and _is_curfew_active(curfew, wake)
+        closes = None if active else _closes_at(info, now)
+        opens = _next_change([info], closes or now) if active or closes else None
+        if active:
+            fields.update(curfew=_public_clock(curfew), curfew_active=True)
+            if opens:
+                fields["next_wake"] = opens.isoformat()
+        elif closes:
+            fields.update(curfew=f"{closes:%H:%M}",
+                          minutes_until_curfew=round((closes - now).total_seconds() / 60, 1))
+        if opens:
+            fields["wake"] = f"{opens:%H:%M}"
+    except (TypeError, ValueError, AttributeError) as e:
+        log.error(f"hours of {target}: {e}")
+    return fields
+
+
 def _v3_blocked_category(target, kind):
     """The category the v3 binary wrote to blocked_state for this hold —
     the dual-write keeps rollback safe (old code reads blocked_state and maps
@@ -2280,6 +2369,22 @@ def _hold_release(target, kind):
     return removed
 
 
+def _blocked_by_a_parent(target, now):
+    """A parent blocked this target itself. A pause is no such block: a pause
+    for 1 child stops the shared screens and the consoles for everybody. A pin
+    whose row cannot be read counts as a block."""
+    if target not in _manual_blocks:
+        return False
+    try:
+        db = sqlite3.connect(str(DB_PATH))
+        kinds = {h.kind for h in holds.active_holds(db, now, target=target)}
+        db.close()
+    except Exception as e:
+        log.error(f"the holds on {target}: {e}")
+        return True
+    return "manual" in kinds or "pause" not in kinds
+
+
 def _target_hold_macs(target):
     """MACs a hold on this target enforces. Member targets resolve to the
     child's macpause-opted personal devices — the same set §1c curfews."""
@@ -2360,19 +2465,31 @@ def _clear_blocked_flag(target):
         _blocked_personal.pop(target, None)
 
 
-def _hold_status_fields(holds_by_target, target):
-    """The five hold fields /screen/status exposes per target. The highest-
+def _hold_status_fields(holds_by_target, target, infos):
+    """The hold fields /screen/status exposes per target. The highest-
     priority active hold wins the surface (manual > pause > homework >
     curfew). All None when the target carries no hold — the fields are always
-    present: no invisible state, ever."""
+    present: no invisible state, ever.
+
+    `then_curfew_until`: the hold ends while the hours of `infos` keep the
+    target closed, and they open it at this moment. Else None, also when more
+    time runs past the end of the hold."""
+    fields = {"hold_kind": None, "held_by": None, "held_since": None,
+              "hold_expires_at": None, "hold_reason": None, "then_curfew_until": None}
     hs = holds_by_target.get(target) or []
     if not hs:
-        return {"hold_kind": None, "held_by": None, "held_since": None,
-                "hold_expires_at": None, "hold_reason": None}
+        return fields
     top = min(hs, key=lambda h: _HOLD_PRIORITY.index(h.kind))
-    return {"hold_kind": top.kind, "held_by": top.created_by,
-            "held_since": top.created_at, "hold_expires_at": top.expires_at,
-            "hold_reason": top.reason}
+    fields.update(hold_kind=top.kind, held_by=top.created_by, held_since=top.created_at,
+                  hold_expires_at=top.expires_at, hold_reason=top.reason)
+    try:
+        end = datetime.fromisoformat(top.expires_at) if top.expires_at else None
+        if end and _overrides.get(target, end) <= end and _hours_close(infos, end):
+            opens = _next_change(infos, end)
+            fields["then_curfew_until"] = opens.isoformat() if opens else None
+    except (TypeError, ValueError, AttributeError) as e:
+        log.error(f"the end of the hold on {target}: {e}")
+    return fields
 
 
 def _mirror_payload(info, target):
@@ -5332,15 +5449,6 @@ def _read_heartbeat(now_ts=None, stale_after_s=HEARTBEAT_STALE_AFTER_S):
         pass  # missing / unreadable / malformed → stays stale=True
     return view
 
-def _minutes_until(time_str):
-    now = datetime.now()
-    h, m = _parse_time(time_str)
-    target = now.replace(hour=h, minute=m, second=0, microsecond=0)
-    if target < now:
-        return -((now - target).total_seconds() / 60)
-    return (target - now).total_seconds() / 60
-
-
 def _friendly_name(key):
     family = _cfg("family")
     if key in family:
@@ -5366,7 +5474,7 @@ def _friendly_name(key):
 
 WINDDOWN_DEFAULT_MBIT = 1.0
 WINDDOWN_EXPIRE_SLACK_S = 300   # throttle outlives curfew slightly; block supersedes
-_winddown_state = {}            # member -> {"key": "<date>:<curfew>"}
+_slowdown_state = {}            # member -> {"key": "<date>:<curfew>"}
 _winddown_caps = {"at": 0.0, "ready": None}
 _WINDDOWN_CAPS_TTL_S = 600
 
@@ -5459,7 +5567,7 @@ async def _winddown_tick(session, member, info, macs, curfew_str, curfew_on):
     # midnight (23:37 -> 00:07) must stay one window, or the throttle is
     # re-applied and the kid gets a second notice at 00:00.
     key = f"{curfew_dt.date()}:{curfew_str}"
-    st_entry = _winddown_state.get(member)
+    st_entry = _slowdown_state.get(member)
     in_window = (not curfew_on) and timedelta(0) <= (curfew_dt - now) <= timedelta(minutes=wd)
 
     if in_window:
@@ -5476,7 +5584,7 @@ async def _winddown_tick(session, member, info, macs, curfew_str, curfew_on):
             if not r or not r.get("success"):
                 ok = False
         if ok:
-            _winddown_state[member] = {"key": key}
+            _slowdown_state[member] = {"key": key}
             log.info(f"WIND-DOWN: {member} -> {mbit}mbit until curfew {curfew_str} "
                      f"({len(macs)} device(s))")
             # Courtesy notice to the KID (opt-in via notify_imessage /
@@ -5504,13 +5612,13 @@ async def _winddown_tick(session, member, info, macs, curfew_str, curfew_on):
         if curfew_on:
             # Curfew landed — the hard block owns the device; the throttle
             # self-expires on the box. Just close the window state.
-            _winddown_state.pop(member, None)
+            _slowdown_state.pop(member, None)
         else:
             # Window exited withOUT curfew (override extended the night /
             # schedule edit): lift the throttle.
             for mac in macs:
                 await _bridge_post(session, f"/host/{mac}/unthrottle", {})
-            _winddown_state.pop(member, None)
+            _slowdown_state.pop(member, None)
             log.info(f"WIND-DOWN LIFTED: {member} (window exited without curfew)")
 
 
@@ -5918,6 +6026,15 @@ async def _enforce_curfews(session):
     warn_minutes = _cfg("notifications").get("warn_minutes", [10, 5])
     phone_idle_min = _cfg("notifications").get("phone_idle_minutes", 10)
 
+    # ─── 0. More time that is over ───
+    # For every target, also for one that a section below skips: a child whose
+    # own devices are not enforced, or a screen without a curfew.
+    for target, until in list(_overrides.items()):
+        if now >= until:
+            log.info(f"Override expired: {target}")
+            del _overrides[target]
+            _persist_remove_override(target)
+
     # ─── 1. Personal Apple devices: network MAC-pause by default (children) ───
     # Apple Screen Time is an EXTRA layer (cellular + offline). Wi-Fi curfew
     # is section 1c below via _personal_enforce_macs. Presence still uses
@@ -5932,10 +6049,10 @@ async def _enforce_curfews(session):
             if not winddown or not winddown.get("enabled", True):
                 continue
             curfew, wake, _ = _get_effective_schedule(info)
-            if not curfew:
-                continue
-            if _is_curfew_active(curfew, wake):
+            if curfew and wake and _is_curfew_active(curfew, wake):
                 continue  # Past curfew already — full block handles it
+            closes = _closes_at(info, now)
+            mins = (closes - now).total_seconds() / 60 if closes else None
 
             phases = winddown.get("phases", [])
             categories_cfg = _cfg("service_categories")
@@ -5945,15 +6062,16 @@ async def _enforce_curfews(session):
             target_macs = [d["mac"].upper() for d in _cfg("shared_devices").values()]
             for sk, sv in _cfg("screens").items():
                 sc, _, _ = _get_effective_schedule(sv)
-                if sc == curfew:  # Screen follows same curfew as this child
+                if sc and sc == curfew:  # Screen follows same curfew as this child
                     target_macs.extend(_screen_enforce_macs(sk, sv))
 
             for idx, phase in enumerate(phases):
                 offset = phase.get("offset_minutes", 0)
-                mins = _minutes_until(curfew)
                 phase_trigger = -offset  # offset is negative (before curfew), trigger when mins <= that
 
-                if mins <= phase_trigger and member_state.get(idx) != today:
+                # 1 time per curfew. The day is the one of the curfew: at 23:50
+                # it can be tomorrow.
+                if closes and mins <= phase_trigger and member_state.get(idx) != closes.date():
                     # Phase triggered
                     cats = phase.get("block_categories", [])
                     msg = phase.get("sonos_message", "")
@@ -5976,11 +6094,12 @@ async def _enforce_curfews(session):
                     if msg:
                         await _sonos_warning(session, msg)
 
-                    member_state[idx] = today
+                    member_state[idx] = closes.date()
                     log.info(f"WINDDOWN: {member} phase {idx} ({','.join(cats)}) triggered at {mins:.0f}min before curfew")
 
-            # Reset wind-down state at wake time (daytime) and clean up service blocks
-            if not _is_curfew_active(curfew, wake) and _minutes_until(curfew) > 60:
+            # Reset wind-down state at wake time (daytime) and clean up service blocks:
+            # when no curfew comes, or when even the first phase is still to come.
+            if closes is None or mins > max([60, *(-p.get("offset_minutes", 0) for p in phases)]):
                 if member_state:
                     _winddown_state[member] = {}
                 # Clean up any service blocks created during wind-down
@@ -6007,24 +6126,20 @@ async def _enforce_curfews(session):
             if not macs:
                 continue
             curfew, wake, _ = _get_effective_schedule(info)
-            if not curfew:
+            is_blocked = member in _blocked_personal
+            has_hours = bool(curfew and wake)
+            # A day without a curfew must still open what last night closed.
+            if not has_hours and not is_blocked:
                 continue
 
-            # Check override
-            member_overridden = member in _overrides and now < _overrides[member]
-            if member in _overrides and now >= _overrides[member]:
-                log.info(f"Override expired: {member} personal curfew")
-                del _overrides[member]
-                _persist_remove_override(member)
-                member_overridden = False
-
-            curfew_on = _is_curfew_active(curfew, wake) and not member_overridden
-            is_blocked = member in _blocked_personal
+            curfew_on = (has_hours and _is_curfew_active(curfew, wake)
+                         and member not in _overrides)
 
             # Wind-down dimmer: throttle inside the pre-curfew window, lift if the
             # window exits without curfew (override). No-op unless configured AND
             # the box QoS engine is live.
-            await _winddown_tick(session, member, info, macs, curfew, curfew_on)
+            if has_hours:
+                await _winddown_tick(session, member, info, macs, curfew, curfew_on)
 
             if curfew_on and not is_blocked:
                 outcomes = await _apply_block_macs(session, macs, f"{member} personal curfew")
@@ -6064,21 +6179,14 @@ async def _enforce_curfews(session):
                 if info.get("role") != "child":
                     continue
                 curfew, wake, _ = _get_effective_schedule(info)
-                if curfew and _is_curfew_active(curfew, wake):
+                if curfew and wake and _is_curfew_active(curfew, wake):
                     any_child_curfew_active = True
                     break
             except Exception as e:
                 log.error(f"Error checking curfew for family member {member} for shared devices: {e}", exc_info=True)
 
 
-        # Check override
-        shared_overridden = "shared" in _overrides and now < _overrides["shared"]
-        if "shared" in _overrides and now >= _overrides["shared"]:
-            log.info("Override expired: shared devices")
-            del _overrides["shared"]
-            _persist_remove_override("shared")
-            shared_overridden = False
-
+        shared_overridden = "shared" in _overrides
         is_blocked = "shared" in _blocked_shared
 
         if any_child_curfew_active and not is_blocked and not shared_overridden:
@@ -6135,24 +6243,27 @@ async def _enforce_curfews(session):
 
     # ─── 3. Screens (TVs): hard curfew ───
     for screen_key, screen in _cfg("screens").items():
-        curfew, wake, _ = _get_effective_schedule(screen)
-        if not curfew:
+        is_blocked = screen_key in _blocked_screens
+        try:
+            curfew, wake, _ = _get_effective_schedule(screen)
+            has_hours = bool(curfew and wake)
+            curfew_on = has_hours and _is_curfew_active(curfew, wake)
+            closes = None if curfew_on else _closes_at(screen, now)
+        except (TypeError, ValueError, AttributeError) as e:
+            # This screen stays as it is. The next ones still count.
+            log.error(f"Hours of screen {screen_key}: {e}")
+            continue
+        # A day without a curfew must still open what last night closed, and
+        # tell of the curfew that begins at midnight.
+        if not has_hours and not is_blocked and not closes:
             continue
 
         macs = _screen_enforce_macs(screen_key, screen)
         is_console = bool(console_grant.grant_keys(screen_key, _cfg("screens"), _cfg("family")))
         if not macs and not is_console:
             continue
-        # Check override
         if screen_key in _overrides:
-            if now < _overrides[screen_key]:
-                continue
-            del _overrides[screen_key]
-            _persist_remove_override(screen_key)
-
-        curfew_on = _is_curfew_active(curfew, wake)
-        is_blocked = screen_key in _blocked_screens
-        mins = _minutes_until(curfew)
+            continue
 
         if not macs:
             # Console-only screen (e.g. Switch paired in family app before a MAC is enrolled).
@@ -6280,12 +6391,14 @@ async def _enforce_curfews(session):
                 _hold_release(screen_key, "curfew")
 
         # Pre-curfew warnings for screens
-        if not curfew_on and not is_blocked and mins > 0:
+        if closes and not is_blocked:
+            mins = (closes - now).total_seconds() / 60
+            sent = _warnings_sent.setdefault(closes.date(), set())
             for wm in warn_minutes:
-                if mins <= wm and (screen_key, wm) not in _warnings_sent.get(today, set()):
+                if mins <= wm and (screen_key, wm) not in sent:
                     msg = f"Attention: {_friendly_name(screen_key)} will shut off in {int(mins)} minutes."
                     await _sonos_warning(session, msg)
-                    _warnings_sent.setdefault(today, set()).add((screen_key, wm))
+                    sent.add((screen_key, wm))
                     break
 
 
@@ -6368,7 +6481,9 @@ def _member_budget_payload(member: str, info: dict, now=None):
         try:
             return budgets.compute_budget(
                 db, member, budget_cfg, now,
-                macs=_activity_member_macs(member), armed=_budget_enforce())
+                macs=_activity_member_macs(member),
+                # A spent budget stops something only when both switches are on.
+                armed=_budget_enforce() and _activity_caps_enforce())
         finally:
             db.close()
     except Exception as e:
@@ -7816,16 +7931,12 @@ async def handle_screen_status(request):
     for member, info in _cfg("family").items():
         if info.get("role") != "child":
             continue
-        curfew, wake, sched_type = _get_effective_schedule(info)
         phone_on = _phone_presence.get(member, False)
         last_seen = _phone_last_seen.get(member, 0)
         idle_sec = now_ts - last_seen if last_seen else None
         entry = {
             "name": member,
-            "curfew": curfew,
-            "wake": wake,
-            "schedule_type": sched_type,
-            "curfew_active": _is_curfew_active(curfew, wake) if curfew else False,
+            **_curfew_fields(member, info, now),
             "phone_on_wifi": phone_on,
             "phone_idle_seconds": round(idle_sec) if idle_sec is not None else None,
             "considered_awake": phone_on or (idle_sec is not None and idle_sec < phone_idle_min * 60),
@@ -7839,11 +7950,10 @@ async def handle_screen_status(request):
             # fact curfewed. Default (no opt-in) is still False, byte-identical
             # to the old behaviour for existing installs.
             "personal_blocked": member in _blocked_personal,
-            "minutes_until_curfew": round(_minutes_until(curfew), 1) if curfew and _minutes_until(curfew) > 0 else 0,
             "override_until": _overrides.get(member, "").isoformat() if member in _overrides else None,
             "wind_down_minutes": _winddown_minutes(info),
             "wind_down_mbit": _winddown_mbit(info),
-            **_hold_status_fields(holds_by_target, member),
+            **_hold_status_fields(holds_by_target, member, [info]),
         }
         # v4 budgets: only children with a configured `budget` carry the key
         # (absent config = feature off = no key, per the no-live-config rule).
@@ -7863,6 +7973,7 @@ async def handle_screen_status(request):
 
     shared_status = []
     shared_slowlane = _slowlane_payload("shared", now=now)
+    shared_next_wake = _shared_opens_at(now).isoformat()
     for key, dev in _cfg("shared_devices").items():
         mac = dev.get("mac", "").upper()
         s_dev = {
@@ -7871,7 +7982,8 @@ async def handle_screen_status(request):
             "mac": mac,
             "online": mac in _host_online_cache,
             "blocked": "shared" in _blocked_shared,
-            **_hold_status_fields(holds_by_target, "shared"),
+            "next_wake": shared_next_wake,
+            **_hold_status_fields(holds_by_target, "shared", _children()),
         }
         if shared_slowlane is not None:
             s_dev["slowlane"] = shared_slowlane
@@ -7879,19 +7991,14 @@ async def handle_screen_status(request):
 
     screen_status = []
     for key, screen in _cfg("screens").items():
-        curfew, wake, sched_type = _get_effective_schedule(screen)
         s_entry = {
             "key": key,
             "name": screen.get("name", key),
-            "curfew": curfew,
-            "wake": wake,
-            "schedule_type": sched_type,
-            "curfew_active": _is_curfew_active(curfew, wake) if curfew else False,
+            **_curfew_fields(key, screen, now),
             "blocked": key in _blocked_screens,
-            "minutes_until_curfew": round(_minutes_until(curfew), 1) if curfew and _minutes_until(curfew) > 0 else 0,
             "override_until": _overrides.get(key, "").isoformat() if key in _overrides else None,
             "device_count": len(_screen_enforce_macs(key, screen)),
-            **_hold_status_fields(holds_by_target, key),
+            **_hold_status_fields(holds_by_target, key, [screen]),
         }
         # v4 mirror registry (same absent-config-off rule as children above).
         mirror = _mirror_payload(screen, key)
@@ -7974,6 +8081,43 @@ def _parse_parent_until(raw: str, now: datetime) -> datetime:
     return candidate
 
 
+def _consoles_in_a_grant(child, keys, now, until, minutes=None):
+    """More time for a child: which consoles open too, and how many minutes
+    this grant adds to the timers of their makers.
+
+    `minutes` is None when the parent named an end. In a curfew every console
+    opens, except one that a parent blocked. Before the curfew the extra time
+    begins at the curfew, so a console that is closed now, or closes by its own
+    hours before then, stays as it is. A second grant adds only what the first
+    one did not give.
+    """
+    family, screens = _cfg("family"), _cfg("screens")
+    # A console with more time than this child got before keeps it: that is a grant of its own.
+    longest = max(until, _overrides.get(child, until))
+    keys = [key for key in keys if _overrides.get(key, until) <= longest and not _blocked_by_a_parent(key, now)]
+    try:
+        closed, begins = _hours_close([family[child]], now), now
+        if minutes is None and not closed:
+            begins = _next_change([family[child]], now, before=until) or now
+
+        def open_until_then(key):
+            if begins <= now or _overrides.get(key, now) >= begins:
+                return True
+            return not (_hours_close([screens[key]], now)
+                        or _next_change([screens[key]], now, before=begins))
+
+        if not closed:
+            keys = [key for key in keys if key not in _blocked_screens and open_until_then(key)]
+        if minutes is None:
+            # The console that got the least until now gets all its minutes.
+            first = min((max(begins, _overrides.get(key, now)) for key in keys), default=until)
+            minutes = max(0, int((until - first).total_seconds() // 60))
+    except (TypeError, ValueError, AttributeError) as e:
+        log.error(f"more time for {child}: the consoles stay as they are ({e})")
+        return [], 0
+    return keys, minutes
+
+
 async def handle_screen_override(request):
     """POST /screen/override — minutes, or until a clock time.
 
@@ -8027,8 +8171,9 @@ async def handle_screen_override(request):
     for m, i in _cfg("family").items():
         # v4 fix: members configured with the schedule dict have no flat
         # legacy `curfew` key — the v3 check rejected them ("Unknown
-        # target"). A member is overridable when it has EITHER format.
-        if i.get("curfew") or i.get("schedule"):
+        # target"). A member is overridable when it has EITHER format. A child
+        # without hours still closes at the default hour, so it counts too.
+        if i.get("role") == "child" or i.get("curfew") or i.get("schedule"):
             valid.add(m)
     valid.add("shared")
     for k in _cfg("screens"):
@@ -8037,10 +8182,16 @@ async def handle_screen_override(request):
         return web.json_response({"error": f"Unknown target", "valid": sorted(valid)}, status=400)
 
     kind = "until" if has_until else "minutes"
+    # A child's grant is for the consoles too. It is counted from the grants
+    # that run now, so before the new one takes their place.
+    mirrored = console_grant.extra_network_keys(target, _cfg("screens"), _cfg("family"))
+    consoles_of_a_child, console_minutes = bool(mirrored), minutes
+    if consoles_of_a_child:
+        mirrored, console_minutes = _consoles_in_a_grant(
+            target, mirrored, now_dt, override_until, None if has_until else minutes)
     _overrides[target] = override_until
     _persist_override(target, override_until, kind)
     log.info(f"OVERRIDE: {target} +{minutes}min until {override_until.strftime('%H:%M')}")
-    mirrored = console_grant.extra_network_keys(target, _cfg("screens"), _cfg("family"))
     for key in mirrored:
         _overrides[key] = override_until
         _persist_override(key, override_until, kind)
@@ -8076,10 +8227,11 @@ async def handle_screen_override(request):
             _log_enforcement(open_target, "unblock", f"override +{minutes}min", macs)
 
         await console_grant.apply_release(
-            [target, *mirrored], _cfg("screens"), _cfg("family"),
+            mirrored if consoles_of_a_child else [target], _cfg("screens"), _cfg("family"),
         )
         consoles = await console_grant.apply(
-            target, minutes, _cfg("screens"), _cfg("family"), until=override_until,
+            target, console_minutes, _cfg("screens"), _cfg("family"), until=override_until,
+            keys=mirrored if consoles_of_a_child else None,
         )
         apple_pushes = await _apple_notify_targets(
             [target, *mirrored], "allow",
@@ -8812,14 +8964,16 @@ async def handle_screen_schedule(request):
         schedule = info.get("schedule") or {}
         weekday_raw = schedule.get("weekday")
         if not isinstance(weekday_raw, dict):
-            weekday_raw = {"curfew": info.get("curfew", ""), "wake": info.get("wake", "")}
+            # The entry's own hours count only while it has no layer at all.
+            flat = schedule or info
+            weekday_raw = {"curfew": flat.get("curfew", ""), "wake": flat.get("wake", "")}
         layers = {}
         for key in _PUBLIC_SCHEDULE_LAYERS:
             raw = weekday_raw if key == "weekday" else schedule.get(key, {})
             layers[key] = _public_schedule_layer(raw, study=(key == "study_mode"))
         result["schedules"][member] = {
-            "effective_curfew": _public_clock(curfew) or curfew,
-            "effective_wake": _public_clock(wake) or wake,
+            "effective_curfew": _public_clock(curfew),
+            "effective_wake": _public_clock(wake),
             "schedule_type": stype,
             **layers,
         }
@@ -10150,6 +10304,24 @@ def _apply_devices_yaml_change(mutate_fn, *, op):
 #   until:   "YYYY-MM-DD"
 #   screens: list[str]  — which screens to mirror onto (default = every screen)
 
+def _schedule_for_write(entry):
+    """The `schedule` of a child or a screen, ready to take one more layer.
+
+    Without layers, an entry lives by its own `curfew` and `wake`, or by 22:00
+    and 07:00. The first layer ends that. So these hours become the `weekday`
+    layer first: who sets Friday must not move Monday. `curfew: off` is false
+    in YAML 1.1. It means no curfew, so it stays empty."""
+    schedule = entry.get("schedule")
+    if not schedule:
+        hours = {}
+        for key, default in (("curfew", "22:00"), ("wake", "07:00")):
+            value = entry.get(key, default)
+            none = value is None or str(value).strip().lower() in ("", "off", "no", "false")
+            hours[key] = None if none else _sq(_public_clock(value) or str(value))
+        schedule = entry["schedule"] = {"weekday": hours}
+    return schedule
+
+
 async def handle_screen_study_mode(request):
     """POST /screen/study-mode/<child>"""
     child = request.match_info.get("child", "")
@@ -10232,14 +10404,14 @@ async def handle_screen_study_mode(request):
     def mutate(cfg):
         fam = cfg.setdefault("family", {})
         fam_entry = fam.setdefault(child, {})
-        sched = fam_entry.setdefault("schedule", {})
+        sched = _schedule_for_write(fam_entry)
         sched["study_mode"] = _merge(sched.get("study_mode"))
         applied_to.append(child)
 
         scr = cfg.setdefault("screens", {})
         for screen_key in screens_list:
             scr_entry = scr.setdefault(screen_key, {})
-            scr_sched = scr_entry.setdefault("schedule", {})
+            scr_sched = _schedule_for_write(scr_entry)
             scr_sched["study_mode"] = _merge(scr_sched.get("study_mode"))
             applied_to.append(screen_key)
 
@@ -10300,6 +10472,11 @@ async def handle_screen_schedule_write(request):
         return web.json_response({"error": "curfew must be HH:MM"}, status=400)
     if not _validate_hhmm(wake):
         return web.json_response({"error": "wake must be HH:MM"}, status=400)
+    if layer in ("friday", "saturday", "sunday") and _parse_time(curfew)[0] < 12:
+        # These rows count from midnight to midnight. 00:30 in the row of
+        # Saturday would close the night of Friday, not the one of Saturday.
+        return web.json_response(
+            {"error": f"the {layer} row counts for that day alone, so its curfew must be 12:00 or later"}, status=400)
 
     # Resolve target: child takes precedence over screen of same name (the
     # current YAML has no overlap, but be explicit). Pre-check on disk.
@@ -10324,7 +10501,7 @@ async def handle_screen_schedule_write(request):
 
     def mutate(cfg):
         entry = cfg[target_kind].setdefault(target, {})
-        sched = entry.setdefault("schedule", {})
+        sched = _schedule_for_write(entry)
         before_snapshot["value"] = {k: str(v) for k, v in (sched.get(layer) or {}).items()}
         # For study_mode, preserve any existing enabled/until keys when
         # only curfew + wake are being set; for the other layers there
@@ -12123,7 +12300,7 @@ def _compute_agent_policy(device, now=None):
                 expires_at=datetime.fromtimestamp(_next_wake_unix(info)).isoformat(),
             )
     pinned = active_hold is not None
-    curfew_active = bool(curfew and wake) and _is_curfew_active(curfew, wake)
+    curfew_active = bool(curfew and wake) and _window_blocks(curfew, wake, now)
     entry = desc.get("device_entry") or {}
     warn_minutes = 0
     try:
@@ -12138,7 +12315,7 @@ def _compute_agent_policy(device, now=None):
         grant_until = None
     if pinned or (curfew_active and grant_until is None):
         mode = "lock"
-    elif warn_minutes > 0 and curfew:
+    elif warn_minutes > 0 and curfew and wake:
         c_h, c_m = _parse_time(curfew)
         curfew_dt = now.replace(hour=c_h, minute=c_m, second=0, microsecond=0)
         if curfew_dt <= now:
@@ -12161,8 +12338,8 @@ def _compute_agent_policy(device, now=None):
     body = {
         "device": device,
         "mode": mode,
-        "curfew_at": curfew,
-        "wake_at": wake,
+        "curfew_at": _public_clock(curfew),
+        "wake_at": _public_clock(wake),
         "warn_minutes": warn_minutes,
         "budget_remaining_minutes": budget_remaining,
         "gated_processes": gated,
@@ -12174,8 +12351,8 @@ def _compute_agent_policy(device, now=None):
             grant_until,
             hold_kind=active_hold.kind if active_hold else None,
             hold_expires_at=active_hold.expires_at if active_hold else None,
-            curfew_at=curfew,
-            wake_at=wake,
+            curfew_at=_public_clock(curfew),
+            wake_at=_public_clock(wake),
             reason=active_hold.reason if active_hold and active_hold.reason else None,
             now=now,
         )
@@ -12931,7 +13108,7 @@ async def handle_screen_flow(request):
         for member, info in _cfg("family").items():
             if info.get("role") != "child":
                 continue
-            curfew, wake, sched_type = _get_effective_schedule(info)
+            hours = _curfew_fields(member, info, now)
             phone_on = _phone_presence.get(member, False)
             last_seen = _phone_last_seen.get(member, 0)
             idle_sec = now_ts - last_seen if last_seen else None
@@ -12974,8 +13151,8 @@ async def handle_screen_flow(request):
             wd_phases = (info.get("winddown") or {}).get("phases", [])
             wd_phase = None
             triggered = [idx for idx, d in wd_state.items()
-                         if d == now.date() and isinstance(idx, int)]
-            if triggered and not _is_curfew_active(curfew, wake):
+                         if isinstance(idx, int) and d >= now.date()]
+            if triggered and not hours["curfew_active"]:
                 wd_phase = max(triggered)
 
             hw = _homework_mode.get(member) or {}
@@ -12993,12 +13170,11 @@ async def handle_screen_flow(request):
                 "remaining_minutes": remaining,
                 "credit_balance_minutes": int(bal_row[0] or 0) if bal_row else 0,
                 "curfew": {
-                    "time": curfew,
-                    "wake": wake,
-                    "schedule_type": sched_type,
-                    "active": _is_curfew_active(curfew, wake) if curfew else False,
-                    "minutes_until": round(_minutes_until(curfew), 1)
-                        if curfew and _minutes_until(curfew) > 0 else 0,
+                    "time": hours["curfew"],
+                    "wake": hours["wake"],
+                    "schedule_type": hours["schedule_type"],
+                    "active": hours["curfew_active"],
+                    "minutes_until": hours["minutes_until_curfew"],
                     "override_until": _overrides.get(member, "").isoformat()
                         if member in _overrides else None,
                     "winddown_phase": wd_phase,

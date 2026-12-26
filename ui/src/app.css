@@ -242,6 +242,12 @@
   outline-offset: 2px;
 }
 
+/* The one button that helps a child who is paused or blocked. */
+.quick-btn-main {
+  color: #ffffff;
+  background: var(--accent);
+}
+
 /* ── Home: THE pause button ────────────────────────────────── */
 
 .pause-button {
@@ -257,8 +263,13 @@
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
-.pause-button:hover {
+.pause-button:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.pause-button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .pause-button:focus-visible {
@@ -271,6 +282,25 @@
   background: var(--bad);
   border-color: var(--bad);
   color: #ffffff;
+}
+
+/* Below the pause button, while a pause runs. */
+.pause-button.resume-button {
+  margin-top: var(--space-2);
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* What the engine added to its yes: what else stopped, what is still closed. */
+.screen-notice {
+  margin-top: var(--space-3);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+.screen-notice:empty {
+  margin-top: 0;
 }
 
 /* ── Confirm sheet ─────────────────────────────────────────── */
@@ -288,6 +318,10 @@
 .sheet-panel {
   width: 100%;
   max-width: 480px;
+  /* A phone held sideways is lower than most sheets. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   border: 1px solid var(--hairline-strong);
   border-bottom: none;
@@ -429,12 +463,40 @@
 
 /* ── Error banner — honest failure, red, specific ──────────── */
 
+/* It stays in view: the refused tap can be at the end of a long screen. */
+.banners,
 .error-banner {
-  background: rgba(255, 69, 58, 0.12);
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+  max-height: 50dvh;
+  overflow-y: auto;
+}
+
+/* Two banners stand one below the other, not one on top of the other. */
+.banners .error-banner {
+  position: static;
+  max-height: none;
+}
+
+/* About a screen that the parent left: above the banners of this one. */
+.banners-late {
+  z-index: 6;
+}
+
+.error-banner {
+  background:
+    linear-gradient(rgba(255, 69, 58, 0.12), rgba(255, 69, 58, 0.12)),
+    var(--surface);
   border: 1px solid var(--bad);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
+}
+
+.error-banner-about {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
 }
 
 .error-banner-headline {
@@ -451,16 +513,6 @@
 }
 
 .error-banner-failures {
-  margin-top: var(--space-2);
-}
-
-.error-banner-failures-title {
-  font-size: var(--type-caption);
-  font-weight: 600;
-  color: var(--bad);
-}
-
-.error-banner-failures ul {
   margin-top: var(--space-1);
   padding-left: var(--space-4);
   font-size: var(--type-caption);
@@ -556,6 +608,7 @@
   color: var(--text-secondary);
 }
 
+.device-unknown,
 .device-playtime {
   margin-top: var(--space-1);
   font-size: var(--type-body);
@@ -566,51 +619,27 @@
   color: var(--bad);
 }
 
-.device-coverage {
-  list-style: none;
+/* Coverage badges — how firmly the network closes a device. Status colors only. */
+.coverage {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.device-row .coverage {
   margin-top: var(--space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
 }
 
-.device-coverage li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.device-sub-name {
-  font-size: var(--type-body);
-  color: var(--text-secondary);
-}
-
-/* Rung badges — réseau / miroir / agent. Status colors only. */
-.rungs {
-  display: inline-flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.rung {
+.coverage-badge {
   font-size: var(--type-caption);
   padding: 1px var(--space-2);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
-  white-space: nowrap;
+  color: var(--unknown);
 }
 
-.rung-ok {
+.coverage-ok {
   color: var(--ok);
-}
-.rung-stale {
-  color: var(--warn);
-}
-.rung-missing,
-.rung-unknown {
-  color: var(--unknown);
 }
 
 .device-actions {
@@ -665,6 +694,17 @@
   padding: var(--space-3) var(--space-4);
 }
 
+.kid-device-name {
+  font-size: var(--type-body);
+  color: var(--text-secondary);
+}
+
+.kid-device-note {
+  margin-top: var(--space-2);
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
 /* ── Schedule ──────────────────────────────────────────────── */
 
 .schedule-intro {
@@ -695,6 +735,12 @@
 .schedule-member {
   font-size: var(--type-emphasis);
   font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+.schedule-effective {
+  color: var(--text-secondary);
+  font-size: var(--type-body);
   margin-bottom: var(--space-2);
 }
 
@@ -796,6 +842,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.activity-counted-only {
+  margin-bottom: var(--space-3);
+  font-size: var(--type-body);
+  color: var(--text-secondary);
 }
 
 .activity-card {
@@ -962,6 +1014,14 @@
   color: var(--unknown);
 }
 
+/* A line of its own, so that a name and its state stay together. */
+.mirror-actions {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .mirror-guide {
   font-size: var(--type-caption);
   white-space: nowrap;
@@ -978,6 +1038,11 @@
   border-top: 1px solid var(--hairline);
   font-size: var(--type-body);
   color: var(--text);
+}
+
+.audit-when {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
 }
 
 .audit-row:first-child {

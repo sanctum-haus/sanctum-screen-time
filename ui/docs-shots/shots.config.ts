@@ -3,17 +3,16 @@
  * × viewport (phone 390×844 @2x, desktop 1200×800).
  *
  * Each shot drives the BUILT app (vite preview at /app/) against the demo
- * mock API with the clock pinned at DEMO_NOW, so every rendered string —
- * countdowns, «expire à 10 h 00», audit sentences — is reproducible bytes.
- * The captured PNGs feed the Parents' Guide. The family is invented
- * (Alex and Sam, 02:00:00:00:00:XX MACs).
+ * engine, whose clock stands still, so every rendered string (countdowns,
+ * «jusqu'à demain 9 h 00», the log) is reproducible bytes. The captured
+ * PNGs feed the Parents' Guide. The family is invented (Alex and Sam,
+ * 02:00:00:00:00:XX MACs).
  *
  * EXECUTION ORDER CONTRACT: the demo server is STATEFUL and boots fresh
- * per pipeline run. Shots run in array order, one worker — read-only shots
- * first, state-arming shots (`more-time`, `homework`) LAST, so every shot
- * sees the same server state on every run. `more-time` arms an override on
- * Alex that no demo endpoint clears; `homework` runs after it and wins the
- * next-event precedence, so the leftover override is never visible.
+ * per pipeline run. Shots run in array order, one worker: read-only shots
+ * first, state-arming shots (`more-time`, `homework`, `paused`) LAST, so
+ * every shot sees the same server state on every run. `homework` hides the
+ * bonus of `more-time` on Alex's card, and the pause of `paused` ends it.
  */
 
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
@@ -27,13 +26,10 @@ export const DEMO_PORT = 8494;
 export const PREVIEW_PORT = 4182;
 export const DEMO_API = `http://127.0.0.1:${DEMO_PORT}`;
 
-/** Pinned demo clock: same instant the smoke suite uses. */
-export const DEMO_NOW = '2026-07-17T20:45';
-
 /**
  * Browser timezone for every capture. The demo emits offset-less local
  * ISO strings and the app formats them through Intl, so pinning the
- * context timezone (with page.clock fixed at DEMO_NOW) makes every
+ * context timezone (with page.clock fixed at the demo's clock) makes every
  * client-rendered clock string deterministic too.
  */
 export const SHOT_TIMEZONE = 'America/Toronto';
@@ -71,47 +67,54 @@ const COPY: Record<
     pauseButton: string;
     dinner: string;
     confirm: string;
-    homeworkBtn: string;
     alexCountdown: RegExp;
     consoleHold: RegExp;
-    staleMirror: RegExp;
+    hardPause: string;
     weekendEffective: string;
-    entertainmentUsed: RegExp;
+    videoUsed: RegExp;
     connectionChecked: RegExp;
-    pairingStaged: string;
+    noPairingCode: string;
     bonusUntil: RegExp;
     homeworkUntil: RegExp;
+    pausedUntil: RegExp;
+    pausedThenCurfew: RegExp;
+    resumeButton: string;
   }
 > = {
   fr: {
     pauseButton: 'Pause internet',
     dinner: 'Souper 1 h',
     confirm: 'Mettre en pause',
-    homeworkBtn: 'Devoirs',
     alexCountdown: /Couvre-feu dans 1 h 15/,
-    consoleHold: /Bloqué manuellement par papa · expire à 10\s*h\s*00/,
-    staleMirror: /périmé/,
+    consoleHold:
+      /Bloqué par un parent · depuis 19\s*h\s*30 · jusqu'à demain 9\s*h\s*00/,
+    hardPause: 'Coupe son accès à internet par la maison',
     weekendEffective: 'En vigueur',
-    entertainmentUsed: /1 h 24 \/ 2 h/,
+    videoUsed: /49 min \/ 1 h 30/,
     connectionChecked: /vérifié à 20\s*h\s*45/,
-    pairingStaged: "En attente d'activation",
-    bonusUntil: /Temps bonus jusqu'à 21\s*h\s*15/,
+    noPairingCode: 'Pas de code sur cette adresse',
+    bonusUntil: /Temps bonus jusqu'à 22\s*h\s*30/,
     homeworkUntil: /Devoirs jusqu'à 22\s*h\s*45/,
+    pausedUntil: /En pause jusqu'à 21\s*h\s*45/,
+    pausedThenCurfew: /En pause, puis couvre-feu jusqu'à 7\s*h\s*00/,
+    resumeButton: 'Reprendre internet',
   },
   en: {
     pauseButton: 'Pause the internet',
     dinner: 'Supper 1 hr',
     confirm: 'Pause now',
-    homeworkBtn: 'Homework',
     alexCountdown: /Curfew in 1 hr 15 min/,
-    consoleHold: /Blocked manually by papa · expires at 10:00/,
-    staleMirror: /out of date/,
+    consoleHold: /Blocked by a parent · since 7:30.* · until tomorrow 9:00/,
+    hardPause: 'Cuts its internet at home',
     weekendEffective: 'Active now',
-    entertainmentUsed: /1 hr 24 min \/ 2 hr/,
+    videoUsed: /49 min \/ 1 hr 30 min/,
     connectionChecked: /checked at 8:45/,
-    pairingStaged: 'Waiting for activation',
-    bonusUntil: /Bonus time until 9:15/,
+    noPairingCode: 'No code at this address',
+    bonusUntil: /Bonus time until 10:30/,
     homeworkUntil: /Homework until 10:45/,
+    pausedUntil: /Paused until 9:45/,
+    pausedThenCurfew: /Paused, then curfew until 7:00/,
+    resumeButton: 'Resume the internet',
   },
 };
 
@@ -132,9 +135,15 @@ async function settleSettings(page: Page, locale: ShotLocale): Promise<void> {
   await expect(connection).toHaveAttribute('data-tone', 'ok');
   // Also proves the fixed page clock works: «vérifié à 20 h 45».
   await expect(connection).toContainText(COPY[locale].connectionChecked);
-  await expect(page.getByTestId('settings-pairing')).toContainText(COPY[locale].pairingStaged);
-  await expect(page.getByTestId('settings-mirrors').locator('.mirror-row')).toHaveCount(6);
+  await expect(page.getByTestId('settings-pairing')).toContainText(COPY[locale].noPairingCode);
+  await expect(page.getByTestId('settings-mirrors').locator('.mirror-row')).toHaveCount(4);
   await expect(page.getByTestId('settings-audit').locator('.audit-row').first()).toBeVisible();
+}
+
+/** One request to the demo engine. Its clock stands still, so a repeat changes nothing. */
+async function post(api: APIRequestContext, path: string, data: object): Promise<void> {
+  const res = await api.post(`${DEMO_API}${path}`, { data });
+  expect(res.ok()).toBe(true);
 }
 
 // ── The manifest ────────────────────────────────────────────────
@@ -144,7 +153,7 @@ export interface ShotDef {
   name: string;
   /** Tab index in the app shell (Accueil/Appareils/Horaire/Activité/Réglages). */
   tab: number;
-  /** One-time, idempotent server-side arm before this shot's captures. */
+  /** The state of the demo home for this shot, set once before its captures. */
   arm?: (api: APIRequestContext) => Promise<void>;
   /** Drive a fresh page into the exact state to capture, and settle it. */
   prepare: (page: Page, locale: ShotLocale) => Promise<void>;
@@ -153,7 +162,7 @@ export interface ShotDef {
 }
 
 export const SHOTS: readonly ShotDef[] = [
-  // ── Read-only shots (fixture state, untouched) ──
+  // ── Read-only shots (the demo home as it starts) ──
   {
     name: 'home',
     tab: 0,
@@ -176,11 +185,9 @@ export const SHOTS: readonly ShotDef[] = [
     name: 'device-held-until',
     tab: 1,
     prepare: async (page, locale) => {
-      const console_ = page.getByTestId('device-console');
-      await expect(console_).toContainText(COPY[locale].consoleHold);
-      // Coverage payload landed too (rung badges on the kid devices).
+      await expect(page.getByTestId('device-console')).toContainText(COPY[locale].consoleHold);
       await expect(page.getByTestId('kid-device-02:00:00:00:00:02')).toContainText(
-        COPY[locale].staleMirror,
+        COPY[locale].hardPause,
       );
     },
     scrollTo: 'device-console',
@@ -201,8 +208,8 @@ export const SHOTS: readonly ShotDef[] = [
     prepare: async (page, locale) => {
       const alex = page.getByTestId('activity-Alex');
       await expect(alex.getByRole('progressbar')).toBeVisible();
-      await expect(alex.getByTestId('usage-entertainment')).toContainText(
-        COPY[locale].entertainmentUsed,
+      await expect(alex.getByTestId('usage-video_streaming')).toContainText(
+        COPY[locale].videoUsed,
       );
       await expect(page.getByTestId('activity-Sam')).toBeVisible();
     },
@@ -224,14 +231,8 @@ export const SHOTS: readonly ShotDef[] = [
   {
     name: 'more-time',
     tab: 0,
-    // Armed once via the demo API (idempotent under the pinned clock):
-    // +30 min on Alex ⇒ «Temps bonus jusqu'à 21 h 15» on every capture.
-    arm: async (api) => {
-      const res = await api.post(`${DEMO_API}/screen/override`, {
-        data: { target: 'Alex', minutes: 30 },
-      });
-      expect(res.ok()).toBe(true);
-    },
+    // What «+30 min» sends: 30 minutes after the curfew of tonight.
+    arm: (api) => post(api, '/screen/override', { target: 'Alex', until: '2026-07-17T22:30:00' }),
     prepare: async (page, locale) => {
       await expect(page.getByTestId('kid-card-Alex')).toContainText(COPY[locale].bonusUntil);
       await expect(page.getByTestId('kid-card-Sam')).toBeVisible();
@@ -240,18 +241,24 @@ export const SHOTS: readonly ShotDef[] = [
   {
     name: 'homework',
     tab: 0,
-    // Homework display is client-local (Home keeps the window from the
-    // engine's `until`), so each capture clicks «Devoirs» itself. The demo
-    // reply derives from the pinned clock ⇒ identical bytes every time.
-    // NOTE: no settleHome here — Alex's next-event line is the armed
-    // `more-time` bonus at this point, not the curfew countdown.
+    arm: (api) => post(api, '/screen/homework', { target: 'Alex', action: 'start' }),
     prepare: async (page, locale) => {
-      const alex = page.getByTestId('kid-card-Alex');
-      await expect(alex).toBeVisible();
+      await expect(page.getByTestId('kid-card-Alex')).toContainText(COPY[locale].homeworkUntil);
       await expect(page.getByTestId('kid-card-Sam')).toBeVisible();
-      await expect(alex.getByRole('progressbar')).toBeVisible(); // budget landed
-      await alex.getByRole('button', { name: COPY[locale].homeworkBtn, exact: true }).click();
-      await expect(alex).toContainText(COPY[locale].homeworkUntil);
+    },
+  },
+  {
+    name: 'paused',
+    tab: 0,
+    arm: async (api) => {
+      await post(api, '/screen/homework', { target: 'Alex', action: 'stop' });
+      await post(api, '/screen/pause', { who: 'kids', duration_minutes: 60 });
+    },
+    prepare: async (page, locale) => {
+      await expect(page.getByTestId('kid-card-Alex')).toContainText(COPY[locale].pausedUntil);
+      // Sam's curfew begins before the pause ends.
+      await expect(page.getByTestId('kid-card-Sam')).toContainText(COPY[locale].pausedThenCurfew);
+      await expect(page.getByRole('button', { name: COPY[locale].resumeButton })).toBeVisible();
     },
   },
 ];

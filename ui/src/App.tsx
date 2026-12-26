@@ -4,12 +4,14 @@
  */
 
 import { useState } from 'react';
+import { ErrorBanner } from './components/ErrorBanner';
 import { t, useLocale, type MessageKey } from './i18n';
 import { Activity } from './screens/Activity';
 import { Devices } from './screens/Device';
 import { Home } from './screens/Home';
 import { Schedule } from './screens/Schedule';
 import { Settings } from './screens/Settings';
+import { dismissLostRefusal, useLostRefusal } from './truth';
 
 export type ScreenId = 'home' | 'devices' | 'schedule' | 'activity' | 'settings';
 
@@ -25,6 +27,7 @@ export function App() {
   // Subscribing here re-renders the whole shell on locale flip.
   useLocale();
   const [active, setActive] = useState<ScreenId>('home');
+  const late = useLostRefusal();
 
   return (
     <div className="app">
@@ -42,6 +45,16 @@ export function App() {
         ))}
       </nav>
       <main className="content">
+        {late !== null && (
+          <div className="banners banners-late">
+            <ErrorBanner
+              about={t('error.late')}
+              error={late.error}
+              names={late.names}
+              onDismiss={dismissLostRefusal}
+            />
+          </div>
+        )}
         {active === 'home' && <Home />}
         {active === 'devices' && <Devices />}
         {active === 'schedule' && <Schedule />}

@@ -84,7 +84,8 @@ def compute_budget(conn: sqlite3.Connection, member: str, budget_cfg,
 
     Payload: {"daily_minutes", "used_minutes", "remaining_minutes",
     "warn_at_pct", "armed"} — remaining is clamped at 0 (exhausted, never
-    negative). `armed` echoes the caller's top-level `budget_enforce` gate.
+    negative). `armed` echoes what the caller knows: does a spent budget stop
+    the devices, or is it only counted?
     """
     if not budget_cfg or not isinstance(budget_cfg, dict):
         return None

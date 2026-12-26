@@ -7,13 +7,29 @@
  * numbers only («sans limite») — an honest absence, not a full green bar.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError, apiGet } from '../api';
+import { apiGet } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { formatDuration } from '../time';
+import { useTruth } from '../truth';
 import type { LimitGroup, LimitsResponse, StatusResponse } from '../types';
 import { BudgetBar } from '../components/BudgetBar';
-import { ErrorBanner } from '../components/ErrorBanner';
+import { Screen } from '../components/Screen';
+
+interface ActivityTruth {
+  status: StatusResponse;
+  limits: Record<string, LimitsResponse>;
+}
+
+async function loadActivity(): Promise<ActivityTruth> {
+  const status = await apiGet<StatusResponse>('/screen/status');
+  const perKid = await Promise.all(
+    status.children.map(async ({ name }) => {
+      const path = `/screen/limits?member=${encodeURIComponent(name)}`;
+      return [name, await apiGet<LimitsResponse>(path)] as const;
+    }),
+  );
+  return { status, limits: Object.fromEntries(perKid) };
+}
 
 export type UsageTone = 'ok' | 'warn' | 'bad';
 
@@ -27,25 +43,22 @@ export function usageTone(group: LimitGroup): UsageTone {
   return 'ok';
 }
 
+/** The groups of the engine's activity/category_map.py. */
 const GROUP_LABELS: Record<string, MessageKey> = {
-  entertainment: 'activity.groups.entertainment',
-  games: 'activity.groups.games',
   gaming: 'activity.groups.gaming',
-  educational: 'activity.groups.educational',
-  social: 'activity.groups.social',
-  streaming: 'activity.groups.streaming',
   video_streaming: 'activity.groups.video_streaming',
+  social: 'activity.groups.social',
+  educational: 'activity.groups.educational',
+  messaging: 'activity.groups.messaging',
+  audio: 'activity.groups.audio',
+  adult: 'activity.groups.adult',
+  activity: 'activity.groups.activity',
 };
 
 /** Translated group name; unknown engine groups fall back to the raw key. */
 export function groupLabel(group: string): string {
   const key = GROUP_LABELS[group];
   return key === undefined ? group : t(key);
-}
-
-function asApiError(err: unknown): ApiError {
-  if (err instanceof ApiError) return err;
-  return new ApiError('network', String(err), { cause: err });
 }
 
 function UsageRow({ name, group }: { name: string; group: LimitGroup }) {
@@ -77,93 +90,60 @@ function UsageRow({ name, group }: { name: string; group: LimitGroup }) {
 }
 
 export function Activity() {
-  const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [limits, setLimits] = useState<Record<string, LimitsResponse> | null>(null);
-  const [loadError, setLoadError] = useState<ApiError | null>(null);
-
-  const refresh = useCallback(async () => {
-    const st = await apiGet<StatusResponse>('/screen/status');
-    const perKid = await Promise.all(
-      st.children.map(async (child) => {
-        const lim = await apiGet<LimitsResponse>(
-          `/screen/limits?member=${encodeURIComponent(child.name)}`,
-        );
-        return [child.name, lim] as const;
-      }),
-    );
-    setStatus(st);
-    setLimits(Object.fromEntries(perKid));
-    setLoadError(null);
-  }, []);
-
-  useEffect(() => {
-    refresh().catch((err) => setLoadError(asApiError(err)));
-  }, [refresh]);
-
-  if (loadError && (status === null || limits === null)) {
-    return (
-      <section className="screen">
-        <h1 className="screen-title">{t('nav.activity')}</h1>
-        <ErrorBanner
-          error={loadError}
-          onRetry={() => refresh().catch((e) => setLoadError(asApiError(e)))}
-        />
-      </section>
-    );
-  }
-
-  if (status === null || limits === null) {
-    return (
-      <section className="screen">
-        <h1 className="screen-title">{t('nav.activity')}</h1>
-        <p className="screen-placeholder">{t('common.loading')}</p>
-      </section>
-    );
-  }
-
+  const source = useTruth(loadActivity);
   return (
-    <section className="screen">
-      <h1 className="screen-title">{t('nav.activity')}</h1>
+    <Screen title={t('nav.activity')} source={source}>
+      {({ status, limits }) => (
+        <>
+          {/* One switch of the engine for all limits, so one line for all children. */}
+          {Object.values(limits).some((l) => !l.enforced) && (
+            <p className="activity-counted-only">{t('activity.notEnforced')}</p>
+          )}
+          <div className="activity-list">
+            {status.children.map((child) => {
+              const kidLimits = limits[child.name];
+              return (
+                <article
+                  className="activity-card"
+                  key={child.name}
+                  data-testid={`activity-${child.name}`}
+                >
+                  <h2 className="activity-kid">{child.name}</h2>
 
-      <div className="activity-list">
-        {status.children.map((child) => {
-          const kidLimits = limits[child.name];
-          return (
-            <article className="activity-card" key={child.name} data-testid={`activity-${child.name}`}>
-              <h2 className="activity-kid">{child.name}</h2>
+                  {/* Budget view — the cross-device daily budget when configured. */}
+                  {child.budget ? (
+                    <BudgetBar budget={child.budget} />
+                  ) : (
+                    <p className="activity-no-budget">{t('activity.noBudget')}</p>
+                  )}
 
-              {/* Budget view — the cross-device daily budget when configured. */}
-              {child.budget ? (
-                <BudgetBar budget={child.budget} />
-              ) : (
-                <p className="activity-no-budget">{t('activity.noBudget')}</p>
-              )}
-
-              {kidLimits && (
-                <>
-                  <h3 className="section-subtitle">{t('activity.sectionGroups')}</h3>
-                  <ul className="usage-list">
-                    {Object.entries(kidLimits.groups).map(([name, group]) => (
-                      <UsageRow key={name} name={name} group={group} />
-                    ))}
-                  </ul>
-                  <p className="activity-credits">
-                    {t('activity.credits', {
-                      duration: formatDuration(kidLimits.credit_balance_minutes),
-                    })}
-                  </p>
-                  <p className="activity-earned">
-                    {t('activity.earned', {
-                      edu: kidLimits.earned_today.educational,
-                      steps: kidLimits.earned_today.steps,
-                    })}
-                  </p>
-                </>
-              )}
-            </article>
-          );
-        })}
-      </div>
-    </section>
+                  {kidLimits && (
+                    <>
+                      <h3 className="section-subtitle">{t('activity.sectionGroups')}</h3>
+                      <ul className="usage-list">
+                        {Object.entries(kidLimits.groups).map(([name, group]) => (
+                          <UsageRow key={name} name={name} group={group} />
+                        ))}
+                      </ul>
+                      <p className="activity-credits">
+                        {t('activity.credits', {
+                          duration: formatDuration(kidLimits.credit_balance_minutes),
+                        })}
+                      </p>
+                      <p className="activity-earned">
+                        {t('activity.earned', {
+                          edu: kidLimits.earned_today.educational,
+                          steps: kidLimits.earned_today.steps,
+                        })}
+                      </p>
+                    </>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </Screen>
   );
 }

@@ -88,6 +88,18 @@ class TestOverrideScheduleFormatTarget:
         assert resp.status == 200
         assert "legacykid" in st._overrides
 
+    async def test_a_child_without_hours_is_valid_too(self, patched_module, monkeypatch):
+        """Such a child closes at the default 22:00, so a parent can give more time."""
+        st = patched_module
+        st._config["family"]["newkid"] = {"role": "child"}
+        assert st._get_effective_schedule(st._config["family"]["newkid"])[0] == "22:00"
+        monkeypatch.setattr(st, "_notify_parents", _quiet)
+
+        resp = await st.handle_screen_override(
+            _FakeJsonReq({"target": "newkid", "minutes": 15}))
+        assert resp.status == 200
+        assert "newkid" in st._overrides
+
     async def test_unknown_target_still_rejected(self, patched_module, monkeypatch):
         st = patched_module
         monkeypatch.setattr(st, "_notify_parents", _quiet)

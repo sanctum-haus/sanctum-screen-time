@@ -26,7 +26,8 @@ function ChildRow({ child }: { child: ScreenChild }) {
         <div>
           <p className="text-sm font-medium text-gray-200 capitalize">{child.name}</p>
           <p className="text-xs text-gray-500">
-            {child.schedule_type} &middot; {child.curfew}&ndash;{child.wake}
+            {child.schedule_type}
+            {child.curfew && <> &middot; {child.curfew}&ndash;{child.wake}</>}
           </p>
         </div>
       </div>

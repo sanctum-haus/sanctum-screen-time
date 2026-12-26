@@ -64,6 +64,111 @@ def _audit_lines(st):
     return [json.loads(ln) for ln in Path(st.YAML_CHANGE_LOG).read_text().splitlines() if ln.strip()]
 
 
+# ── The first layer of an entry that had none ────────────────────────
+
+
+def _set_entry(st, kind, name, entry):
+    cfg = _yaml(st)
+    cfg[kind][name] = entry
+    Path(st.DEVICES_PATH).write_text(yaml.safe_dump(cfg))
+    st._load_config()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("own, weekday", [
+    ({"curfew": "20:00", "wake": "06:30"}, {"curfew": "20:00", "wake": "06:30"}),
+    ({"curfew": 1200, "wake": 390}, {"curfew": "20:00", "wake": "06:30"}),  # unquoted in YAML 1.1
+    ({}, {"curfew": "22:00", "wake": "07:00"}),
+    ({"curfew": None}, {"curfew": None, "wake": "07:00"}),
+])
+@pytest.mark.parametrize("path, body", [
+    ("/screen/schedule/sam", {"layer": "friday", "curfew": "22:30", "wake": "08:00"}),
+    ("/screen/study-mode/sam", {"enabled": False, "curfew": "19:30", "wake": "07:00", "screens": []}),
+])
+async def test_the_first_layer_keeps_the_hours_of_the_other_days(
+        write_client, write_module, own, weekday, path, body):
+    _set_entry(write_module, "family", "sam", {"role": "child", **own})
+    info = write_module._cfg("family")["sam"]
+    wednesday = write_module.datetime(2026, 7, 15, 20, 30)
+    before = write_module._get_effective_schedule(info, wednesday)[:2]
+
+    resp = await write_client.post(path, json=body)
+    assert resp.status == 200, await resp.text()
+    assert _yaml(write_module)["family"]["sam"]["schedule"]["weekday"] == weekday
+    info = write_module._cfg("family")["sam"]
+    after = write_module._get_effective_schedule(info, wednesday)[:2]
+    assert [write_module._public_clock(v) for v in after] == \
+        [write_module._public_clock(v) for v in before]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("no_curfew", [False, "off", "No", ""])
+async def test_a_curfew_that_is_off_stays_off(write_client, write_module, no_curfew):
+    """`curfew: off` is false in YAML. The first layer must not make a text of it that no clock can read."""
+    _set_entry(write_module, "family", "sam", {"role": "child", "curfew": no_curfew})
+    resp = await write_client.post(
+        "/screen/schedule/sam", json={"layer": "friday", "curfew": "22:30", "wake": "08:00"})
+    assert resp.status == 200, await resp.text()
+    assert _yaml(write_module)["family"]["sam"]["schedule"]["weekday"] == {"curfew": None, "wake": "07:00"}
+    assert (await write_client.get("/screen/status")).status == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("empty", [{}, {"schedule": {}}])
+@pytest.mark.parametrize("path, body", [
+    ("/screen/schedule/test_tv", {"layer": "friday", "curfew": "22:30", "wake": "08:00"}),
+    ("/screen/study-mode/sam", {"enabled": True, "curfew": "19:30", "wake": "07:00"}),  # every screen
+])
+async def test_a_screen_keeps_its_own_hours_under_the_first_layer(
+        write_client, write_module, empty, path, body):
+    _set_entry(write_module, "family", "sam", {"role": "child"})
+    _set_entry(write_module, "screens", "test_tv", {
+        "name": "Test TV", "curfew": "20:00", "wake": "06:30", "macs": ["DD:EE:FF:00:0A:30"], **empty})
+    resp = await write_client.post(path, json=body)
+    assert resp.status == 200, await resp.text()
+    assert _yaml(write_module)["screens"]["test_tv"]["schedule"]["weekday"] == \
+        {"curfew": "20:00", "wake": "06:30"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("layer, curfew, status", [
+    ("friday", "00:30", 400), ("saturday", "11:59", 400), ("sunday", "00:30", 400), ("friday", "12:00", 200),
+    ("weekend", "00:30", 200), ("weekday", "00:30", 200), ("holiday", "00:30", 200), ("study_mode", "00:30", 200),
+])
+async def test_a_curfew_after_midnight_goes_with_the_night(write_client, write_module, layer, curfew, status):
+    """The row of Saturday counts from midnight to midnight. A curfew at 00:30 in it would close Friday night."""
+    before = _yaml(write_module)
+    resp = await write_client.post(
+        "/screen/schedule/jordan", json={"layer": layer, "curfew": curfew, "wake": "09:00"})
+    assert resp.status == status, await resp.text()
+    if status == 400:
+        assert (await resp.json())["error"] == \
+            f"the {layer} row counts for that day alone, so its curfew must be 12:00 or later"
+        assert _yaml(write_module) == before
+
+
+@pytest.mark.asyncio
+async def test_the_first_layer_of_a_screen_keeps_its_hours_too(write_client, write_module):
+    resp = await write_client.post(
+        "/screen/schedule/test_tv", json={"layer": "weekend", "curfew": "23:00", "wake": "09:00"})
+    assert resp.status == 200, await resp.text()
+    assert _yaml(write_module)["screens"]["test_tv"]["schedule"] == {
+        "weekday": {"curfew": "22:00", "wake": "07:00"},
+        "weekend": {"curfew": "23:00", "wake": "09:00"},
+    }
+
+
+@pytest.mark.asyncio
+async def test_the_week_shows_no_hours_that_the_engine_does_not_use(write_client, write_module):
+    """Hours beside a `schedule` without a weekday layer count for nothing."""
+    _set_entry(write_module, "family", "sam", {
+        "role": "child", "curfew": "20:00", "wake": "06:30",
+        "schedule": {"friday": {"curfew": "22:30", "wake": "08:00"}}})
+    week = (await (await write_client.get("/screen/schedule?child=sam")).json())["schedules"]["sam"]
+    assert week["weekday"] == {}
+    assert week["friday"] == {"curfew": "22:30", "wake": "08:00"}
+
+
 # ── Endpoint 1: POST /screen/study-mode/<child> ──────────────────────
 
 

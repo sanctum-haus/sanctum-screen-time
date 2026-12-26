@@ -11,10 +11,11 @@
  * Save → engine → refetch. A classified failure keeps the sheet open.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { ApiError, apiGet, apiPost } from '../api';
+import { useState } from 'react';
+import { apiGet, apiPost } from '../api';
 import { intlLocale, t } from '../i18n';
 import { formatWallClock, parseLocalIso } from '../time';
+import { useTruth } from '../truth';
 import type {
   MemberSchedule,
   ScheduleLayer,
@@ -25,12 +26,7 @@ import type {
 import { SCHEDULE_LAYERS } from '../types';
 import type { MessageKey } from '../i18n';
 import { ConfirmSheet } from '../components/ConfirmSheet';
-import { ErrorBanner } from '../components/ErrorBanner';
-
-function asApiError(err: unknown): ApiError {
-  if (err instanceof ApiError) return err;
-  return new ApiError('network', String(err), { cause: err });
-}
+import { Screen, sheetBanner } from '../components/Screen';
 
 function layerLabel(layer: ScheduleLayerId): string {
   return t(`schedule.layer.${layer}`);
@@ -73,8 +69,25 @@ function formatStudyDate(iso: string): string {
 }
 
 /**
+ * The hours in force, when no row of the week shows them: the engine has hours
+ * of its own for a night or a layer that nobody set.
+ */
+export function effectiveLine(member: MemberSchedule): string | null {
+  const { effective_curfew: curfew, effective_wake: wake, schedule_type: type } = member;
+  if (curfew === null || wake === null) return t('kid.noCurfew');
+  const row = SCHEDULE_LAYERS.find((layer) => layerIsEffective(type, layer));
+  const shown = row === undefined ? {} : layerSlot(member, row);
+  if (shown.curfew === curfew && shown.wake === wake) return null;
+  return t('schedule.effectiveHours', {
+    curfew: formatWallClock(curfew),
+    wake: formatWallClock(wake),
+  });
+}
+
+/**
  * Why this row exists. Study mode says «Activé» only while its date still
- * covers today. A stored switch whose date has passed is not tonight.
+ * covers today. A stored switch whose date has passed is not tonight. The
+ * last study night holds until noon of the next day, and the engine knows it.
  */
 export function layerNote(
   member: MemberSchedule,
@@ -87,7 +100,8 @@ export function layerNote(
   if (layer === 'study_mode') {
     const slot = layerSlot(member, layer);
     if (slot.enabled) {
-      const expired = Boolean(slot.until && today && slot.until < today);
+      const runs = layerIsEffective(member.schedule_type, layer);
+      const expired = !runs && Boolean(slot.until && today && slot.until < today);
       if (expired) {
         parts.push(t('schedule.studyExpired'));
       } else {
@@ -109,24 +123,26 @@ interface EditState {
   wake: string;
 }
 
+/**
+ * The rows of Friday, Saturday and Sunday count from midnight to midnight, so
+ * the engine refuses a curfew before noon there: 00:30 in the row of Saturday
+ * would close the night of Friday.
+ */
+function closesTheNightBefore({ layer, curfew }: EditState): boolean {
+  return ['friday', 'saturday', 'sunday'].includes(layer) && curfew !== '' && curfew < '12:00';
+}
+
+const loadSchedule = () => apiGet<ScheduleResponse>('/screen/schedule');
+
 export function Schedule() {
-  const [schedule, setSchedule] = useState<ScheduleResponse | null>(null);
-  const [loadError, setLoadError] = useState<ApiError | null>(null);
-  const [actionError, setActionError] = useState<ApiError | null>(null);
+  const source = useTruth(loadSchedule);
   const [edit, setEdit] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const refresh = useCallback(async () => {
-    setSchedule(await apiGet<ScheduleResponse>('/screen/schedule'));
-    setLoadError(null);
-  }, []);
-
-  useEffect(() => {
-    refresh().catch((err) => setLoadError(asApiError(err)));
-  }, [refresh]);
+  const tooEarly = edit !== null && closesTheNightBefore(edit);
 
   function openEdit(member: string, layer: ScheduleLayerId, current: MemberSchedule): void {
     const slot = layerSlot(current, layer);
+    source.clearActionError();
     setEdit({
       member,
       layer,
@@ -135,136 +151,116 @@ export function Schedule() {
     });
   }
 
-  async function save(): Promise<void> {
-    if (edit === null || edit.curfew === '' || edit.wake === '') return;
+  async function save({ member, layer, curfew, wake }: EditState): Promise<void> {
     setSaving(true);
-    setActionError(null);
-    try {
-      await apiPost<ScheduleWriteResponse>(`/screen/schedule/${encodeURIComponent(edit.member)}`, {
-        layer: edit.layer,
-        curfew: edit.curfew,
-        wake: edit.wake,
-      });
-    } catch (err) {
-      // Failure: sheet stays open, banner says exactly what went wrong.
-      setActionError(asApiError(err));
-      setSaving(false);
-      return;
-    }
-    try {
-      await refresh(); // engine truth replaces the local view
-    } catch (err) {
-      setActionError(asApiError(err));
-    }
+    const reply = await source.act(() =>
+      apiPost<ScheduleWriteResponse>(`/screen/schedule/${encodeURIComponent(member)}`, {
+        layer,
+        curfew,
+        wake,
+      }),
+    );
     setSaving(false);
-    setEdit(null);
+    // Failure: the sheet stays open, and its banner says exactly what went wrong.
+    if (reply !== null) setEdit(null);
   }
-
-  if (loadError && schedule === null) {
-    return (
-      <section className="screen">
-        <h1 className="screen-title">{t('nav.schedule')}</h1>
-        <ErrorBanner
-          error={loadError}
-          onRetry={() => refresh().catch((e) => setLoadError(asApiError(e)))}
-        />
-      </section>
-    );
-  }
-
-  if (schedule === null) {
-    return (
-      <section className="screen">
-        <h1 className="screen-title">{t('nav.schedule')}</h1>
-        <p className="screen-placeholder">{t('common.loading')}</p>
-      </section>
-    );
-  }
-
-  const todayLine = t('schedule.intro', {
-    date: new Intl.DateTimeFormat(intlLocale(), {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    }).format(parseLocalIso(`${schedule.date}T00:00:00`)),
-  });
 
   return (
-    <section className="screen">
-      <h1 className="screen-title">{t('nav.schedule')}</h1>
-      <p className="schedule-intro">{todayLine}</p>
-      {schedule.is_holiday && schedule.holiday_name !== null && (
-        <p className="schedule-holiday">{t('schedule.holiday', { name: schedule.holiday_name })}</p>
-      )}
-
-      {actionError && <ErrorBanner error={actionError} onDismiss={() => setActionError(null)} />}
-
-      <div className="schedule-list">
-        {Object.entries(schedule.schedules).map(([member, memberSchedule]) => (
-          <article className="schedule-card" key={member} data-testid={`schedule-${member}`}>
-            <h2 className="schedule-member">{member}</h2>
-            <ul className="layer-list">
-              {SCHEDULE_LAYERS.map((layer) => {
-                const effective = layerIsEffective(memberSchedule.schedule_type, layer);
-                const note = layerNote(memberSchedule, layer, schedule.date);
-                return (
-                  <li
-                    key={layer}
-                    className={effective ? 'layer-row layer-effective' : 'layer-row'}
-                    data-testid={`layer-${member}-${layer}`}
-                  >
-                    <span className="layer-name">
-                      {layerLabel(layer)}
-                      {effective && <span className="layer-badge">{t('schedule.effectiveNow')}</span>}
-                    </span>
-                    <span className="layer-times">{layerLine(memberSchedule, layer)}</span>
-                    {note && <span className="layer-note">{note}</span>}
-                    <button
-                      type="button"
-                      className="device-btn layer-edit"
-                      aria-label={`${t('schedule.edit')} — ${member} — ${layerLabel(layer)}`}
-                      onClick={() => openEdit(member, layer, memberSchedule)}
-                    >
-                      {t('schedule.edit')}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </article>
-        ))}
-      </div>
-
-      {edit && (
-        <ConfirmSheet
-          title={t('schedule.editTitle', { name: edit.member, layer: layerLabel(edit.layer) })}
-          confirmLabel={t('schedule.save')}
-          confirmDisabled={edit.curfew === '' || edit.wake === ''}
-          busy={saving}
-          onConfirm={() => void save()}
-          onCancel={() => setEdit(null)}
-        >
-          <label className="sheet-field">
-            <span>{t('schedule.curfew')}</span>
-            <input
-              type="time"
-              value={edit.curfew}
-              onChange={(e) => setEdit({ ...edit, curfew: e.target.value })}
-            />
-          </label>
-          <label className="sheet-field">
-            <span>{t('schedule.wake')}</span>
-            <input
-              type="time"
-              value={edit.wake}
-              onChange={(e) => setEdit({ ...edit, wake: e.target.value })}
-            />
-          </label>
-          {(edit.curfew === '' || edit.wake === '') && (
-            <p className="sheet-hint">{t('schedule.fillHint')}</p>
+    <Screen title={t('nav.schedule')} source={source} sheetOpen={edit !== null}>
+      {(schedule) => (
+        <>
+          <p className="schedule-intro">
+            {t('schedule.intro', {
+              date: new Intl.DateTimeFormat(intlLocale(), {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              }).format(parseLocalIso(`${schedule.date}T00:00:00`)),
+            })}
+          </p>
+          {schedule.is_holiday && schedule.holiday_name !== null && (
+            <p className="schedule-holiday">
+              {t('schedule.holiday', { name: schedule.holiday_name })}
+            </p>
           )}
-        </ConfirmSheet>
+
+          <div className="schedule-list">
+            {Object.entries(schedule.schedules).map(([member, memberSchedule]) => {
+              const inForce = effectiveLine(memberSchedule);
+              return (
+                <article className="schedule-card" key={member} data-testid={`schedule-${member}`}>
+                  <h2 className="schedule-member">{member}</h2>
+                  {inForce && <p className="schedule-effective">{inForce}</p>}
+                  <ul className="layer-list">
+                    {SCHEDULE_LAYERS.map((layer) => {
+                      const effective = layerIsEffective(memberSchedule.schedule_type, layer);
+                      const note = layerNote(memberSchedule, layer, schedule.date);
+                      return (
+                        <li
+                          key={layer}
+                          className={effective ? 'layer-row layer-effective' : 'layer-row'}
+                          data-testid={`layer-${member}-${layer}`}
+                        >
+                          <span className="layer-name">
+                            {layerLabel(layer)}
+                            {effective && (
+                              <span className="layer-badge">{t('schedule.effectiveNow')}</span>
+                            )}
+                          </span>
+                          <span className="layer-times">{layerLine(memberSchedule, layer)}</span>
+                          {note && <span className="layer-note">{note}</span>}
+                          <button
+                            type="button"
+                            className="device-btn layer-edit"
+                            aria-label={[t('schedule.edit'), member, layerLabel(layer)].join(', ')}
+                            disabled={saving}
+                            onClick={() => openEdit(member, layer, memberSchedule)}
+                          >
+                            {t('schedule.edit')}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </article>
+              );
+            })}
+          </div>
+
+          {edit && (
+            <ConfirmSheet
+              title={t('schedule.editTitle', { name: edit.member, layer: layerLabel(edit.layer) })}
+              confirmLabel={t('schedule.save')}
+              confirmDisabled={edit.curfew === '' || edit.wake === '' || tooEarly}
+              busy={saving}
+              banner={sheetBanner(source)}
+              onConfirm={() => void save(edit)}
+              onCancel={() => setEdit(null)}
+            >
+              <label className="sheet-field">
+                <span>{t('schedule.curfew')}</span>
+                <input
+                  type="time"
+                  value={edit.curfew}
+                  onChange={(e) => setEdit({ ...edit, curfew: e.target.value })}
+                />
+              </label>
+              <label className="sheet-field">
+                <span>{t('schedule.wake')}</span>
+                <input
+                  type="time"
+                  value={edit.wake}
+                  onChange={(e) => setEdit({ ...edit, wake: e.target.value })}
+                />
+              </label>
+              {(edit.curfew === '' || edit.wake === '') && (
+                <p className="sheet-hint">{t('schedule.fillHint')}</p>
+              )}
+              {tooEarly && <p className="sheet-hint">{t('schedule.fromNoon')}</p>}
+            </ConfirmSheet>
+          )}
+        </>
       )}
-    </section>
+    </Screen>
   );
 }

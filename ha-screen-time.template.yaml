@@ -138,7 +138,7 @@ template:
         state: >-
           {% set children = state_attr('sensor.screen_time_status', 'children') %}
           {% if children and children | length > @IDX@ %}
-            {{ children[@IDX@].curfew | default('--:--') }}
+            {{ children[@IDX@].curfew | default('--:--', true) }}
           {% else %}
             --:--
           {% endif %}
@@ -168,12 +168,14 @@ template:
           {% set children = state_attr('sensor.screen_time_status', 'children') %}
           {% if children and children | length > 0 %}
             {% set m = children[0].minutes_until_curfew | default(0) | float %}
-            {% if m <= 0 %}
+            {% if children[0].curfew_active %}
               Actif
+            {% elif m <= 0 %}
+              --
             {% elif m < 60 %}
-              {{ m | round(0) }} min
+              {{ m | int }} min
             {% else %}
-              {{ (m / 60) | round(0) | int }}h{{ '%02d' | format((m % 60) | int) }}
+              {{ (m // 60) | int }}h{{ '%02d' | format((m % 60) | int) }}
             {% endif %}
           {% else %}
             --
