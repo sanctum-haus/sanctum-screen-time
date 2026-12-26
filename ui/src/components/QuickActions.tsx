@@ -43,7 +43,7 @@ export function quickActions(child: ChildStatus, homeworkRuns: boolean): QuickAc
   if (child.hold_kind === 'manual' || closed) return ['unblock', homework];
   // In a curfew the devices are closed anyway, unless more time runs.
   const open = !child.curfew_active || (!child.personal_blocked && child.override_until !== null);
-  const limited = open && child.limits_closed.length > 0;
+  const limited = open && Boolean(child.limits_closed?.length);
   return [
     ...(limited ? (['unblock'] as const) : []),
     ...(canGetMoreTime(child) ? (['plus15', 'plus30'] as const) : []),

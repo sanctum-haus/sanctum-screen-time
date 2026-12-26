@@ -15,7 +15,8 @@ from urllib.parse import unquote
 
 import pytest
 
-PHONE, TABLET = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"
+PHONE, TABLET, WATCH = "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03"
+RILEYS_PHONE = "AA:BB:CC:DD:EE:77"
 CONSOLE, TV = "CC:DD:EE:00:0A:30", "DD:EE:FF:00:0A:30"
 APPLE_TV = ("DD:EE:FF:00:0A:31", "DD:EE:FF:00:0A:32")
 GAMES, VIDEOS = "roblox", "youtube"
@@ -149,6 +150,18 @@ def house(patched_module, monkeypatch):
     st._config["family"]["jordan"].pop("winddown")
     st._config["service_categories"] = {"gaming": [GAMES], "social": ["tiktok"], "streaming": [VIDEOS]}
     return house
+
+
+def spoken(house):
+    return [call.args[1] for call in house.engine._sonos_warning.call_args_list]
+
+
+def spend_2_limits(house):
+    house.engine._config["activity_caps_enforce"] = True
+    house.engine._config["family"]["jordan"]["activity_limits"] = {
+        "gaming": {"hard_stop_at": 30}, "video_streaming": {"hard_stop_at": 30}}
+    house.used(PHONE, GAMES, 40)
+    house.used(TABLET, VIDEOS, 30)
 
 
 def spend_a_budget(house, minutes=60):
@@ -309,6 +322,224 @@ async def test_a_parent_who_unblocks_counts_also_when_nothing_was_closed_yet(hou
     assert house.box.closed(PHONE) == set()
 
 
+@pytest.mark.parametrize("personal", ["macpause", "off"])
+async def test_an_unblock_that_the_firewall_did_not_hear_comes_later(house, personal):
+    """The app said that nothing was closed any more, and the games stayed closed until noon."""
+    house.engine._config["family"]["jordan"]["enforce_personal"] = personal
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    house.box.silent.update({PHONE, TABLET})
+    for _tap in (1, 2):
+        status, reply = await house.ask("handle_screen_unblock", target="jordan")
+        assert (status, {f["mac"] for f in reply["failures"]}) == (502, {PHONE, TABLET})
+    house.box.silent.clear()
+    for moment in ((13, 18, 2), (13, 18, 30), (14, 8, 0)):
+        await house.at(2026, 7, *moment)
+        assert house.box.closed(PHONE) == house.box.closed(TABLET) == set(), moment
+
+
+async def test_a_parent_who_unblocks_the_child_leaves_the_tv_that_a_parent_closed(house):
+    """This TV stands on the child's list. Only its games belong to the child's budget."""
+    house.engine._config["family"]["jordan"]["personal_devices"].append({"name": "TV", "mac": TV})
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    await house.ask("handle_screen_block", target="test_tv", minutes=60)
+    status, _ = await house.ask("handle_screen_unblock", target="jordan")
+    assert status == 200 and house.box.closed(PHONE) == house.box.closed(TV) == set()
+    assert TV in house.box.paused and "test_tv" in house.engine._blocked_screens
+    await house.at(2026, 7, 13, 18, 5)
+    assert TV in house.box.paused and house.box.closed(TV) == set()
+
+
+async def test_the_limits_of_2_children_on_1_tv(two_children):
+    """It opens when the limits of both are over."""
+    house = two_children
+    family = house.engine._config["family"]
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    for child in ("jordan", "riley"):
+        family[child]["personal_devices"].append({"name": "TV", "mac": TV})
+    family["riley"]["budget"] = {"daily_minutes": 60}
+    house.used(RILEYS_PHONE, GAMES, 60)
+    await house.at(2026, 7, 13, 18, 1)
+    assert GAMES in house.box.closed(PHONE) and GAMES in house.box.closed(TV)
+    await house.ask("handle_screen_unblock", target="jordan")
+    assert house.box.closed(PHONE) == set() and GAMES in house.box.closed(TV)
+    await house.ask("handle_screen_unblock", target="riley")
+    assert house.box.closed(RILEYS_PHONE) == house.box.closed(TV) == set()
+
+
+async def test_a_parent_who_unblocks_the_child_leaves_a_screen_that_its_services_close(house):
+    """Its curfew is made of the same rules as the limit."""
+    st, apple = house.engine, APPLE_TV[0]
+    st._config["screens"]["test_appletv"].update(
+        schedule={"weekday": {"curfew": "20:00", "wake": "07:00"}}, blocked_services=["netflix"])
+    st._config["family"]["jordan"]["personal_devices"].append({"name": "Apple TV", "mac": apple})
+    house.set(2026, 7, 13, 20, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 20, 1)
+    assert {"netflix", GAMES} <= house.box.closed(apple)
+    status, _ = await house.ask("handle_screen_unblock", target="jordan")
+    assert status == 200 and house.box.closed(PHONE) == set()
+    assert "netflix" in house.box.closed(apple)
+
+
+def slow_firewall(house, mac=""):
+    """Its first answer about rules (for this device) waits for `held`. `busy` says that it was asked."""
+    busy, held, straight = asyncio.Event(), asyncio.Event(), house.box.post
+
+    async def slow(session, path, data=None, *a, **k):
+        if path.endswith(f"{mac}/rules") and not busy.is_set():
+            busy.set()
+            await held.wait()
+        return await straight(session, path, data)
+
+    house.engine._bridge_post = slow
+    return busy, held
+
+
+@pytest.mark.parametrize("spend, close", [
+    (spend_a_budget, "_evaluate_budgets"), (spend_2_limits, "_evaluate_and_dispatch_activity")])
+@pytest.mark.parametrize("tap", ["unblock", "credit"])
+async def test_a_tap_while_the_limits_are_closing_opens_all_of_them(house, spend, close, tap):
+    """The firewall was still busy with the first group, and the others closed after the tap."""
+    house.set(2026, 7, 13, 18, 0)
+    spend(house)
+    earn(house, 30)
+    busy, held = slow_firewall(house)
+    closing = asyncio.create_task(getattr(house.engine, close)(None))
+    await busy.wait()
+    tapped = asyncio.create_task(
+        house.ask("handle_screen_unblock", target="jordan") if tap == "unblock"
+        else house.ask("handle_credit_redeem", target="jordan", minutes=30))
+    await asyncio.sleep(0.01)
+    held.set()
+    (status, _), _ = await asyncio.gather(tapped, closing)
+    assert status == 200
+    for minute in (1, 2, 25):
+        await house.at(2026, 7, 13, 18, minute)
+        assert house.box.closed(PHONE) == house.box.closed(TABLET) == set(), minute
+    assert not [title for title in house.said if "Activity cap" in title]
+
+
+async def test_the_message_does_not_count_a_tv_that_a_parent_opens_at_that_moment(house):
+    """Its first address was closed already, so the message said 4 of 2 devices."""
+    house.engine._config["family"]["jordan"]["personal_devices"] += [{"name": "TV", "mac": mac} for mac in APPLE_TV]
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    busy, held = slow_firewall(house, APPLE_TV[1])
+    closing = asyncio.create_task(house.engine._evaluate_budgets(None))
+    await busy.wait()
+    tapped = asyncio.create_task(house.ask("handle_screen_unblock", target="test_appletv"))
+    await asyncio.sleep(0.01)
+    held.set()
+    (status, _), _ = await asyncio.gather(tapped, closing)
+    assert status == 200 and [house.box.closed(mac) for mac in APPLE_TV] == [set(), set()]
+    assert GAMES in house.box.closed(TABLET) and all("2/2" in text for text in house.texts)
+
+
+async def test_a_tv_that_a_parent_opened_stays_open_when_the_limit_is_tried_again(house):
+    """No device had obeyed yet, so each round made the limit again for all of them."""
+    house.engine._config["family"]["jordan"]["personal_devices"].append({"name": "TV", "mac": TV})
+    house.box.silent.update({PHONE, TABLET, TV})
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    house.box.silent.clear()
+    status, _ = await house.ask("handle_screen_unblock", target="test_tv")
+    await house.at(2026, 7, 13, 18, 2)
+    assert status == 200 and house.box.closed(TV) == set() and GAMES in house.box.closed(PHONE)
+    assert "2/2" in house.texts[-1]
+
+
+# ── a limit follows the settings ────────────────────────────────────────────
+
+async def test_a_limit_holds_on_the_devices_that_are_on_the_childs_list_now(house):
+    """The tablet that went to a parent stayed closed, and no tap could open it."""
+    family = house.engine._config["family"]
+    family["jordan"]["personal_devices"].append({"name": "TV", "mac": TV})
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    await house.ask("handle_screen_unblock", target="test_tv")
+    family["morgan"]["personal_devices"] = [{"name": "iPad", "mac": TABLET}]
+    family["jordan"]["personal_devices"] = [{"name": "Watch", "mac": WATCH}, {"name": "TV", "mac": TV}]
+    await house.at(2026, 7, 13, 18, 5)
+    assert house.box.closed(TABLET) == set()
+    assert GAMES in house.box.closed(PHONE) and GAMES in house.box.closed(WATCH)
+    assert house.box.closed(TV) == set()   # a parent opened it
+
+
+async def test_the_limits_of_a_child_who_left_the_settings_are_over(house):
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    house.engine._config["family"]["jordan"]["role"] = "parent"
+    await house.at(2026, 7, 13, 18, 2)
+    assert house.box.closed(PHONE) == house.box.closed(TABLET) == set()
+
+
+@pytest.mark.parametrize("change", ["more minutes", "no limit", "not enforced"])
+@pytest.mark.parametrize("spend", [spend_a_budget, spend_2_limits])
+async def test_a_limit_that_a_parent_changes_opens_at_once(house, spend, change):
+    """The app showed 30 minutes that were left, and «Blocked by a limit» below them."""
+    st = house.engine
+    child, budget = st._config["family"]["jordan"], spend is spend_a_budget
+    house.set(2026, 7, 13, 18, 0)
+    spend(house)
+    await house.at(2026, 7, 13, 18, 1)
+    assert GAMES in house.box.closed(PHONE)
+    if change == "not enforced":
+        st._config["budget_enforce" if budget else "activity_caps_enforce"] = False
+    elif change == "no limit":
+        child.pop("budget" if budget else "activity_limits")
+    elif budget:
+        child["budget"]["daily_minutes"] = 90
+    else:
+        child["activity_limits"]["gaming"]["hard_stop_at"] = 70
+    await house.at(2026, 7, 13, 18, 2)
+    assert GAMES not in house.box.closed(PHONE) and "gaming" not in st._limits_that_close("jordan")
+    videos_closed = change == "more minutes" and not budget   # this limit is still spent
+    assert (VIDEOS in house.box.closed(PHONE)) is videos_closed
+    if change == "more minutes":
+        house.set(2026, 7, 13, 18, 40)
+        house.used(PHONE, GAMES, 30)
+        await house.at(2026, 7, 13, 18, 41)
+        assert GAMES in house.box.closed(PHONE)
+        assert "Activity cap hit" in house.said[-1]
+
+
+async def test_more_minutes_do_not_end_what_a_parent_opened(house):
+    """An unblock lifts the limit for its whole day, also the new one."""
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    await house.ask("handle_screen_unblock", target="jordan")
+    child = house.engine._config["family"]["jordan"]
+    child["budget"]["daily_minutes"] = 90
+    child["personal_devices"].append({"name": "Watch", "mac": WATCH})
+    await house.at(2026, 7, 13, 18, 2)
+    house.set(2026, 7, 13, 18, 50)
+    house.used(PHONE, GAMES, 45)
+    await house.at(2026, 7, 13, 18, 51)
+    assert house.box.closed(PHONE) == house.box.closed(WATCH) == set()
+
+
+async def test_a_limit_of_0_minutes_goes_on_after_midnight(house):
+    """A check that somebody asks for can come before the first round of the new day."""
+    st = house.engine
+    st._config["activity_caps_enforce"] = True
+    st._config["family"]["jordan"].update(
+        enforce_personal="off", activity_limits={"gaming": {"hard_stop_at": 0, "daily_minutes": 0}})
+    await house.at(2026, 7, 13, 23, 59)
+    assert house.box.end_of(PHONE, GAMES) == datetime(2026, 7, 14, 0, 0)
+    house.set(2026, 7, 14, 0, 0, 5)
+    await st._evaluate_and_dispatch_activity(None)
+    assert house.box.end_of(PHONE, GAMES) == datetime(2026, 7, 15, 0, 0)
+
+
 async def test_a_budget_that_is_over_is_not_put_back(house):
     """A parent ends a pause a few seconds after noon. The round of that minute comes later."""
     house.set(2026, 7, 13, 18, 0)
@@ -427,13 +658,8 @@ async def test_credits_do_not_close_what_a_parent_opened(house):
 
 
 async def test_credits_for_the_games_leave_the_videos_closed(house):
-    st = house.engine
-    st._config["activity_caps_enforce"] = True
-    st._config["family"]["jordan"]["activity_limits"] = {
-        "gaming": {"hard_stop_at": 30}, "video_streaming": {"hard_stop_at": 30}}
     house.set(2026, 7, 13, 18, 0)
-    house.used(PHONE, GAMES, 40)
-    house.used(TABLET, VIDEOS, 40)
+    spend_2_limits(house)
     await house.at(2026, 7, 13, 18, 1)
     assert {GAMES, VIDEOS} <= house.box.closed(PHONE)
     earn(house, 30)
@@ -442,13 +668,109 @@ async def test_credits_for_the_games_leave_the_videos_closed(house):
     assert GAMES not in house.box.closed(PHONE) and VIDEOS in house.box.closed(PHONE)
 
 
+async def test_a_credit_for_1_group_fills_the_whole_budget(house):
+    """It is 1 pot: with minutes in it, nothing stays closed."""
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    earn(house, 30)
+    await house.ask("handle_credit_redeem", target="jordan", minutes=30, category="gaming")
+    assert house.box.closed(PHONE) == set()
+
+
+@pytest.mark.parametrize("firewall", ["silent", "not asked yet"])
+@pytest.mark.parametrize("spend", [spend_a_budget, spend_2_limits])
+async def test_a_credit_counts_for_a_limit_that_did_not_close_yet(house, spend, firewall):
+    """The minutes were spent, and the next round closed the games."""
+    house.set(2026, 7, 13, 18, 0)
+    spend(house)
+    if firewall == "silent":
+        house.box.silent.update({PHONE, TABLET})
+        await house.at(2026, 7, 13, 18, 1)
+    earn(house, 30)
+    status, _ = await house.ask("handle_credit_redeem", target="jordan", minutes=30)
+    house.box.silent.clear()
+    await house.at(2026, 7, 13, 18, 3)
+    assert status == 200 and house.box.closed(PHONE) == house.box.closed(TABLET) == set()
+    house.set(2026, 7, 13, 18, 40)
+    house.used(PHONE, GAMES, 30)
+    await house.at(2026, 7, 13, 18, 41)
+    assert GAMES in house.box.closed(PHONE)
+    earn(house, 30)
+    await house.ask("handle_credit_redeem", target="jordan", minutes=30)   # the second one today
+    await house.at(2026, 7, 13, 18, 43)
+    assert house.box.closed(PHONE) == set()
+
+
+@pytest.mark.parametrize("spend", [spend_a_budget, spend_2_limits])
+async def test_a_credit_asks_nothing_of_the_firewall_when_the_limits_only_count(house, spend):
+    """Nothing is closed, so no device can refuse to open."""
+    house.set(2026, 7, 13, 18, 0)
+    spend(house)
+    house.engine._config.update(budget_enforce=False, activity_caps_enforce=False)
+    await house.at(2026, 7, 13, 18, 1)
+    earn(house, 30)
+    house.box.asked.clear()
+    house.box.silent.update({PHONE, TABLET, CONSOLE})
+    status, reply = await house.ask("handle_credit_redeem", target="jordan", minutes=30)
+    assert status == 200 and "failures" not in reply and house.box.asked == []
+
+
+async def test_a_credit_for_a_limit_gives_all_of_its_minutes(house):
+    """The child was 10 minutes over the limit, so a credit of 5 minutes gave nothing."""
+    house.set(2026, 7, 13, 18, 0)
+    spend_2_limits(house)
+    await house.at(2026, 7, 13, 18, 1)
+    earn(house, 30)
+    await house.ask("handle_credit_redeem", target="jordan", minutes=5, category="gaming")
+    await house.at(2026, 7, 13, 18, 2)
+    assert GAMES not in house.box.closed(PHONE)
+    house.set(2026, 7, 13, 18, 10)
+    house.used(PHONE, GAMES, 5)
+    await house.at(2026, 7, 13, 18, 11)
+    assert GAMES in house.box.closed(PHONE)
+
+
+async def test_a_credit_names_the_devices_of_the_child_that_did_not_open(house):
+    """The speakers said «Appareils débloqués», and the phone was still closed."""
+    house.set(2026, 7, 13, 18, 0)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 18, 1)
+    earn(house, 60)
+    house.box.silent.add(PHONE)
+    status, reply = await house.ask("handle_credit_redeem", target="jordan", minutes=30)
+    assert (status, reply["status"]) == (200, "redeemed")
+    assert [(f["target"], f["mac"], f["error"]) for f in reply["failures"]] == [
+        ("jordan", PHONE, "unblock_failed")]
+    assert spoken(house)[-1] == "Jordan utilise 30 minutes de crédit."
+    assert house.texts[-1].endswith(" 1 device did not obey yet.")
+    house.box.silent.clear()
+    await house.at(2026, 7, 13, 18, 2)
+    assert house.box.closed(PHONE) == set()
+    status, reply = await house.ask("handle_credit_redeem", target="jordan", minutes=30)
+    assert status == 200 and "failures" not in reply
+    assert spoken(house)[-1] == "Jordan utilise 30 minutes de crédit. Appareils débloqués."
+    assert house.texts[-1].endswith(" 0 min.")
+
+
+async def test_a_mistake_in_the_settings_costs_no_credits(house):
+    st = house.engine
+    st._config["family"]["jordan"]["activity_limits"] = {"gaming": {"hard_stop_at": "1h"}}
+    earn(house, 30)
+    with pytest.raises(ValueError):
+        await house.ask("handle_credit_redeem", target="jordan", minutes=30)
+    db = sqlite3.connect(str(st.DB_PATH))
+    assert db.execute("SELECT minutes, redeemed FROM credits").fetchall() == [(30, 0)]
+    db.close()
+
+
 # ── homework time ───────────────────────────────────────────────────────────
 
 @pytest.fixture
 def two_children(house):
     family = house.engine._config["family"]
     family["riley"] = copy.deepcopy(family["jordan"])
-    family["riley"].update(phone_mac="AA:BB:CC:DD:EE:77", personal_devices=[])
+    family["riley"].update(phone_mac=RILEYS_PHONE, personal_devices=[])
     return house
 
 
@@ -511,9 +833,13 @@ async def test_homework_time_says_which_device_did_not_obey_and_asks_it_again(ho
     assert (status, reply["status"]) == (200, "started")
     assert [(f["target"], f["mac"]) for f in reply["failures"]] == [("shared", CONSOLE)]
     assert "jordan" in house.engine._homework_mode and GAMES in house.box.closed(TV)
+    assert spoken(house) == ["Mode devoirs activé pour Jordan."]   # not «bloqués»
+    assert house.texts == ["Gaming/social blocked for 120 min. 1 device did not obey yet."]
     house.box.silent.clear()
     await house.at(2026, 7, 13, 16, 2)
     assert GAMES in house.box.closed(CONSOLE)
+    await house.ask("handle_homework", target="jordan", action="start", minutes=60)
+    assert spoken(house)[-1] == "Mode devoirs activé pour Jordan. Jeux et réseaux sociaux bloqués."
 
 
 async def test_homework_time_that_the_firewall_did_not_end_is_ended_later(house):
@@ -676,6 +1002,92 @@ async def test_the_wind_down_waits_for_more_time_and_then_holds_again(evening, t
     assert mac not in house.box.paused and house.box.closed(mac) == set()
 
 
+async def test_a_parent_who_unblocks_the_child_leaves_the_wind_down_on_the_tv(evening):
+    """The TV stands on the child's list. The evening ends there for everybody."""
+    house = evening
+    house.engine._config["family"]["jordan"]["personal_devices"].append({"name": "TV", "mac": TV})
+    house.engine._config["screens"]["test_tv"].update(curfew="21:30", wake="07:00")
+    await house.at(2026, 7, 13, 21, 1)
+    spend_a_budget(house)
+    await house.at(2026, 7, 13, 21, 2)
+    assert {"tiktok", GAMES} <= house.box.closed(TV)
+    status, _ = await house.ask("handle_screen_unblock", target="jordan")
+    await house.at(2026, 7, 13, 21, 3)
+    assert status == 200 and house.box.closed(PHONE) == set()
+    assert house.box.closed(TV) == house.box.closed(CONSOLE) == {"tiktok"}
+
+
+@pytest.mark.parametrize("change, back", [
+    ("22:00", (21, 31)), ("23:00", (22, 31)), (None, None), ("no wind-down", None)])
+async def test_a_bedtime_that_a_parent_moves_opens_what_the_wind_down_closed(evening, change, back):
+    """The curfew came later, and TikTok and the games stayed closed all evening."""
+    house = evening
+    child = house.engine._config["family"]["jordan"]
+    await house.at(2026, 7, 13, 21, 1)
+    await house.at(2026, 7, 13, 21, 16)
+    assert house.box.closed(CONSOLE) == {"tiktok", GAMES}
+    if change == "no wind-down":
+        child["winddown"]["enabled"] = False
+    else:
+        child["schedule"]["weekday"]["curfew"] = change
+    await house.at(2026, 7, 13, 21, 17)
+    assert house.box.closed(CONSOLE) == set()
+    if back:
+        await house.at(2026, 7, 13, back[0], back[1] - 2)
+        assert house.box.closed(CONSOLE) == set()
+        await house.at(2026, 7, 13, *back)
+        assert house.box.closed(CONSOLE) == {"tiktok"}
+    if change == "no wind-down":
+        child["winddown"]["enabled"] = True   # on again
+        await house.at(2026, 7, 13, 21, 19)
+        assert house.box.closed(CONSOLE) == {"tiktok", GAMES}
+
+
+async def test_the_wind_down_lasts_until_the_new_bedtime(evening):
+    """The social networks close 1 hour before it, so they stay closed when it moves by 20 minutes."""
+    house = evening
+    child = house.engine._config["family"]["jordan"]
+    child["winddown"]["phases"][0]["offset_minutes"] = -60
+    await house.at(2026, 7, 13, 20, 31)
+    child["schedule"]["weekday"]["curfew"] = "21:50"
+    await house.at(2026, 7, 13, 21, 0)
+    assert house.box.closed(CONSOLE) == {"tiktok"} and len(spoken(house)) == 0
+    await house.at(2026, 7, 13, 21, 34)
+    await house.ask("handle_screen_pause", who=["jordan"], duration_minutes=30)
+    await house.ask("handle_screen_resume", who=["jordan"])
+    await house.at(2026, 7, 13, 21, 34, 30)
+    assert "tiktok" in house.box.closed(CONSOLE)
+
+
+async def test_the_wind_down_leaves_a_screen_that_got_its_own_bedtime(evening):
+    """This TV followed the child's curfew. Now it closes at 23:00."""
+    house = evening
+    tv = house.engine._config["screens"]["test_tv"]
+    tv.update(curfew="21:30", wake="07:00")
+    await house.at(2026, 7, 13, 21, 1)
+    assert house.box.closed(TV) == house.box.closed(CONSOLE) == {"tiktok"}
+    tv["curfew"] = "23:00"
+    await house.at(2026, 7, 13, 21, 5)
+    assert house.box.closed(TV) == set() and house.box.closed(CONSOLE) == {"tiktok"}
+
+
+async def test_a_credit_opens_the_console_in_the_wind_down(evening):
+    """The minutes were spent, and TikTok stayed closed on it."""
+    house = evening
+    await house.at(2026, 7, 13, 21, 1)
+    earn(house, 10)
+    house.box.silent.add(CONSOLE)
+    status, reply = await house.ask("handle_credit_redeem", target="jordan", minutes=5)
+    assert status == 200 and [f["mac"] for f in reply["failures"]] == [CONSOLE]
+    house.box.silent.clear()
+    status, reply = await house.ask("handle_credit_redeem", target="jordan", minutes=5)
+    assert status == 200 and "failures" not in reply and house.box.closed(CONSOLE) == set()
+    await house.at(2026, 7, 13, 21, 5)
+    assert house.box.closed(CONSOLE) == set()
+    await house.at(2026, 7, 13, 21, 7)
+    assert house.box.closed(CONSOLE) == {"tiktok"}
+
+
 async def test_the_wind_down_on_a_screen_with_services_is_no_block_left_behind(evening, monkeypatch):
     """The check of the screens took its rules away 30 seconds later, and warned the parents."""
     house = evening
@@ -815,6 +1227,7 @@ async def test_more_time_that_the_firewall_refused_is_asked_for_again(house, tar
     status, reply = await house.ask("handle_screen_override", target=target, minutes=60)
     assert (status, reply["status"]) == (200, "ok")
     assert [(f["target"], f["mac"]) for f in reply["failures"]] == [(target, mac)]
+    assert house.texts[-1].endswith(" 1 device did not obey yet.")
     await house.at(2026, 7, 13, 22, 2)
     assert mac in house.box.paused   # refused again
     house.box.silent.clear()
@@ -839,9 +1252,43 @@ async def test_the_checks_do_not_close_a_device_during_more_time(house, target, 
         assert mac not in house.box.paused
 
 
+# ── the makers' locks ───────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("ending", ["unblock", "resume", "its own end"])
+async def test_a_childs_release_leaves_the_lock_of_a_console_that_is_closed_itself(house, monkeypatch, ending):
+    """The maker opened this Xbox in the middle of its own curfew."""
+    grants, released = house.engine.console_grant, []
+
+    async def release(*what):
+        released.extend(grants._all_console_keys(*what))
+        return []
+
+    monkeypatch.setattr(grants, "apply_stop", AsyncMock(return_value=[]))
+    monkeypatch.setattr(grants, "apply_release", release)
+    house.engine._config["screens"].update(
+        xbox={"name": "Xbox", "macs": ["DD:EE:FF:00:0A:77"], "curfew": "15:00", "wake": "07:00"},
+        nintendo_switch_1={"name": "Nintendo Switch 1", "macs": [], "curfew": "23:00", "wake": "07:00"})
+    await house.at(2026, 7, 13, 16, 0)
+    assert "xbox" in house.engine._blocked_screens
+    released.clear()
+    if ending == "unblock":
+        await house.ask("handle_screen_block", target="jordan", minutes=30)
+        await house.ask("handle_screen_unblock", target="jordan")
+    else:
+        await house.ask("handle_screen_pause", who=["jordan"], duration_minutes=30)
+        if ending == "resume":
+            await house.ask("handle_screen_resume", who=["jordan"])
+        else:
+            await house.at(2026, 7, 13, 16, 31)
+    assert set(released) == {"nintendo_switch_1"}
+    await house.ask("handle_screen_unblock", target="xbox")
+    assert "xbox" in released
+
+
 # ── 1 broken row in the settings ────────────────────────────────────────────
 
-@pytest.mark.parametrize("row", [None, "nonsense", {"role": "child", "schedule": {"weekday": {"curfew": [], "wake": 7}}}])
+@pytest.mark.parametrize("row", [None, "nonsense", {"role": "child", "schedule": "late"},
+                                 {"role": "child", "schedule": {"weekday": {"curfew": [], "wake": 7}}}])
 async def test_1_broken_row_leaves_the_other_children_their_hours(house, row):
     house.engine._config["family"] = {"broken": row, **house.engine._config["family"]}
     house.set(2026, 7, 13, 22, 0)

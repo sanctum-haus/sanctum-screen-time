@@ -110,7 +110,7 @@ export function nextEventLine(c: ChildStatus, homeworkUntil: string | null, now:
 
 /** What a spent limit closes on devices that are open for the rest, or null. */
 export function limitsLine(c: ChildStatus): string | null {
-  if (c.personal_blocked || c.limits_closed.length === 0) return null;
+  if (c.personal_blocked || !c.limits_closed?.length) return null;
   return t('kid.limitsClosed', { list: c.limits_closed.map(groupLabel).join(', ') });
 }
 

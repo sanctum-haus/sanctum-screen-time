@@ -141,8 +141,8 @@ async def test_redeem_clears_hardstop_and_unblocks_personal_macs(patched_module,
     assert unblock.called, "redeem must call _unblock_services for the kid's devices"
     unblocked_macs = {c.args[1] for c in unblock.call_args_list}
     assert unblocked_macs == JORDAN_MACS, unblocked_macs
-    # The bonus was recorded as a per-category cap extension.
-    assert st._activity_bonus_minutes[today][("jordan", "social")] == 30
+    # The bonus was recorded as a per-category cap extension: from 65 minutes on, 30 more.
+    assert st._activity_bonus_minutes[today][("jordan", "social")] == 35
 
 
 async def test_redeem_prevents_immediate_reblock_via_cap_extension(patched_module, monkeypatch):

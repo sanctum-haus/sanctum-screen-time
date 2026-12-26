@@ -1,5 +1,5 @@
 // Screen Time PWA Service Worker — offline fallback + cache
-const CACHE = 'screen-time-v3';
+const CACHE = 'screen-time-v4';
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/pwa/'])));
@@ -14,10 +14,7 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  // Network-first for API calls, cache-first for static assets
-  if (e.request.url.includes('/screen/')) {
-    e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
-  } else {
-    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
-  }
+  // The network first, so a new version of the page arrives. The cache is for a phone
+  // that does not reach the home.
+  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });

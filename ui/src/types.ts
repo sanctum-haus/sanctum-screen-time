@@ -68,8 +68,11 @@ export interface ChildStatus extends HoldFields {
   considered_awake: boolean;
   /** The child's own devices are closed on the firewall. */
   personal_blocked: boolean;
-  /** The groups that a spent limit or budget closes now, as `gaming`. Empty: none. */
-  limits_closed: string[];
+  /**
+   * The groups that a spent limit or budget closes now, as `gaming`. Empty: none.
+   * An engine that is older than the app does not send it.
+   */
+  limits_closed?: string[];
   minutes_until_curfew: number;
   override_until: string | null;
   /** 0 = no wind-down. */

@@ -19,7 +19,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeDemoState } from '../../demo/engine';
 import { setLocale } from '../i18n';
-import { BROKEN, startTestEngine } from '../testEngine';
+import { BROKEN, startTestEngine, withAnswer, XBOX_SILENT } from '../testEngine';
 import type { ChildStatus } from '../types';
 import { KidCard, kidTone, limitsLine, nextEventLine } from '../components/KidCard';
 import { pauseRequest } from '../components/PauseSheet';
@@ -206,6 +206,13 @@ describe('the card of a child (pure)', () => {
     expect(tone(SPENT)).toBe('ok');
     expect(line(SPENT)).toBe('Couvre-feu dans 1 h 15');
   });
+});
+
+it('an engine that is older than the app does not know what a limit closes', () => {
+  const { limits_closed, ...older } = child('Alex', { minutes_until_curfew: 91 });
+  expect(limits_closed).toEqual([]);
+  expect(limitsLine(older)).toBeNull();
+  expect(quickActions(older, false)).toEqual(['homework', 'bedtime']);
 });
 
 describe('quickActions (pure)', () => {
@@ -510,6 +517,16 @@ describe('honest errors (the honesty gate)', () => {
     fireEvent.click(button('Mettre en pause'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("a console's maker that did not answer → its name, and the pause is there", async () => {
+    await renderHome();
+    withAnswer('/screen/pause', () => ({ consoles: [XBOX_SILENT] }));
+    pauseForSupper();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('alert').textContent).toContain('Xbox · read_failed');
+    expect(card('Alex').textContent).toContain("En pause jusqu'à 21 h 45");
+    expect(notice()).toContain('En pause aussi, pour tout le monde : Télé du salon');
   });
 
   it('a refused quick action gives the old state back', async () => {

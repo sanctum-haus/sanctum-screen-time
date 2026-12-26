@@ -78,9 +78,11 @@ Some parts talk to the maker of a device: Firewalla for the pause, and Sony, Nin
 ## Which rule wins
 
 1. What a parent says now: a block, a pause, or more time.
-2. Homework mode.
+2. Homework mode. More time does not open what it closes.
 3. A holiday or an exam day from `holidays.yaml`.
 4. The normal times for a weekday or a weekend.
+
+More time does not open a spent limit either. A credit does, and so does an unblock.
 
 ## The web address
 

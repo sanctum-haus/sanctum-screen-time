@@ -165,6 +165,26 @@ describe('an action', () => {
     expect(asked).toHaveLength(3); // the poll runs again
   });
 
+  it('that counts for all but a late device keeps its result, names the device, and returns the reply', async () => {
+    const { result } = await opened();
+    const { reply, answered } = await tap(result);
+    const late = new ApiError('partial', 'one is late', { status: 200, body: 'yes, but' });
+    await settle(() => reply.reject(late));
+    expect(result.current).toMatchObject({ truth: 'first, expected', actionError: late });
+    await settle(() => asked[1]!.resolve('after'));
+    expect(result.current).toMatchObject({ truth: 'after', actionError: late });
+    expect(await answered).toBe('yes, but');
+  });
+
+  it.each([207, 502])('that some devices refused (%i) is a refusal', async (status) => {
+    const { result } = await opened();
+    const { reply, answered } = await tap(result);
+    await settle(() => reply.reject(new ApiError('partial', 'no', { status, body: 'partly' })));
+    expect(result.current.truth).toBe('first');
+    await settle(() => asked[1]!.resolve('partly changed'));
+    expect(await answered).toBeNull();
+  });
+
   it('that gets no answer does not leave an old view on the screen', async () => {
     const { result } = await opened();
     const { reply } = await tap(result);

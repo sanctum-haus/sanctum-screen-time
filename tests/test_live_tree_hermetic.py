@@ -45,7 +45,9 @@ def test_a_device_name_is_written_in_one_piece(tmp_path, monkeypatch):
     names.write_text('{"02:00:00:00:00:01": "TV"}')
     names.chmod(0o664)
     link.symlink_to(names)
+    before = names.stat().st_ino
     st._set_columbo_override("02:00:00:00:00:02", "Console")
+    assert names.stat().st_ino != before   # a new file took its place, so nobody reads half of it
     assert json.loads(names.read_text()) == {"02:00:00:00:00:01": "TV", "02:00:00:00:00:02": "Console"}
     assert link.is_symlink() and oct(names.stat().st_mode & 0o777) == "0o664"
     assert os.listdir(names.parent) == ["devices.json"]
