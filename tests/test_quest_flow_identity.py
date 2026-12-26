@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 
 def test_flow_host_matches_oculus_needles(patched_module):
     st = patched_module
@@ -76,6 +78,38 @@ def test_adopt_mac_to_screen_from_flow(patched_module, monkeypatch, tmp_path):
     assert new_mac in [m.upper() for m in st._config["screens"]["meta_quest"]["macs"]]
     assert renamed and renamed[0][0] == new_mac
     assert saved
+
+
+@pytest.mark.parametrize("shown, renames", [("Meta Quest (Jordan)", 0), ("Quest-3", 2), (None, 2)])
+def test_a_screen_that_has_its_name_is_not_renamed_again(patched_module, monkeypatch, shown, renames):
+    """Each rename makes the firewall read its whole list of devices, and both looks
+    come back with every round of the program."""
+    st = patched_module
+    mac = "02:00:00:00:0A:17"
+    st._config = {
+        "family": {}, "shared_devices": {},
+        "screens": {"meta_quest": {"name": "Meta Quest (Jordan)", "macs": [mac], "oui_prefixes": ["02:00:00"],
+                                   "flow_host_patterns": ["oculus.com"]}}}
+    renamed = []
+
+    async def rename(_session, *what):
+        renamed.append(what)
+        return True
+
+    async def flows(_mac=None):
+        return {"flows": [{"device": mac, "host": "graph.oculus.com"}]}
+
+    monkeypatch.setattr(st, "_bridge_rename_host", rename)
+    monkeypatch.setattr(st, "_activity_fetch_flows", flows)
+    st._all_hosts_cache = [{"mac": "02:00:00:00:0A:18", "name": "TV"}]
+    if shown is not None:
+        st._all_hosts_cache.append({"mac": mac.lower(), "name": shown})
+
+    async def look():
+        await st._scan_host_screen_identity(None, [{"mac": mac, "name": shown or ""}])
+        await st._scan_flow_screen_identity(None)
+    asyncio.run(look())
+    assert renamed == [(mac, "Meta Quest (Jordan)")] * renames
 
 
 def test_resolve_second_nintendo_fills_switch_2(patched_module):

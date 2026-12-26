@@ -1686,7 +1686,12 @@ async def _refresh_or_adopt_screen(session, skey, scr, mac, evidence, reason):
     display = (scr or {}).get("name") or skey
     if mac_u in _screen_enforce_macs(skey, scr or {}):
         _set_columbo_override(mac_u, display)
-        await _bridge_rename_host(session, mac_u, display)
+        # Each rename makes the firewall read its whole list of devices, and this runs
+        # every round: only a name that differs is worth it.
+        shown = next((str(h.get("name") or "").strip() for h in _all_hosts_cache
+                      if str(h.get("mac") or "").upper() == mac_u), None)
+        if shown != display:
+            await _bridge_rename_host(session, mac_u, display)
         if mac_u in _discovered_devices:
             _discovered_devices[mac_u]["name"] = display
         return False
