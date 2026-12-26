@@ -30,6 +30,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_API, DEMO_SLOW_MS } from '../playwright.config';
 
+/** All of it can be seen. Not 1: with some fonts an edge lies on a part of a pixel. */
+const WHOLE = { ratio: 0.99 };
+
 // ── fr-CA copy under test (verbatim from src/i18n.ts) ───────────
 // Clock strings go through Intl, which may join with narrow no-break
 // spaces depending on ICU — \s* in the regexes covers both.
@@ -455,7 +458,7 @@ test('a refused tap at the end of a long screen shows its reason there', async (
   );
   const shared = page.getByTestId('device-shared');
   await shared.getByRole('button', { name: 'Bloquer' }).click();
-  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('alert')).toBeInViewport(WHOLE);
   await expect(shared).toBeInViewport();
 });
 
@@ -475,7 +478,7 @@ for (const size of [
         sheet.getByRole('heading'),
       ]) {
         await part.scrollIntoViewIfNeeded();
-        await expect(part).toBeInViewport({ ratio: 1 });
+        await expect(part).toBeInViewport(WHOLE);
       }
       const wider = await page.evaluate(() => {
         const panel = document.querySelector('.sheet-panel')!;
@@ -491,7 +494,7 @@ for (const size of [
     await reachesAll();
     await page.getByRole('radio', { name: FR.pauseDinner }).click();
     await page.getByRole('button', { name: FR.pauseConfirm }).click();
-    await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 }); // the tap was at the bottom
+    await expect(page.getByRole('alert')).toBeInViewport(WHOLE); // the tap was at the bottom
     await reachesAll();
     await cancel();
 
