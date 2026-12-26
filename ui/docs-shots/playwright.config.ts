@@ -32,7 +32,9 @@ export default defineConfig({
   timeout: 120_000,
   use: {
     baseURL: `http://127.0.0.1:${PREVIEW_PORT}`,
-    launchOptions: { args: ['--hide-scrollbars'] },
+    // Without the graphics chip, the same page gives the same bytes. With it, a curve can differ
+    // by 1 level in a few pixels.
+    launchOptions: { args: ['--hide-scrollbars', '--disable-gpu'] },
   },
   webServer: [
     {
