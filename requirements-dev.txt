@@ -41,6 +41,6 @@ multidict==7.3.0
 packaging==26.4
 pluggy==1.7.0
 propcache==0.5.4
-Pygments==2.21.0
+Pygments==2.21.1
 typing_extensions==4.16.0
 yarl==1.25.1
